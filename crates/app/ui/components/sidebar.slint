@@ -1,0 +1,108 @@
+// Compact icon-only sidebar on the left edge of the window.
+
+import { Palette, Space, Radius, Size, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { View, NavEntry, Navigation } from "../navigation.slint";
+
+// One square icon button with hover, active state and an accent indicator.
+component SidebarButton inherits Rectangle {
+    in property <NavEntry> entry;
+    in property <bool> active;
+    callback clicked();
+
+    width: Size.sidebar-item;
+    height: Size.sidebar-item;
+    border-radius: Radius.medium;
+    background: touch.pressed ? Palette.pressed-overlay
+        : active ? Palette.active-overlay
+        : touch.has-hover ? Palette.hover-overlay
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: entry.label;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: entry.icon;
+        width: Size.icon;
+        height: Size.icon;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: active ? Palette.icon-active : touch.has-hover ? Palette.icon-hover : Palette.icon-idle;
+        animate colorize { duration: Motion.fast; }
+    }
+
+    // Accent bar hugging the window edge, visible only for the active view.
+    Rectangle {
+        width: Size.sidebar-indicator-width;
+        height: active ? Size.sidebar-indicator-height : 0;
+        x: -(Size.sidebar-width - Size.sidebar-item) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: Palette.accent-gradient;
+        animate height { duration: Motion.normal; easing: ease-out; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <View> current-view;
+
+    width: Size.sidebar-width;
+    background: Palette.sidebar-background;
+
+    // Thin divider on the right edge.
+    Rectangle {
+        x: parent.width - self.width;
+        width: Size.border;
+        background: Palette.sidebar-border;
+    }
+
+    VerticalLayout {
+        padding-top: Space.xl;
+        padding-bottom: Space.xl;
+        padding-left: (Size.sidebar-width - Size.sidebar-item) / 2;
+        padding-right: (Size.sidebar-width - Size.sidebar-item) / 2;
+        spacing: Space.sm;
+
+        // App mark
+        HorizontalLayout {
+            alignment: center;
+            padding-bottom: Space.xl;
+            Rectangle {
+                width: Size.logo;
+                height: Size.logo;
+                border-radius: Radius.medium;
+                background: Palette.accent-gradient;
+                Image {
+                    source: Icons.songs;
+                    width: Size.icon;
+                    height: Size.icon;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Palette.on-accent;
+                }
+            }
+        }
+
+        for entry in Navigation.primary: SidebarButton {
+            entry: entry;
+            active: root.current-view == entry.view;
+            clicked => { root.current-view = entry.view; }
+        }
+
+        // Pushes settings to the bottom.
+        Rectangle { vertical-stretch: 1; }
+
+        SidebarButton {
+            entry: Navigation.settings;
+            active: root.current-view == View.settings;
+            clicked => { root.current-view = View.settings; }
+        }
+    }
+}

@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+publish = false
+
+[workspace.dependencies]
+music-core = { path = "crates/core" }
+
+# UI
+slint = { version = "1.19", default-features = false }
+slint-build = "1.19"
+
+# Config / platform
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+dirs = "7"
+
+# Errors / diagnostics
+thiserror = "2"
+log = { version = "0.4", features = ["std"] }
+
+[profile.release]
+# Optimize for size by default (keeps the binary under the 15 MB budget);
+# hot paths below are switched back to full speed.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+# Unwinding stays on so a decoder panic on a corrupt file can be isolated
+# with catch_unwind instead of killing the whole player.
+panic = "unwind"
+
+# Hot paths at full speed: the software rasterizer draws every frame.
+# (Audio decoder crates get the same treatment once they are added.)
+[profile.release.package.i-slint-renderer-software]
+opt-level = 3
+
+# Keep audio decoding usable in debug builds.
+[profile.dev.package."*"]
+opt-level = 2

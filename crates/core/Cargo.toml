@@ -1,0 +1,17 @@
+[package]
+name = "music-core"
+description = "UI-independent core of the music player: config, audio, library, playback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "music_core"
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+dirs.workspace = true
+thiserror.workspace = true
+log.workspace = true

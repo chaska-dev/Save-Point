@@ -1,0 +1,273 @@
+//! User-editable configuration stored as TOML.
+//!
+//! Loading is forgiving: missing fields take defaults, out-of-range values are
+//! clamped, and a broken file never stops the app from starting.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CoreError, Result};
+
+/// Suffix of the backup written when the config file cannot be parsed.
+pub const BROKEN_CONFIG_SUFFIX: &str = "bak";
+
+/// Default playback volume (linear, 0.0..=1.0).
+pub const DEFAULT_VOLUME: f32 = 0.8;
+
+/// Root of the configuration file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Config {
+    pub library: LibraryConfig,
+    pub playback: PlaybackConfig,
+    pub appearance: AppearanceConfig,
+    pub extensions: ExtensionsConfig,
+}
+
+/// Where the music lives and how the library is kept up to date.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryConfig {
+    /// Folders scanned for audio files.
+    pub folders: Vec<PathBuf>,
+    /// Watch folders for changes while the app is running.
+    pub watch: bool,
+}
+
+impl Default for LibraryConfig {
+    fn default() -> Self {
+        Self {
+            folders: dirs::audio_dir().into_iter().collect(),
+            watch: true,
+        }
+    }
+}
+
+/// Playback preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlaybackConfig {
+    /// Linear volume, 0.0 (mute) to 1.0 (full).
+    pub volume: f32,
+}
+
+impl Default for PlaybackConfig {
+    fn default() -> Self {
+        Self {
+            volume: DEFAULT_VOLUME,
+        }
+    }
+}
+
+/// Visual preferences. Colors themselves live in `theme.slint`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    pub theme: ThemeMode,
+}
+
+/// Available color schemes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    #[default]
+    Dark,
+}
+
+/// Optional, experimental modules. All disabled by default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ExtensionsConfig {
+    /// Fix tags and covers via audio fingerprinting (AcoustID + MusicBrainz).
+    pub metadata_enrichment: bool,
+    /// Natural-language search backed by a small local model.
+    pub natural_language_search: bool,
+}
+
+/// Result of a forgiving load: the config to use plus an optional warning
+/// describing why defaults were used instead of the file contents.
+#[derive(Debug)]
+pub struct LoadOutcome {
+    pub config: Config,
+    pub warning: Option<CoreError>,
+}
+
+impl Config {
+    /// Parses a config from TOML text and sanitizes its values.
+    pub fn from_toml_str(text: &str, origin: &Path) -> Result<Self> {
+        let mut config: Config = toml::from_str(text).map_err(|e| CoreError::ConfigParse {
+            path: origin.to_path_buf(),
+            message: e.to_string(),
+        })?;
+        config.sanitize();
+        Ok(config)
+    }
+
+    /// Serializes the config as pretty TOML.
+    pub fn to_toml_string(&self) -> Result<String> {
+        toml::to_string_pretty(self).map_err(|e| CoreError::ConfigSerialize(e.to_string()))
+    }
+
+    /// Loads the config strictly. A missing file yields the defaults.
+    pub fn load(path: &Path) -> Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Self::from_toml_str(&text, path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(CoreError::io(path, e)),
+        }
+    }
+
+    /// Loads the config, falling back to defaults on any error.
+    ///
+    /// When the file exists but cannot be parsed, a copy is kept next to it
+    /// (`config.toml.bak`) so a later save never destroys the user's edits.
+    pub fn load_or_default(path: &Path) -> LoadOutcome {
+        match Self::load(path) {
+            Ok(config) => LoadOutcome {
+                config,
+                warning: None,
+            },
+            Err(error) => {
+                if matches!(error, CoreError::ConfigParse { .. }) {
+                    let backup = backup_path(path);
+                    if let Err(e) = std::fs::copy(path, &backup) {
+                        log::warn!(
+                            "could not back up broken config to {}: {e}",
+                            backup.display()
+                        );
+                    }
+                }
+                LoadOutcome {
+                    config: Self::default(),
+                    warning: Some(error),
+                }
+            }
+        }
+    }
+
+    /// Writes the config atomically (temp file + rename), creating parent
+    /// directories when needed.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| CoreError::io(parent, e))?;
+        }
+        let text = self.to_toml_string()?;
+        let temp = path.with_extension("toml.tmp");
+        std::fs::write(&temp, text).map_err(|e| CoreError::io(&temp, e))?;
+        std::fs::rename(&temp, path).map_err(|e| CoreError::io(path, e))
+    }
+
+    /// Clamps or replaces values that would be invalid at runtime.
+    pub fn sanitize(&mut self) {
+        let volume = self.playback.volume;
+        self.playback.volume = if volume.is_finite() {
+            volume.clamp(0.0, 1.0)
+        } else {
+            DEFAULT_VOLUME
+        };
+        let mut seen = std::collections::HashSet::new();
+        self.library
+            .folders
+            .retain(|folder| !folder.as_os_str().is_empty() && seen.insert(folder.clone()));
+    }
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".");
+    name.push(BROKEN_CONFIG_SUFFIX);
+    path.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Creates a fresh, empty directory under the system temp folder.
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join("music-core-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn empty_file_gives_defaults() {
+        let config = Config::from_toml_str("", Path::new("x.toml")).expect("parse");
+        assert_eq!(config, Config::default());
+    }
+
+    #[test]
+    fn partial_file_keeps_other_defaults() {
+        let text = "[playback]\nvolume = 0.25\n";
+        let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
+        assert_eq!(config.playback.volume, 0.25);
+        assert_eq!(config.library, LibraryConfig::default());
+        assert!(!config.extensions.metadata_enrichment);
+        assert!(!config.extensions.natural_language_search);
+    }
+
+    #[test]
+    fn volume_is_clamped() {
+        let config = Config::from_toml_str("[playback]\nvolume = 7.0\n", Path::new("x.toml"))
+            .expect("parse");
+        assert_eq!(config.playback.volume, 1.0);
+        let config = Config::from_toml_str("[playback]\nvolume = -1.0\n", Path::new("x.toml"))
+            .expect("parse");
+        assert_eq!(config.playback.volume, 0.0);
+    }
+
+    #[test]
+    fn nan_volume_falls_back_to_default() {
+        let mut config = Config::default();
+        config.playback.volume = f32::NAN;
+        config.sanitize();
+        assert_eq!(config.playback.volume, DEFAULT_VOLUME);
+    }
+
+    #[test]
+    fn unknown_theme_is_a_parse_error() {
+        let result = Config::from_toml_str("[appearance]\ntheme = \"neon\"\n", Path::new("x.toml"));
+        assert!(matches!(result, Err(CoreError::ConfigParse { .. })));
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = temp_dir("missing");
+        let config = Config::load(&dir.join("nope.toml")).expect("load");
+        assert_eq!(config, Config::default());
+    }
+
+    #[test]
+    fn save_then_load_round_trips() {
+        let dir = temp_dir("roundtrip");
+        let path = dir.join("nested").join("config.toml");
+        let mut config = Config::default();
+        config.library.folders = vec![PathBuf::from("D:/Music"), PathBuf::from("E:/More")];
+        config.playback.volume = 0.5;
+        config.save(&path).expect("save");
+        assert_eq!(Config::load(&path).expect("load"), config);
+    }
+
+    #[test]
+    fn broken_file_falls_back_and_is_backed_up() {
+        let dir = temp_dir("broken");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "this is = = not toml").expect("write");
+        let outcome = Config::load_or_default(&path);
+        assert_eq!(outcome.config, Config::default());
+        assert!(matches!(
+            outcome.warning,
+            Some(CoreError::ConfigParse { .. })
+        ));
+        assert!(dir.join("config.toml.bak").exists());
+        // The original file is left untouched.
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read"),
+            "this is = = not toml"
+        );
+    }
+}

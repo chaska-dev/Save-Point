@@ -1,0 +1,69 @@
+// Root window: sidebar on the left, header and current view on the right.
+
+import { Palette, Space, Typography, Size } from "theme.slint";
+import { View, Navigation } from "navigation.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { SearchField } from "components/search_field.slint";
+import { EmptyState } from "components/empty_state.slint";
+
+export { View }
+
+export component AppWindow inherits Window {
+    in-out property <View> current-view: View.home;
+    in-out property <string> search-text;
+
+    // Fired on every keystroke in the search field.
+    callback search-edited(string);
+
+    title: @tr("Music");
+    preferred-width: Size.window-default-width;
+    preferred-height: Size.window-default-height;
+    min-width: Size.window-min-width;
+    min-height: Size.window-min-height;
+    background: Palette.window-background;
+    default-font-family: Typography.family;
+    default-font-size: Typography.body;
+
+    HorizontalLayout {
+        Sidebar {
+            current-view <=> root.current-view;
+        }
+
+        VerticalLayout {
+            padding: Space.xxl;
+            spacing: Space.xl;
+
+            // Header: view title on the left, search on the right.
+            HorizontalLayout {
+                spacing: Space.lg;
+                Text {
+                    text: Navigation.entry(root.current-view).label;
+                    font-size: Typography.headline;
+                    font-weight: Typography.bold;
+                    color: Palette.text-primary;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                SearchField {
+                    text <=> root.search-text;
+                    edited(text) => { root.search-edited(text); }
+                }
+            }
+
+            // View body. Real views replace this placeholder in later stages.
+            HorizontalLayout {
+                alignment: center;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: center;
+                    EmptyState {
+                        icon: Navigation.entry(root.current-view).icon;
+                        title: Navigation.entry(root.current-view).label;
+                        hint: Navigation.entry(root.current-view).empty-hint;
+                    }
+                }
+            }
+        }
+    }
+}

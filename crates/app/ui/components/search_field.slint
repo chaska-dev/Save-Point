@@ -1,0 +1,58 @@
+// Rounded search input with a leading icon and placeholder.
+
+import { Palette, Space, Typography, Size, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+
+export component SearchField inherits Rectangle {
+    in property <string> placeholder: @tr("Search songs, albums, artists");
+    in-out property <string> text <=> input.text;
+    callback edited(string);
+
+    width: Size.search-width;
+    height: Size.header-height;
+    border-radius: self.height / 2;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.accent : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.search;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.icon-idle;
+            }
+        }
+
+        Rectangle {
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                vertical-alignment: center;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                selection-background-color: Palette.accent;
+                single-line: true;
+                edited => { root.edited(self.text); }
+            }
+
+            Text {
+                visible: input.text == "";
+                width: 100%;
+                height: 100%;
+                text: root.placeholder;
+                vertical-alignment: center;
+                font-size: Typography.body;
+                color: Palette.text-muted;
+                overflow: elide;
+            }
+        }
+    }
+}

@@ -1,0 +1,128 @@
+// theme.slint — single source of truth for every visual value.
+//
+// Colors, gradients, radii, spacing, typography, sizes and motion live here
+// and nowhere else. Components import these globals instead of hard-coding
+// values, so the whole look can be customized from this one file.
+//
+// Color literals accept alpha as #rrggbbaa. Native apps have no real backdrop
+// blur, so the "glass" look is approximated with translucent white layers,
+// soft gradients and a thin light border.
+
+// ---------------------------------------------------------------------------
+// Colors and gradients
+// ---------------------------------------------------------------------------
+export global Palette {
+    // Window
+    out property <brush> window-background: @linear-gradient(160deg, #16171f 0%, #0d0e13 55%, #09090d 100%);
+
+    // Surfaces (glass approximation: translucent white over the dark base)
+    out property <brush> sidebar-background: #ffffff06;
+    out property <color> sidebar-border: #ffffff0d;
+    out property <brush> card-background: @linear-gradient(145deg, #ffffff12 0%, #ffffff05 100%);
+    out property <color> card-border: #ffffff14;
+    out property <brush> input-background: #ffffff0a;
+    out property <color> input-border: #ffffff12;
+
+    // Interaction overlays
+    out property <color> hover-overlay: #ffffff0f;
+    out property <color> pressed-overlay: #ffffff1a;
+    out property <color> active-overlay: #ffffff17;
+
+    // Text
+    out property <color> text-primary: #f4f5f8;
+    out property <color> text-secondary: #a4a8b5;
+    out property <color> text-muted: #6c7080;
+
+    // Icons
+    out property <color> icon-idle: #7d8192;
+    out property <color> icon-hover: #c9ccd6;
+    out property <color> icon-active: #ffffff;
+
+    // Accent
+    out property <color> accent: #8b7cf6;
+    out property <brush> accent-gradient: @linear-gradient(135deg, #b18cff 0%, #6f5cf3 100%);
+    out property <color> on-accent: #ffffff;
+}
+
+// ---------------------------------------------------------------------------
+// Spacing scale
+// ---------------------------------------------------------------------------
+export global Space {
+    out property <length> xxs: 2px;
+    out property <length> xs: 4px;
+    out property <length> sm: 8px;
+    out property <length> md: 12px;
+    out property <length> lg: 16px;
+    out property <length> xl: 24px;
+    out property <length> xxl: 32px;
+    out property <length> xxxl: 48px;
+}
+
+// ---------------------------------------------------------------------------
+// Corner radii
+// ---------------------------------------------------------------------------
+export global Radius {
+    out property <length> small: 8px;
+    out property <length> medium: 12px;
+    out property <length> large: 20px;
+    out property <length> xlarge: 28px;
+}
+
+// ---------------------------------------------------------------------------
+// Typography
+// ---------------------------------------------------------------------------
+export global Typography {
+    // Falls back to the platform default font when not installed.
+    out property <string> family: "Segoe UI";
+
+    out property <length> caption: 12px;
+    out property <length> body: 14px;
+    out property <length> subtitle: 16px;
+    out property <length> title: 22px;
+    out property <length> headline: 30px;
+    out property <length> display: 40px;
+
+    out property <int> regular: 400;
+    out property <int> medium: 500;
+    out property <int> semibold: 600;
+    out property <int> bold: 700;
+}
+
+// ---------------------------------------------------------------------------
+// Component and window sizes
+// ---------------------------------------------------------------------------
+export global Size {
+    // Window
+    out property <length> window-default-width: 1280px;
+    out property <length> window-default-height: 800px;
+    out property <length> window-min-width: 900px;
+    out property <length> window-min-height: 600px;
+
+    // Sidebar
+    out property <length> sidebar-width: 72px;
+    out property <length> sidebar-item: 44px;
+    out property <length> sidebar-indicator-width: 3px;
+    out property <length> sidebar-indicator-height: 20px;
+    out property <length> logo: 36px;
+
+    // Icons
+    out property <length> icon-small: 16px;
+    out property <length> icon: 20px;
+    out property <length> icon-large: 32px;
+    out property <length> icon-hero: 48px;
+
+    // Content
+    out property <length> header-height: 44px;
+    out property <length> search-width: 320px;
+    out property <length> empty-state-width: 420px;
+    out property <length> border: 1px;
+}
+
+// ---------------------------------------------------------------------------
+// Animation timings
+// ---------------------------------------------------------------------------
+export global Motion {
+    out property <duration> fast: 120ms;
+    out property <duration> normal: 200ms;
+    out property <duration> slow: 320ms;
+}
