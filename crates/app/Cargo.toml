@@ -38,3 +38,30 @@ souvlaki.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
+
+# Embeds the icon and version info into music.exe.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
+# Windows installer (NSIS) built with `cargo packager --release`.
+# Keep `identifier` and `product-name` stable across versions: the installer
+# uses them to find and upgrade an existing installation in place.
+[package.metadata.packager]
+product-name = "Music Player"
+identifier = "com.musicplayer.desktop"
+publisher = "Music Player"
+category = "Music"
+icons = ["assets/app-icon.png", "assets/app-icon.ico"]
+formats = ["nsis"]
+before-packaging-command = "cargo build --release -p music-app"
+
+[package.metadata.packager.nsis]
+# Per-user install under %LOCALAPPDATA%: no administrator rights needed,
+# and updates do not prompt for elevation either.
+installer-mode = "currentUser"
+installer-icon = "assets/app-icon.ico"
+compression = "lzma"
+languages = ["English", "Spanish"]
+# Offered (unchecked by default) for removal when uninstalling; never
+# touched by upgrades.
+appdata-paths = ["$APPDATA/MusicPlayer", "$LOCALAPPDATA/MusicPlayer"]

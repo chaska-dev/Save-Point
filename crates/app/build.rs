@@ -1,4 +1,5 @@
-//! Compiles the Slint UI into Rust code at build time.
+//! Compiles the Slint UI into Rust code and, on Windows, embeds the app
+//! icon and version information into the executable.
 
 fn main() {
     // Only the built-in elements and our own components are used, so the
@@ -8,5 +9,24 @@ fn main() {
         // Build scripts report failures by exiting non-zero.
         eprintln!("failed to compile Slint UI: {error}");
         std::process::exit(1);
+    }
+
+    #[cfg(windows)]
+    embed_windows_resources();
+}
+
+/// Icon for Explorer/taskbar and the file properties shown by Windows.
+#[cfg(windows)]
+fn embed_windows_resources() {
+    println!("cargo:rerun-if-changed=assets/app-icon.ico");
+    let mut resource = winresource::WindowsResource::new();
+    resource
+        .set_icon("assets/app-icon.ico")
+        .set("ProductName", "Music Player")
+        .set("FileDescription", "Music Player")
+        .set("InternalName", "music");
+    if let Err(error) = resource.compile() {
+        // Not fatal: the app works without an embedded icon.
+        println!("cargo:warning=cannot embed Windows resources: {error}");
     }
 }

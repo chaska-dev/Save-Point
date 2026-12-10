@@ -28,6 +28,9 @@ const LIBRARY_DB_FILE: &str = "library.db";
 /// Cover thumbnails folder inside the cache directory.
 const COVERS_DIR: &str = "covers";
 
+/// How often the playback session is saved while running.
+const SESSION_AUTOSAVE: std::time::Duration = std::time::Duration::from_secs(15);
+
 slint::include_modules!();
 
 /// Fatal startup failures. Everything else is logged and recovered from.
@@ -99,7 +102,18 @@ fn run() -> Result<(), AppError> {
     }
     library_bridge.start_background_work();
 
+    // Save the session regularly: an installer upgrade may close the app
+    // without giving it a chance to save on exit.
+    let autosave = slint::Timer::default();
+    let (weak_player, weak_library) = (Rc::downgrade(&bridge), Rc::downgrade(&library_bridge));
+    autosave.start(slint::TimerMode::Repeated, SESSION_AUTOSAVE, move || {
+        if let (Some(player), Some(library)) = (weak_player.upgrade(), weak_library.upgrade()) {
+            library.save_session(&player.session_state());
+        }
+    });
+
     slint::run_event_loop()?;
+    autosave.stop();
     window.hide()?;
 
     // Persist the session and preferences changed while running.

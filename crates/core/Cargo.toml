@@ -24,3 +24,7 @@ lofty.workspace = true
 image.workspace = true
 notify.workspace = true
 notify-debouncer-full.workspace = true
+
+[dev-dependencies]
+# Only for the make_icon example (ICO output).
+image = { workspace = true, features = ["ico"] }

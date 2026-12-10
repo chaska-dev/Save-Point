@@ -89,6 +89,8 @@ pub struct LibraryBridge {
     favorite_cards: Rc<CardModel>,
     favorite_paths: RefCell<HashSet<PathBuf>>,
     current_path: RefCell<Option<PathBuf>>,
+    /// Last session written to disk (skips redundant periodic saves).
+    saved_session: RefCell<Option<SessionState>>,
     artists: RefCell<Vec<ArtistSummary>>,
     artists_model: Rc<VecModel<ArtistRow>>,
     search_results: RefCell<Vec<TrackRecord>>,
@@ -138,6 +140,7 @@ impl LibraryBridge {
             favorite_cards: card_model(),
             favorite_paths: RefCell::new(HashSet::new()),
             current_path: RefCell::new(None),
+            saved_session: RefCell::new(None),
             artists: RefCell::new(Vec::new()),
             artists_model: Rc::new(VecModel::default()),
             search_results: RefCell::new(Vec::new()),
@@ -166,6 +169,7 @@ impl LibraryBridge {
         state.set_detail_tracks(ModelRc::from(bridge.detail_model.clone()));
         state.set_folders(ModelRc::from(bridge.folders_model.clone()));
         state.set_watch_folders(bridge.config.borrow().library.watch);
+        state.set_app_version(env!("CARGO_PKG_VERSION").into());
 
         bridge.wire_callbacks(window);
         LIBRARY.with(|cell| *cell.borrow_mut() = Some(bridge.clone()));
@@ -233,9 +237,22 @@ impl LibraryBridge {
         });
     }
 
+    /// Persists the session if it changed since the last save. Called
+    /// periodically (an installer upgrade may close the app abruptly) and
+    /// on exit.
     pub fn save_session(&self, session: &SessionState) {
-        if let Err(e) = self.library.borrow_mut().save_session(session) {
-            log::warn!("cannot save session: {e}");
+        let queue_changed = match self.saved_session.borrow().as_ref() {
+            Some(saved) if saved == session => return,
+            Some(saved) => saved.queue != session.queue,
+            None => true,
+        };
+        match self
+            .library
+            .borrow_mut()
+            .save_session(session, queue_changed)
+        {
+            Ok(()) => *self.saved_session.borrow_mut() = Some(session.clone()),
+            Err(e) => log::warn!("cannot save session: {e}"),
         }
     }
 

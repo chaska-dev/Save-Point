@@ -285,10 +285,17 @@ impl Library {
         Ok(())
     }
 
-    pub fn save_session(&mut self, session: &SessionState) -> Result<(), LibraryError> {
+    /// Saves the whole session. With `queue_changed == false` only the
+    /// small values (index, position, modes) are rewritten, which keeps
+    /// frequent saves cheap even with a 10,000-song queue.
+    pub fn save_session(
+        &mut self,
+        session: &SessionState,
+        queue_changed: bool,
+    ) -> Result<(), LibraryError> {
         let transaction = self.connection.transaction()?;
-        transaction.execute("DELETE FROM session_queue", [])?;
-        {
+        if queue_changed {
+            transaction.execute("DELETE FROM session_queue", [])?;
             let mut insert = transaction
                 .prepare("INSERT INTO session_queue (position, path) VALUES (?1, ?2)")?;
             for (position, path) in session.queue.iter().enumerate() {
@@ -568,8 +575,16 @@ pub(crate) mod tests {
             shuffle: true,
             repeat: RepeatMode::One,
         };
-        library.save_session(&session).expect("save");
+        library.save_session(&session, true).expect("save");
         assert_eq!(library.load_session().expect("load"), session);
+
+        // Values-only save keeps the stored queue.
+        let moved = SessionState {
+            position_secs: 7.0,
+            ..session.clone()
+        };
+        library.save_session(&moved, false).expect("save values");
+        assert_eq!(library.load_session().expect("load"), moved);
     }
 
     #[test]

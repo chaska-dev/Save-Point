@@ -1,5 +1,6 @@
 # Build output
 /target
+/dist
 **/*.rs.bk
 
 # AI assistant files and local assistant configuration (never commit)

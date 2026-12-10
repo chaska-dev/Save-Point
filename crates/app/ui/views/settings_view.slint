@@ -1,6 +1,6 @@
 // Music folders, folder watching and library maintenance.
 
-import { ListView } from "std-widgets.slint";
+import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Palette, Space, Radius, Size, Typography } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { LibraryState, FolderRow } from "../library_state.slint";
@@ -70,75 +70,112 @@ component FolderItem inherits Rectangle {
     }
 }
 
-export component SettingsView inherits VerticalLayout {
-    spacing: Space.xl;
-    alignment: start;
+export component SettingsView inherits ScrollView {
+    VerticalLayout {
+        spacing: Space.xl;
+        alignment: start;
+        padding-right: Space.md;
 
-    Section {
-        title: @tr("Music folders");
+        Section {
+            title: @tr("Music folders");
 
-        for folder[index] in LibraryState.folders: FolderItem {
-            folder: folder;
-            index: index;
-        }
-        if LibraryState.folders.length == 0: Text {
-            text: @tr("No folders yet. Add the folders where your music lives.");
-            font-size: Typography.body;
-            color: Palette.text-secondary;
-            wrap: word-wrap;
-        }
-
-        HorizontalLayout {
-            spacing: Space.sm;
-            alignment: start;
-            TextButton {
-                icon: Icons.add;
-                text: @tr("Add folder");
-                clicked => { LibraryState.add-folder(); }
+            for folder[index] in LibraryState.folders: FolderItem {
+                folder: folder;
+                index: index;
             }
-            TextButton {
-                icon: Icons.repeat;
-                text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan now");
-                clicked => { LibraryState.rescan(); }
+            if LibraryState.folders.length == 0: Text {
+                text: @tr("No folders yet. Add the folders where your music lives.");
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                wrap: word-wrap;
             }
-        }
-    }
 
-    Section {
-        title: @tr("Library");
-
-        HorizontalLayout {
-            spacing: Space.md;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                Text {
-                    text: @tr("Watch folders for changes");
-                    font-size: Typography.body;
-                    color: Palette.text-primary;
+            HorizontalLayout {
+                spacing: Space.sm;
+                alignment: start;
+                TextButton {
+                    icon: Icons.add;
+                    text: @tr("Add folder");
+                    clicked => { LibraryState.add-folder(); }
                 }
-                Text {
-                    text: @tr("New, changed and deleted files are picked up automatically.");
-                    font-size: Typography.caption;
-                    color: Palette.text-secondary;
-                    wrap: word-wrap;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Toggle {
-                    label: @tr("Watch folders for changes");
-                    checked: LibraryState.watch-folders;
-                    toggled(value) => { LibraryState.set-watch(value); }
+                TextButton {
+                    icon: Icons.repeat;
+                    text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan now");
+                    clicked => { LibraryState.rescan(); }
                 }
             }
         }
 
-        Text {
-            text: LibraryState.scan-status;
-            font-size: Typography.caption;
-            color: Palette.text-muted;
-            wrap: word-wrap;
+        Section {
+            title: @tr("Library");
+
+            HorizontalLayout {
+                spacing: Space.md;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: @tr("Watch folders for changes");
+                        font-size: Typography.body;
+                        color: Palette.text-primary;
+                    }
+                    Text {
+                        text: @tr("New, changed and deleted files are picked up automatically.");
+                        font-size: Typography.caption;
+                        color: Palette.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        label: @tr("Watch folders for changes");
+                        checked: LibraryState.watch-folders;
+                        toggled(value) => { LibraryState.set-watch(value); }
+                    }
+                }
+            }
+
+            Text {
+                text: LibraryState.scan-status;
+                font-size: Typography.caption;
+                color: Palette.text-muted;
+                wrap: word-wrap;
+            }
+        }
+
+        Section {
+            title: @tr("About");
+
+            HorizontalLayout {
+                spacing: Space.xl;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: Space.xxs;
+                    Text {
+                        text: @tr("Music Player");
+                        font-size: Typography.body;
+                        font-weight: Typography.semibold;
+                        color: Palette.text-primary;
+                    }
+                    Text {
+                        text: @tr("Version {}", LibraryState.app-version);
+                        font-size: Typography.caption;
+                        color: Palette.text-secondary;
+                    }
+                    Text {
+                        text: @tr("To update, run the installer of a newer version. Your library, favorites and settings are kept.");
+                        font-size: Typography.caption;
+                        color: Palette.text-muted;
+                        wrap: word-wrap;
+                    }
+                }
+                // Attribution required by the Slint royalty-free license.
+                AboutSlint {
+                    max-width: Size.scan-status-width;
+                }
+            }
         }
     }
 }
