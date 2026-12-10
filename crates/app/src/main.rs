@@ -4,16 +4,29 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
+mod covers;
+mod format;
+mod library_bridge;
 mod logging;
 mod media_controls;
 
-use std::path::PathBuf;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use music_core::extensions::Extensions;
+use music_core::library::Library;
 use music_core::{AppPaths, Config, CoreError};
 use slint::ComponentHandle;
 
 use crate::bridge::UiBridge;
+use crate::library_bridge::LibraryBridge;
+
+/// Library database file inside the data directory.
+const LIBRARY_DB_FILE: &str = "library.db";
+
+/// Cover thumbnails folder inside the cache directory.
+const COVERS_DIR: &str = "covers";
 
 slint::include_modules!();
 
@@ -49,31 +62,46 @@ fn run() -> Result<(), AppError> {
     if let Some(warning) = &outcome.warning {
         log::warn!("using default config: {warning}");
     }
-    let mut config = outcome.config;
-    let _extensions = Extensions::from_config(&config.extensions);
+    let config = Rc::new(RefCell::new(outcome.config));
+    let _extensions = Extensions::from_config(&config.borrow().extensions);
+    let initial_volume = config.borrow().playback.volume;
+
+    let db_path = paths.data_dir.join(LIBRARY_DB_FILE);
+    let library = open_library(&db_path, paths.cache_dir.join(COVERS_DIR));
 
     let window = AppWindow::new()?;
-    window.on_search_edited(|query| {
-        log::debug!("search: {query}");
-    });
-
-    let bridge = UiBridge::install(&window, config.playback.volume)?;
+    let bridge = UiBridge::install(&window, initial_volume)?;
+    let library_bridge = LibraryBridge::install(
+        &window,
+        library,
+        db_path,
+        config.clone(),
+        paths.config_file.clone(),
+        bridge.command_sender(),
+    );
 
     window.show()?;
     attach_media_controls_when_ready(&window, &bridge, MEDIA_ATTACH_ATTEMPTS);
 
+    // Files passed on the command line win over the saved session.
     let files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    if !files.is_empty() {
-        bridge.open_paths(&files);
+    if files.is_empty() {
+        library_bridge.restore_session();
+    } else {
+        library_bridge.play_paths(&files);
     }
+    library_bridge.start_background_work();
 
     slint::run_event_loop()?;
     window.hide()?;
 
-    // Persist preferences changed during the session.
+    // Persist the session and preferences changed while running.
+    library_bridge.save_session(&bridge.session_state());
+    library_bridge.shutdown();
     let volume = bridge.volume();
     drop(bridge);
     UiBridge::uninstall();
+    let mut config = config.borrow_mut();
     if (config.playback.volume - volume).abs() > f32::EPSILON {
         config.playback.volume = volume;
         if let Err(e) = config.save(&paths.config_file) {
@@ -83,6 +111,30 @@ fn run() -> Result<(), AppError> {
 
     log::info!("shutting down");
     Ok(())
+}
+
+/// Opens the library database. A corrupt file is set aside and replaced; as
+/// a last resort an in-memory library keeps the app usable.
+fn open_library(db_path: &Path, covers_dir: PathBuf) -> Library {
+    match Library::open(db_path, covers_dir.clone()) {
+        Ok(library) => return library,
+        Err(e) => log::warn!("cannot open library database: {e}"),
+    }
+    let backup = db_path.with_extension("db.broken");
+    if std::fs::rename(db_path, &backup).is_ok() {
+        log::warn!("moved unreadable database to {}", backup.display());
+        if let Ok(library) = Library::open(db_path, covers_dir.clone()) {
+            return library;
+        }
+    }
+    match Library::open_in_memory(covers_dir) {
+        Ok(library) => library,
+        Err(e) => {
+            // SQLite in memory failing means the process is in deep trouble.
+            log::error!("cannot create in-memory library: {e}");
+            std::process::exit(1);
+        }
+    }
 }
 
 /// Retries while waiting for the native window to exist.

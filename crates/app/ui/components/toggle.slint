@@ -1,0 +1,38 @@
+// On/off switch.
+
+import { Palette, Size, Motion } from "../theme.slint";
+
+export component Toggle inherits Rectangle {
+    in property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+
+    width: Size.toggle-width;
+    height: Size.toggle-height;
+    border-radius: self.height / 2;
+    background: checked ? Palette.accent : Palette.toggle-off;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+
+    Rectangle {
+        width: Size.toggle-knob;
+        height: Size.toggle-knob;
+        border-radius: self.width / 2;
+        background: Palette.toggle-knob;
+        y: (parent.height - self.height) / 2;
+        x: root.checked
+            ? parent.width - self.width - (parent.height - self.height) / 2
+            : (parent.height - self.height) / 2;
+        animate x { duration: Motion.normal; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}

@@ -1,17 +1,21 @@
 //! Streaming sample-rate conversion of interleaved stereo `f32`.
 //!
-//! Uses rubato's synchronous FFT resampler (fixed ratio, high quality, cheap)
-//! and becomes a plain pass-through when the rates already match. The
+//! Uses rubato's band-limited sinc resampler (high quality, no FFT library,
+//! which keeps the binary small) and becomes a plain pass-through when the
+//! rates already match. The
 //! resampler's internal delay is trimmed so timing and track lengths stay
 //! exact, which keeps gapless transitions clean.
 
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
-use rubato::{Fft, FixedSync, Indexing, Resampler};
+use rubato::{Async, FixedAsync, Indexing, Resampler, SincInterpolationParameters};
 
 use super::{AudioError, PIPELINE_CHANNELS};
 
-/// Input frames per FFT chunk: low latency, good efficiency.
+/// Input frames per processing chunk: low latency, good efficiency.
 const CHUNK_FRAMES: usize = 1024;
+
+/// The ratio never changes while a file plays.
+const FIXED_RATIO: f64 = 1.0;
 
 /// Upper bound of zero-fed rounds used to drain the delay line on flush.
 const MAX_FLUSH_ROUNDS: usize = 8;
@@ -19,7 +23,7 @@ const MAX_FLUSH_ROUNDS: usize = 8;
 pub struct StreamResampler {
     input_rate: u32,
     output_rate: u32,
-    inner: Option<Fft<f32>>,
+    inner: Option<Async<f32>>,
     /// Interleaved input not yet consumed by the resampler.
     pending: Vec<f32>,
     scratch: Vec<f32>,
@@ -40,12 +44,13 @@ impl StreamResampler {
             None
         } else {
             Some(
-                Fft::<f32>::new(
-                    input_rate as usize,
-                    output_rate as usize,
+                Async::<f32>::new_sinc(
+                    f64::from(output_rate) / f64::from(input_rate),
+                    FIXED_RATIO,
+                    &SincInterpolationParameters::default(),
                     CHUNK_FRAMES,
                     PIPELINE_CHANNELS,
-                    FixedSync::Input,
+                    FixedAsync::Input,
                 )
                 .map_err(|e| AudioError::Resample(e.to_string()))?,
             )

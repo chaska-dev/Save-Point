@@ -1,17 +1,53 @@
 // Root window: sidebar on the left, header and current view on the right,
 // player bar along the bottom.
 
-import { Palette, Space, Typography, Size } from "theme.slint";
+import { Palette, Space, Typography, Size, Radius, Opacity } from "theme.slint";
 import { View, Navigation } from "navigation.slint";
 import { PlayerState, RepeatMode, QueueRow } from "player_state.slint";
+import {
+    LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind
+} from "library_state.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { SearchField } from "components/search_field.slint";
 import { EmptyState } from "components/empty_state.slint";
 import { TransportBar } from "components/transport_bar.slint";
 import { ErrorToast } from "components/toast.slint";
 import { QueueView } from "views/queue_view.slint";
+import { SongsView, AlbumsView, ArtistsView, DetailView, SearchView } from "views/library_views.slint";
+import { SettingsView } from "views/settings_view.slint";
 
-export { View, PlayerState, RepeatMode, QueueRow }
+export {
+    View, PlayerState, RepeatMode, QueueRow,
+    LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind
+}
+
+// Thin progress line with a status label, shown while scanning.
+component ScanIndicator inherits VerticalLayout {
+    width: Size.scan-status-width;
+    spacing: Space.xs;
+    alignment: center;
+
+    Text {
+        text: LibraryState.scan-status;
+        font-size: Typography.caption;
+        color: Palette.text-muted;
+        overflow: elide;
+    }
+    Rectangle {
+        height: Size.scan-bar-height;
+        border-radius: self.height / 2;
+        background: Palette.scan-track;
+        Rectangle {
+            x: 0;
+            width: LibraryState.scan-progress < 0
+                ? parent.width
+                : parent.width * min(1, LibraryState.scan-progress);
+            border-radius: parent.border-radius;
+            background: Palette.slider-fill;
+            opacity: LibraryState.scan-progress < 0 ? Opacity.disabled : 1.0;
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     in-out property <View> current-view: View.home;
@@ -28,6 +64,11 @@ export component AppWindow inherits Window {
     background: Palette.window-background;
     default-font-family: Typography.family;
     default-font-size: Typography.body;
+
+    // Leaving a section closes any open album/artist page.
+    changed current-view => {
+        LibraryState.close-detail();
+    }
 
     // Keyboard shortcuts (when no text field has focus).
     forward-focus: keys;
@@ -59,11 +100,13 @@ export component AppWindow inherits Window {
                     padding: Space.xxl;
                     spacing: Space.xl;
 
-                    // Header: view title on the left, search on the right.
+                    // Header: title on the left, scan status and search on the right.
                     HorizontalLayout {
                         spacing: Space.lg;
                         Text {
-                            text: Navigation.entry(root.current-view).label;
+                            text: root.search-text != ""
+                                ? @tr("Search")
+                                : Navigation.entry(root.current-view).label;
                             font-size: Typography.headline;
                             font-weight: Typography.bold;
                             color: Palette.text-primary;
@@ -71,26 +114,53 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                         }
 
+                        if LibraryState.scanning: ScanIndicator { }
+
                         SearchField {
                             text <=> root.search-text;
                             edited(text) => { root.search-edited(text); }
+                            dismissed => { keys.focus(); }
                         }
                     }
 
-                    if root.current-view == View.queue: QueueView {
+                    if root.search-text != "": SearchView {
                         vertical-stretch: 1;
                     }
 
-                    // Placeholder for views implemented in later stages.
-                    if root.current-view != View.queue: HorizontalLayout {
-                        alignment: center;
+                    if root.search-text == "" && LibraryState.detail != DetailKind.none: DetailView {
                         vertical-stretch: 1;
-                        VerticalLayout {
+                    }
+
+                    if root.search-text == "" && LibraryState.detail == DetailKind.none: VerticalLayout {
+                        vertical-stretch: 1;
+
+                        if root.current-view == View.songs: SongsView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.albums: AlbumsView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.artists: ArtistsView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.queue: QueueView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.settings: SettingsView {
+                            vertical-stretch: 1;
+                        }
+
+                        // Home is designed in the next stage.
+                        if root.current-view == View.home: HorizontalLayout {
                             alignment: center;
-                            EmptyState {
-                                icon: Navigation.entry(root.current-view).icon;
-                                title: Navigation.entry(root.current-view).label;
-                                hint: Navigation.entry(root.current-view).empty-hint;
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                alignment: center;
+                                EmptyState {
+                                    icon: Navigation.home.icon;
+                                    title: Navigation.home.label;
+                                    hint: Navigation.home.empty-hint;
+                                }
                             }
                         }
                     }

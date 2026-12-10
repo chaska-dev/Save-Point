@@ -1,0 +1,77 @@
+// Album cover with title and artist; falls back to a gradient placeholder.
+
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { AlbumCardData } from "../library_state.slint";
+
+export component CoverImage inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-cover;
+
+    border-radius: Radius.medium;
+    clip: true;
+    background: Palette.cover-placeholder;
+
+    if !root.has-cover: Image {
+        source: Icons.albums;
+        width: Size.icon-hero;
+        height: Size.icon-hero;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: Palette.text-muted;
+    }
+    if root.has-cover: Image {
+        source: root.source;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+}
+
+export component AlbumCard inherits Rectangle {
+    in property <AlbumCardData> data;
+    callback clicked();
+
+    width: Size.album-card;
+    border-radius: Radius.medium;
+
+    accessible-role: button;
+    accessible-label: data.title;
+    accessible-action-default => { root.clicked(); }
+
+    VerticalLayout {
+        spacing: Space.sm;
+        CoverImage {
+            width: Size.album-card;
+            height: Size.album-card;
+            source: root.data.cover;
+            has-cover: root.data.has-cover;
+            opacity: touch.pressed ? Opacity.pressed : 1.0;
+
+            // Hover highlight
+            Rectangle {
+                border-radius: parent.border-radius;
+                background: touch.has-hover ? Palette.hover-overlay : transparent;
+                animate background { duration: Motion.fast; }
+            }
+        }
+        Text {
+            text: root.data.title;
+            font-size: Typography.body;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.artist;
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

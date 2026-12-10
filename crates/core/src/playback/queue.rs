@@ -106,6 +106,14 @@ impl Queue {
         }
     }
 
+    /// Marks the current order as already shuffled (used when restoring a
+    /// saved session) without reordering anything.
+    pub fn mark_shuffled(&mut self) {
+        if self.unshuffled.is_none() {
+            self.unshuffled = Some(self.items.clone());
+        }
+    }
+
     /// Appends tracks at the end.
     pub fn append(&mut self, tracks: Vec<TrackInfo>) {
         for track in tracks {

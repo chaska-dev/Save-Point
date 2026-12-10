@@ -7,6 +7,8 @@ export component SearchField inherits Rectangle {
     in property <string> placeholder: @tr("Search songs, albums, artists");
     in-out property <string> text <=> input.text;
     callback edited(string);
+    // Escape pressed: the owner should move focus elsewhere.
+    callback dismissed();
 
     width: Size.search-width;
     height: Size.header-height;
@@ -31,7 +33,18 @@ export component SearchField inherits Rectangle {
             }
         }
 
-        Rectangle {
+        // Escape clears the search and hands focus back to the owner.
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    input.text = "";
+                    root.edited("");
+                    root.dismissed();
+                    return accept;
+                }
+                reject
+            }
+
             input := TextInput {
                 width: 100%;
                 height: 100%;

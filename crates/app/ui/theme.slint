@@ -55,6 +55,14 @@ export global Palette {
     out property <color> row-hover: #ffffff0a;
     out property <color> row-current: #8b7cf61f;
 
+    // Library
+    out property <brush> avatar-background: @linear-gradient(135deg, #3b3260 0%, #241f3a 100%);
+    out property <color> avatar-text: #d9d2ff;
+    out property <color> toggle-off: #ffffff26;
+    out property <color> toggle-knob: #ffffff;
+    out property <color> column-header: #6c7080;
+    out property <color> scan-track: #ffffff14;
+
     // Notifications
     out property <color> error-background: #3a1c24f2;
     out property <color> error-border: #ff6b8155;
@@ -157,6 +165,20 @@ export global Size {
     out property <length> row-index-width: 32px;
     out property <length> row-duration-width: 56px;
 
+    // Library
+    out property <length> album-card: 168px;
+    out property <length> detail-cover: 200px;
+    out property <length> avatar: 40px;
+    out property <length> folder-row-height: 48px;
+    out property <length> column-header-height: 28px;
+    out property <length> scan-bar-height: 3px;
+    out property <length> scan-status-width: 260px;
+
+    // Toggle switch
+    out property <length> toggle-width: 40px;
+    out property <length> toggle-height: 22px;
+    out property <length> toggle-knob: 16px;
+
     // Notifications
     out property <length> toast-width: 360px;
 }
@@ -167,6 +189,14 @@ export global Size {
 export global Opacity {
     out property <float> disabled: 0.4;
     out property <float> pressed: 0.85;
+}
+
+// ---------------------------------------------------------------------------
+// Layout proportions (relative column widths)
+// ---------------------------------------------------------------------------
+export global Columns {
+    out property <float> song-title: 3;
+    out property <float> song-album: 2;
 }
 
 // ---------------------------------------------------------------------------

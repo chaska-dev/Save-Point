@@ -16,6 +16,8 @@ pub struct TrackInfo {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub duration_secs: Option<f64>,
+    /// Cached cover thumbnail, if the library has one.
+    pub cover: Option<PathBuf>,
 }
 
 impl TrackInfo {

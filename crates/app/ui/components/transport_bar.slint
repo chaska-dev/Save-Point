@@ -32,14 +32,21 @@ export component TransportBar inherits Rectangle {
                     width: Size.transport-cover;
                     height: Size.transport-cover;
                     border-radius: Radius.small;
+                    clip: true;
                     background: Palette.cover-placeholder;
-                    Image {
+                    if !PlayerState.has-cover: Image {
                         source: Icons.songs;
                         width: Size.icon;
                         height: Size.icon;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         colorize: Palette.text-muted;
+                    }
+                    if PlayerState.has-cover: Image {
+                        source: PlayerState.cover;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: cover;
                     }
                 }
             }

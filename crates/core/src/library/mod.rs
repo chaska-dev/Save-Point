@@ -1,0 +1,537 @@
+//! Music library: an SQLite index of the user's files with full-text search,
+//! album/artist grouping, cover thumbnails and the saved playback session.
+//!
+//! The UI thread owns a [`Library`] (read connection, fast queries); scans run
+//! on their own thread with their own connection (see [`scanner`]). WAL mode
+//! lets both work at the same time.
+
+pub mod covers;
+pub mod db;
+pub mod scanner;
+pub mod tags;
+pub mod watcher;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::model::TrackInfo;
+use crate::playback::RepeatMode;
+
+/// Library failures. None of them are fatal for the app.
+#[derive(Debug, thiserror::Error)]
+pub enum LibraryError {
+    #[error("database error: {0}")]
+    Database(#[from] rusqlite::Error),
+
+    #[error("database schema: {0}")]
+    Schema(String),
+
+    #[error("I/O error: {0}")]
+    Io(String),
+
+    #[error("cannot read tags: {0}")]
+    Tags(String),
+
+    #[error("cannot process cover: {0}")]
+    Cover(String),
+
+    #[error("cannot watch folders: {0}")]
+    Watch(String),
+}
+
+/// One indexed file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackRecord {
+    pub id: i64,
+    pub path: PathBuf,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_artist: String,
+    pub track_no: Option<u32>,
+    pub disc_no: Option<u32>,
+    pub year: Option<i32>,
+    pub genre: String,
+    pub duration_ms: Option<u64>,
+    pub cover: Option<String>,
+    pub added_at: i64,
+}
+
+/// Identifies an album: (album artist, album title), compared without case.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct AlbumKey {
+    pub album_artist: String,
+    pub album: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlbumSummary {
+    pub key: AlbumKey,
+    pub year: Option<i32>,
+    pub track_count: u32,
+    pub duration_ms: u64,
+    pub cover: Option<String>,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArtistSummary {
+    pub name: String,
+    pub track_count: u32,
+    pub album_count: u32,
+    pub cover: Option<String>,
+}
+
+/// Saved playback session, restored at the next start.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SessionState {
+    pub queue: Vec<PathBuf>,
+    pub current: Option<usize>,
+    pub position_secs: f64,
+    pub shuffle: bool,
+    pub repeat: RepeatMode,
+}
+
+const TRACK_COLUMNS: &str = "id, path, title, artist, album, album_artist, track_no, disc_no, \
+     year, genre, duration_ms, cover, added_at";
+
+/// Album order inside lists: disc, track number, then title.
+const ALBUM_ORDER: &str = "COALESCE(disc_no, 0), COALESCE(track_no, 0), title COLLATE NOCASE";
+
+pub struct Library {
+    connection: Connection,
+    covers_dir: PathBuf,
+}
+
+impl Library {
+    pub fn open(db_path: &Path, covers_dir: PathBuf) -> Result<Self, LibraryError> {
+        Ok(Self {
+            connection: db::open(db_path)?,
+            covers_dir,
+        })
+    }
+
+    pub fn open_in_memory(covers_dir: PathBuf) -> Result<Self, LibraryError> {
+        Ok(Self {
+            connection: db::open_in_memory()?,
+            covers_dir,
+        })
+    }
+
+    pub fn covers_dir(&self) -> &Path {
+        &self.covers_dir
+    }
+
+    /// Full path of a cached cover file name.
+    pub fn cover_path(&self, cover: &str) -> PathBuf {
+        self.covers_dir.join(cover)
+    }
+
+    /// Converts a record into what the player needs.
+    pub fn track_info(&self, record: &TrackRecord) -> TrackInfo {
+        TrackInfo {
+            path: record.path.clone(),
+            track_id: Some(record.id),
+            title: record.title.clone(),
+            artist: non_empty(&record.artist),
+            album: non_empty(&record.album),
+            duration_secs: record.duration_ms.map(|ms| ms as f64 / 1000.0),
+            cover: record.cover.as_deref().map(|c| self.cover_path(c)),
+        }
+    }
+
+    pub fn track_count(&self) -> Result<u64, LibraryError> {
+        let count: i64 = self
+            .connection
+            .query_row("SELECT COUNT(*) FROM tracks", [], |row| row.get(0))?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    /// All tracks sorted by title.
+    pub fn tracks(&self) -> Result<Vec<TrackRecord>, LibraryError> {
+        self.query_tracks(
+            &format!("SELECT {TRACK_COLUMNS} FROM tracks ORDER BY title COLLATE NOCASE, artist COLLATE NOCASE"),
+            [],
+        )
+    }
+
+    /// Albums sorted by title.
+    pub fn albums(&self) -> Result<Vec<AlbumSummary>, LibraryError> {
+        self.query_albums("album COLLATE NOCASE, album_artist COLLATE NOCASE", None)
+    }
+
+    /// Most recently added albums first.
+    pub fn recent_albums(&self, limit: usize) -> Result<Vec<AlbumSummary>, LibraryError> {
+        self.query_albums("MAX(added_at) DESC", Some(limit))
+    }
+
+    pub fn album_tracks(&self, key: &AlbumKey) -> Result<Vec<TrackRecord>, LibraryError> {
+        self.query_tracks(
+            &format!(
+                "SELECT {TRACK_COLUMNS} FROM tracks \
+                 WHERE album_artist = ?1 COLLATE NOCASE AND album = ?2 COLLATE NOCASE \
+                 ORDER BY {ALBUM_ORDER}"
+            ),
+            params![key.album_artist, key.album],
+        )
+    }
+
+    /// Artists sorted by name, with a representative cover.
+    pub fn artists(&self) -> Result<Vec<ArtistSummary>, LibraryError> {
+        let mut statement = self.connection.prepare(
+            "SELECT artist, COUNT(*), COUNT(DISTINCT album COLLATE NOCASE), MAX(cover) \
+             FROM tracks GROUP BY artist COLLATE NOCASE ORDER BY artist COLLATE NOCASE",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(ArtistSummary {
+                name: row.get(0)?,
+                track_count: row.get(1)?,
+                album_count: row.get(2)?,
+                cover: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Tracks by an artist (as track or album artist), grouped by album.
+    pub fn artist_tracks(&self, artist: &str) -> Result<Vec<TrackRecord>, LibraryError> {
+        self.query_tracks(
+            &format!(
+                "SELECT {TRACK_COLUMNS} FROM tracks \
+                 WHERE artist = ?1 COLLATE NOCASE OR album_artist = ?1 COLLATE NOCASE \
+                 ORDER BY COALESCE(year, 0), album COLLATE NOCASE, {ALBUM_ORDER}"
+            ),
+            params![artist],
+        )
+    }
+
+    /// Prefix full-text search over title, artist and album, best first.
+    /// Accents and case are ignored ("cancion" finds "Canción").
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<TrackRecord>, LibraryError> {
+        let Some(fts) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        self.query_tracks(
+            &format!(
+                "SELECT {} FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid \
+                 WHERE tracks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
+                TRACK_COLUMNS
+                    .split(", ")
+                    .map(|c| format!("t.{c}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            params![fts, limit as i64],
+        )
+    }
+
+    /// Looks up records for the given paths (missing ones are absent).
+    pub fn tracks_by_paths(
+        &self,
+        paths: &[PathBuf],
+    ) -> Result<HashMap<PathBuf, TrackRecord>, LibraryError> {
+        let mut statement = self.connection.prepare_cached(&format!(
+            "SELECT {TRACK_COLUMNS} FROM tracks WHERE path = ?1"
+        ))?;
+        let mut found = HashMap::new();
+        for path in paths {
+            let Some(text) = path.to_str() else { continue };
+            if let Some(record) = statement.query_row([text], track_from_row).optional()? {
+                found.insert(path.clone(), record);
+            }
+        }
+        Ok(found)
+    }
+
+    pub fn save_session(&mut self, session: &SessionState) -> Result<(), LibraryError> {
+        let transaction = self.connection.transaction()?;
+        transaction.execute("DELETE FROM session_queue", [])?;
+        {
+            let mut insert = transaction
+                .prepare("INSERT INTO session_queue (position, path) VALUES (?1, ?2)")?;
+            for (position, path) in session.queue.iter().enumerate() {
+                if let Some(text) = path.to_str() {
+                    insert.execute(params![position as i64, text])?;
+                }
+            }
+        }
+        let values = [
+            (
+                "current",
+                session.current.map_or(String::new(), |c| c.to_string()),
+            ),
+            ("position_secs", session.position_secs.to_string()),
+            ("shuffle", session.shuffle.to_string()),
+            ("repeat", repeat_to_str(session.repeat).to_owned()),
+        ];
+        {
+            let mut upsert = transaction.prepare(
+                "INSERT INTO session_values (key, value) VALUES (?1, ?2) \
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            )?;
+            for (key, value) in values {
+                upsert.execute(params![key, value])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn load_session(&self) -> Result<SessionState, LibraryError> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT path FROM session_queue ORDER BY position")?;
+        let queue = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(PathBuf::from)
+            .collect::<Vec<_>>();
+
+        let mut values = HashMap::new();
+        let mut statement = self
+            .connection
+            .prepare("SELECT key, value FROM session_values")?;
+        for row in statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })? {
+            let (key, value) = row?;
+            values.insert(key, value);
+        }
+
+        let current = values
+            .get("current")
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|c| *c < queue.len());
+        let position_secs = values
+            .get("position_secs")
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|p| p.is_finite() && *p >= 0.0)
+            .unwrap_or(0.0);
+        Ok(SessionState {
+            queue,
+            current,
+            position_secs,
+            shuffle: values.get("shuffle").is_some_and(|v| v == "true"),
+            repeat: values
+                .get("repeat")
+                .map_or(RepeatMode::Off, |v| repeat_from_str(v)),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
+    fn query_tracks<P: rusqlite::Params>(
+        &self,
+        sql: &str,
+        params: P,
+    ) -> Result<Vec<TrackRecord>, LibraryError> {
+        let mut statement = self.connection.prepare_cached(sql)?;
+        let rows = statement.query_map(params, track_from_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    fn query_albums(
+        &self,
+        order: &str,
+        limit: Option<usize>,
+    ) -> Result<Vec<AlbumSummary>, LibraryError> {
+        let limit_clause = limit.map_or(String::new(), |l| format!(" LIMIT {l}"));
+        let sql = format!(
+            "SELECT album_artist, album, MAX(year), COUNT(*), COALESCE(SUM(duration_ms), 0), \
+             MAX(cover), MAX(added_at) FROM tracks \
+             GROUP BY album_artist COLLATE NOCASE, album COLLATE NOCASE \
+             ORDER BY {order}{limit_clause}"
+        );
+        let mut statement = self.connection.prepare_cached(&sql)?;
+        let rows = statement.query_map([], |row| {
+            Ok(AlbumSummary {
+                key: AlbumKey {
+                    album_artist: row.get(0)?,
+                    album: row.get(1)?,
+                },
+                year: row.get(2)?,
+                track_count: row.get(3)?,
+                duration_ms: row.get::<_, i64>(4)?.max(0) as u64,
+                cover: row.get(5)?,
+                added_at: row.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+}
+
+fn track_from_row(row: &Row<'_>) -> rusqlite::Result<TrackRecord> {
+    Ok(TrackRecord {
+        id: row.get(0)?,
+        path: PathBuf::from(row.get::<_, String>(1)?),
+        title: row.get(2)?,
+        artist: row.get(3)?,
+        album: row.get(4)?,
+        album_artist: row.get(5)?,
+        track_no: row.get(6)?,
+        disc_no: row.get(7)?,
+        year: row.get(8)?,
+        genre: row.get(9)?,
+        duration_ms: row.get::<_, Option<i64>>(10)?.map(|ms| ms.max(0) as u64),
+        cover: row.get(11)?,
+        added_at: row.get(12)?,
+    })
+}
+
+/// Builds an FTS5 prefix query from free text: every word must match the
+/// start of a token. Only letters and digits survive, so user input can never
+/// inject FTS syntax.
+fn fts_query(input: &str) -> Option<String> {
+    let terms: Vec<String> = input
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(|term| format!("\"{term}\"*"))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+fn non_empty(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn repeat_to_str(repeat: RepeatMode) -> &'static str {
+    match repeat {
+        RepeatMode::Off => "off",
+        RepeatMode::All => "all",
+        RepeatMode::One => "one",
+    }
+}
+
+fn repeat_from_str(text: &str) -> RepeatMode {
+    match text {
+        "all" => RepeatMode::All,
+        "one" => RepeatMode::One,
+        _ => RepeatMode::Off,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Inserts a track row directly (bypassing the scanner).
+    pub(crate) fn insert(library: &Library, title: &str, artist: &str, album: &str, track_no: u32) {
+        library
+            .connection()
+            .execute(
+                "INSERT INTO tracks (path, mtime, size, title, artist, album, album_artist, \
+                 track_no, duration_ms, added_at) VALUES (?1, 0, 0, ?2, ?3, ?4, ?3, ?5, 1000, ?6)",
+                params![
+                    format!("C:/m/{artist}/{album}/{title}.mp3"),
+                    title,
+                    artist,
+                    album,
+                    track_no,
+                    i64::from(track_no)
+                ],
+            )
+            .expect("insert");
+    }
+
+    fn sample() -> Library {
+        let library = Library::open_in_memory(PathBuf::from("covers")).expect("open");
+        insert(&library, "Canción del mar", "Ana", "Olas", 2);
+        insert(&library, "Brisa", "Ana", "Olas", 1);
+        insert(&library, "Night Drive", "Beto", "City", 1);
+        insert(&library, "Morning", "beto", "CITY", 2);
+        library
+    }
+
+    #[test]
+    fn groups_albums_case_insensitively() {
+        let library = sample();
+        let albums = library.albums().expect("albums");
+        assert_eq!(albums.len(), 2);
+        assert!(albums[0].key.album.eq_ignore_ascii_case("city"));
+        assert_eq!(albums[0].track_count, 2);
+        assert_eq!(albums[1].duration_ms, 2000);
+    }
+
+    #[test]
+    fn album_tracks_follow_track_numbers() {
+        let library = sample();
+        let key = AlbumKey {
+            album_artist: "Ana".into(),
+            album: "olas".into(),
+        };
+        let titles: Vec<String> = library
+            .album_tracks(&key)
+            .expect("tracks")
+            .into_iter()
+            .map(|t| t.title)
+            .collect();
+        assert_eq!(titles, ["Brisa", "Canción del mar"]);
+    }
+
+    #[test]
+    fn artists_are_merged_ignoring_case() {
+        let artists = sample().artists().expect("artists");
+        assert_eq!(artists.len(), 2);
+        assert_eq!(artists[1].track_count, 2);
+        assert_eq!(artists[1].album_count, 1);
+    }
+
+    #[test]
+    fn search_ignores_accents_case_and_matches_prefixes() {
+        let library = sample();
+        let hits = library.search("cancion", 10).expect("search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].title, "Canción del mar");
+        assert_eq!(library.search("BET", 10).expect("search").len(), 2);
+        assert_eq!(
+            library.search("ana olas brisa", 10).expect("search").len(),
+            1
+        );
+        assert!(library.search("  \"*) OR ", 10).expect("search").is_empty());
+    }
+
+    #[test]
+    fn fts_query_strips_syntax() {
+        assert_eq!(fts_query("a-b c"), Some("\"a\"* \"b\"* \"c\"*".into()));
+        assert_eq!(fts_query("\"*()"), None);
+    }
+
+    #[test]
+    fn session_round_trips() {
+        let mut library = sample();
+        let session = SessionState {
+            queue: vec![PathBuf::from("C:/a.mp3"), PathBuf::from("C:/b.flac")],
+            current: Some(1),
+            position_secs: 42.5,
+            shuffle: true,
+            repeat: RepeatMode::One,
+        };
+        library.save_session(&session).expect("save");
+        assert_eq!(library.load_session().expect("load"), session);
+    }
+
+    #[test]
+    fn empty_session_has_defaults() {
+        let library = sample();
+        assert_eq!(
+            library.load_session().expect("load"),
+            SessionState::default()
+        );
+    }
+
+    #[test]
+    fn track_info_carries_metadata() {
+        let library = sample();
+        let record = &library.tracks().expect("tracks")[0];
+        let info = library.track_info(record);
+        assert_eq!(info.title, record.title);
+        assert_eq!(info.artist.as_deref(), Some(record.artist.as_str()));
+        assert_eq!(info.duration_secs, Some(1.0));
+    }
+}

@@ -72,6 +72,9 @@ pub enum PlayerCommand {
         start: usize,
         position_secs: f64,
         play: bool,
+        /// Keep the given order but treat it as shuffled (session restore).
+        shuffled: bool,
+        repeat: Option<RepeatMode>,
     },
     Append(Vec<TrackInfo>),
     InsertNext(Vec<TrackInfo>),
@@ -289,8 +292,16 @@ impl Engine {
                 start,
                 position_secs,
                 play,
+                shuffled,
+                repeat,
             } => {
                 self.queue.set_tracks(tracks, start);
+                if shuffled {
+                    self.queue.mark_shuffled();
+                }
+                if let Some(repeat) = repeat {
+                    self.queue.set_repeat(repeat);
+                }
                 self.emit_queue();
                 if self.queue.is_empty() {
                     self.stop();

@@ -7,6 +7,9 @@ use crate::error::{CoreError, Result};
 /// Folder name used under the platform config/data/cache directories.
 pub const APP_DIR_NAME: &str = "MusicPlayer";
 
+/// Environment variable that relocates all app files (portable mode).
+pub const HOME_ENV_VAR: &str = "MUSIC_PLAYER_HOME";
+
 /// File name of the user-editable configuration.
 pub const CONFIG_FILE_NAME: &str = "config.toml";
 
@@ -26,7 +29,13 @@ impl AppPaths {
     ///
     /// On Windows this maps to `%APPDATA%`, `%LOCALAPPDATA%` and
     /// `%LOCALAPPDATA%` respectively; on Linux to the XDG directories.
+    /// When the `MUSIC_PLAYER_HOME` environment variable is set, everything
+    /// lives below that folder instead (portable mode, testing).
     pub fn resolve() -> Result<Self> {
+        if let Some(home) = std::env::var_os(HOME_ENV_VAR).filter(|v| !v.is_empty()) {
+            let home = PathBuf::from(home);
+            return Ok(Self::under(&home, &home, &home));
+        }
         let config_dir = dirs::config_dir().ok_or(CoreError::MissingDirectory("config"))?;
         let data_dir = dirs::data_local_dir().ok_or(CoreError::MissingDirectory("data"))?;
         let cache_dir = dirs::cache_dir().ok_or(CoreError::MissingDirectory("cache"))?;

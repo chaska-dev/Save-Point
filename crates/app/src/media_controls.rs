@@ -63,12 +63,17 @@ impl SystemMediaControls {
     }
 
     pub fn set_track(&mut self, now_playing: Option<&NowPlaying>) {
+        // souvlaki loads `file://` URLs itself.
+        let cover_url = now_playing
+            .and_then(|now| now.track.cover.as_ref())
+            .filter(|path| path.is_file())
+            .map(|path| format!("file://{}", path.display()));
         let result = match now_playing {
             Some(now) => self.controls.set_metadata(MediaMetadata {
                 title: Some(&now.track.title),
                 artist: now.track.artist.as_deref(),
                 album: now.track.album.as_deref(),
-                cover_url: None,
+                cover_url: cover_url.as_deref(),
                 duration: now
                     .duration_secs
                     .filter(|secs| secs.is_finite() && *secs >= 0.0)

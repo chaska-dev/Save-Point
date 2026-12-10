@@ -1,0 +1,77 @@
+// Library data shared between Rust and the UI. Rust fills the models and
+// implements the callbacks.
+
+export struct SongRow {
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+}
+
+export struct AlbumCardData {
+    title: string,
+    artist: string,
+    year: string,
+    cover: image,
+    has-cover: bool,
+}
+
+export struct ArtistRow {
+    name: string,
+    detail: string,
+    initial: string,
+}
+
+export struct FolderRow {
+    path: string,
+    available: bool,
+}
+
+// Which song list a row index refers to.
+export enum SongListKind {
+    all,
+    search,
+    detail,
+}
+
+export enum DetailKind {
+    none,
+    album,
+    artist,
+}
+
+export global LibraryState {
+    in-out property <[SongRow]> songs;
+    in-out property <[AlbumCardData]> albums;
+    in-out property <[ArtistRow]> artists;
+    in-out property <[SongRow]> search-results;
+    in-out property <int> track-count;
+
+    // Album or artist page.
+    in-out property <DetailKind> detail;
+    in-out property <string> detail-title;
+    in-out property <string> detail-subtitle;
+    in-out property <image> detail-cover;
+    in-out property <bool> detail-has-cover;
+    in-out property <[SongRow]> detail-tracks;
+
+    // Scanning: progress 0..1, negative while the total is unknown.
+    in-out property <bool> scanning;
+    in-out property <float> scan-progress;
+    in-out property <string> scan-status;
+
+    // Settings
+    in-out property <[FolderRow]> folders;
+    in-out property <bool> watch-folders;
+
+    callback play-from(SongListKind, int);
+    callback enqueue(SongListKind, int, bool);
+    callback open-album(int);
+    callback open-artist(int);
+    callback close-detail();
+    callback shuffle-detail();
+    callback add-folder();
+    callback remove-folder(int);
+    callback rescan();
+    callback set-watch(bool);
+}

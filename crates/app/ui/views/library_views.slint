@@ -1,0 +1,222 @@
+// Songs, albums, artists, album/artist detail and search results.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { LibraryState, SongListKind, DetailKind, ArtistRow } from "../library_state.slint";
+import { SongList } from "../components/song_list.slint";
+import { AlbumCard, CoverImage } from "../components/album_card.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { IconButton, PlayButton, TextButton } from "../components/buttons.slint";
+
+// Centered empty state shown while the library has no songs.
+export component LibraryEmpty inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> hint;
+    alignment: center;
+    VerticalLayout {
+        alignment: center;
+        EmptyState {
+            icon: root.icon;
+            title: root.title;
+            hint: root.hint;
+        }
+    }
+}
+
+export component SongsView inherits VerticalLayout {
+    if LibraryState.track-count > 0: SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.songs;
+        kind: SongListKind.all;
+    }
+    if LibraryState.track-count == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.songs;
+        title: LibraryState.scanning ? @tr("Scanning your music…") : @tr("No songs yet");
+        hint: @tr("Add a music folder in Settings to fill your library.");
+    }
+}
+
+export component AlbumsView inherits Rectangle {
+    property <int> columns: max(1, floor((self.width + Space.xl) / (Size.album-card + Space.xl)));
+    property <int> count: LibraryState.albums.length;
+    property <int> rows: ceil(count / columns);
+
+    if root.count > 0: ListView {
+        for row in root.rows: HorizontalLayout {
+            spacing: Space.xl;
+            padding-bottom: Space.xl;
+            alignment: start;
+            for column in root.columns: AlbumCard {
+                visible: row * root.columns + column < root.count;
+                data: LibraryState.albums[row * root.columns + column];
+                clicked => { LibraryState.open-album(row * root.columns + column); }
+            }
+        }
+    }
+    if root.count == 0: LibraryEmpty {
+        icon: Icons.albums;
+        title: LibraryState.scanning ? @tr("Scanning your music…") : @tr("No albums yet");
+        hint: @tr("Albums appear once your library is scanned.");
+    }
+}
+
+component ArtistItem inherits Rectangle {
+    in property <ArtistRow> artist;
+    in property <int> index;
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    background: touch.has-hover ? Palette.row-hover : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: artist.name;
+    accessible-action-default => { LibraryState.open-artist(root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { LibraryState.open-artist(root.index); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: Space.md;
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Size.avatar;
+                height: Size.avatar;
+                border-radius: self.width / 2;
+                background: Palette.avatar-background;
+                Text {
+                    text: root.artist.initial;
+                    font-size: Typography.subtitle;
+                    font-weight: Typography.semibold;
+                    color: Palette.avatar-text;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.xxs;
+            Text {
+                text: root.artist.name;
+                font-size: Typography.body;
+                font-weight: Typography.medium;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.artist.detail;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component ArtistsView inherits VerticalLayout {
+    if LibraryState.artists.length > 0: ListView {
+        vertical-stretch: 1;
+        for artist[index] in LibraryState.artists: ArtistItem {
+            artist: artist;
+            index: index;
+        }
+    }
+    if LibraryState.artists.length == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.artists;
+        title: LibraryState.scanning ? @tr("Scanning your music…") : @tr("No artists yet");
+        hint: @tr("Artists appear once your library is scanned.");
+    }
+}
+
+// Album or artist page: header card with actions, then the track list.
+export component DetailView inherits VerticalLayout {
+    spacing: Space.xl;
+
+    HorizontalLayout {
+        spacing: Space.xl;
+
+        if LibraryState.detail == DetailKind.album: CoverImage {
+            width: Size.detail-cover;
+            height: Size.detail-cover;
+            source: LibraryState.detail-cover;
+            has-cover: LibraryState.detail-has-cover;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: end;
+            spacing: Space.sm;
+            // Wrapped so the fixed-size button does not cap the column width.
+            HorizontalLayout {
+                alignment: start;
+                IconButton {
+                    icon: Icons.chevron-left;
+                    label: @tr("Back");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.close-detail(); }
+                }
+            }
+            Text {
+                text: LibraryState.detail-title;
+                font-size: Typography.headline;
+                font-weight: Typography.bold;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: LibraryState.detail-subtitle;
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: Space.md;
+                padding-top: Space.sm;
+                alignment: start;
+                PlayButton {
+                    icon: Icons.play;
+                    label: @tr("Play");
+                    enabled: LibraryState.detail-tracks.length > 0;
+                    clicked => { LibraryState.play-from(SongListKind.detail, 0); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    TextButton {
+                        icon: Icons.shuffle;
+                        text: @tr("Shuffle");
+                        clicked => { LibraryState.shuffle-detail(); }
+                    }
+                }
+            }
+        }
+    }
+
+    SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.detail-tracks;
+        kind: SongListKind.detail;
+        show-album: LibraryState.detail == DetailKind.artist;
+    }
+}
+
+export component SearchView inherits VerticalLayout {
+    if LibraryState.search-results.length > 0: SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.search-results;
+        kind: SongListKind.search;
+    }
+    if LibraryState.search-results.length == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.search;
+        title: @tr("No matches");
+        hint: @tr("Try fewer or different words.");
+    }
+}

@@ -8,6 +8,7 @@ pub mod config;
 pub mod error;
 pub mod extensions;
 pub mod files;
+pub mod library;
 pub mod model;
 pub mod paths;
 pub mod playback;

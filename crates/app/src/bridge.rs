@@ -11,14 +11,16 @@ use std::rc::{Rc, Weak};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use music_core::files::collect_audio_files;
-use music_core::model::{SUPPORTED_EXTENSIONS, TrackInfo};
+use music_core::library::SessionState;
+use music_core::model::TrackInfo;
 use music_core::playback::{
     NowPlaying, PlaybackState, Player, PlayerCommand, PlayerEvent, QueueSnapshot,
     RepeatMode as CoreRepeat,
 };
 use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode, VecModel};
 
+use crate::covers::load_cover;
+use crate::format::{format_time, subtitle};
 use crate::media_controls::SystemMediaControls;
 use crate::{AppWindow, PlayerState, QueueRow, RepeatMode};
 
@@ -47,6 +49,10 @@ pub struct UiBridge {
     volume: Cell<f32>,
     muted: Cell<bool>,
     repeat: Cell<CoreRepeat>,
+    // Last known queue, kept for saving the session on exit.
+    queue_paths: RefCell<Vec<PathBuf>>,
+    current_index: Cell<Option<usize>>,
+    shuffle: Cell<bool>,
 }
 
 impl UiBridge {
@@ -83,6 +89,9 @@ impl UiBridge {
             volume: Cell::new(volume),
             muted: Cell::new(false),
             repeat: Cell::new(CoreRepeat::Off),
+            queue_paths: RefCell::new(Vec::new()),
+            current_index: Cell::new(None),
+            shuffle: Cell::new(false),
         });
         bridge.wire_callbacks(window);
         BRIDGE.with(|cell| *cell.borrow_mut() = Some(bridge.clone()));
@@ -95,18 +104,20 @@ impl UiBridge {
         *self.media.borrow_mut() = controls;
     }
 
-    /// Replaces the queue with the given files/folders and starts playing.
-    pub fn open_paths(&self, paths: &[PathBuf]) {
-        let tracks = tracks_from_paths(paths);
-        if tracks.is_empty() {
-            return;
+    /// A command channel for other parts of the UI (e.g. the library).
+    pub fn command_sender(&self) -> std::sync::mpsc::Sender<PlayerCommand> {
+        self.player.command_sender()
+    }
+
+    /// Queue, position and modes to restore at the next start.
+    pub fn session_state(&self) -> SessionState {
+        SessionState {
+            queue: self.queue_paths.borrow().clone(),
+            current: self.current_index.get(),
+            position_secs: self.player.position_secs(),
+            shuffle: self.shuffle.get(),
+            repeat: self.repeat.get(),
         }
-        self.player.send(PlayerCommand::SetQueue {
-            tracks,
-            start: 0,
-            position_secs: 0.0,
-            play: true,
-        });
     }
 
     /// Linear volume as chosen by the user (ignores mute).
@@ -137,7 +148,6 @@ impl UiBridge {
                 .send(PlayerCommand::SetRepeat(b.repeat.get().cycled()));
         }));
         state.on_clear_queue(with(&weak, |b| b.player.send(PlayerCommand::Clear)));
-        state.on_add_files(with(&weak, |b| b.pick_files()));
         state.on_toggle_mute(with(&weak, |b| {
             b.muted.set(!b.muted.get());
             b.apply_volume();
@@ -235,6 +245,10 @@ impl UiBridge {
                 state.set_subtitle(subtitle(&now.track).into());
                 state.set_duration(now.duration_secs.unwrap_or(0.0) as f32);
                 state.set_current_index(index_to_i32(now.index));
+                self.current_index.set(Some(now.index));
+                let cover = now.track.cover.as_deref().and_then(load_cover);
+                state.set_has_cover(cover.is_some());
+                state.set_cover(cover.unwrap_or_default());
             }
             None => {
                 state.set_has_track(false);
@@ -243,6 +257,9 @@ impl UiBridge {
                 state.set_duration(0.0);
                 state.set_position(0.0);
                 state.set_current_index(-1);
+                state.set_has_cover(false);
+                state.set_cover(slint::Image::default());
+                self.current_index.set(None);
             }
         }
     }
@@ -252,6 +269,9 @@ impl UiBridge {
         self.queue_model.set_vec(rows);
         state.set_current_index(snapshot.current.map_or(-1, index_to_i32));
         state.set_shuffle(snapshot.shuffle);
+        *self.queue_paths.borrow_mut() = snapshot.items.iter().map(|t| t.path.clone()).collect();
+        self.current_index.set(snapshot.current);
+        self.shuffle.set(snapshot.shuffle);
         self.repeat.set(snapshot.repeat);
         state.set_repeat(match snapshot.repeat {
             CoreRepeat::Off => RepeatMode::Off,
@@ -326,21 +346,6 @@ impl UiBridge {
         }
     }
 
-    fn pick_files(&self) {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title("Add music")
-            .add_filter("Audio", SUPPORTED_EXTENSIONS);
-        if let Some(window) = self.window.upgrade() {
-            dialog = dialog.set_parent(&window.window().window_handle());
-        }
-        if let Some(files) = dialog.pick_files() {
-            let tracks = tracks_from_paths(&files);
-            if !tracks.is_empty() {
-                self.player.send(PlayerCommand::Append(tracks));
-            }
-        }
-    }
-
     fn self_weak(&self) -> Weak<Self> {
         BRIDGE.with(|cell| {
             cell.borrow()
@@ -361,13 +366,6 @@ fn with(weak: &Weak<UiBridge>, action: impl Fn(&UiBridge) + 'static) -> impl Fn(
     }
 }
 
-fn tracks_from_paths(paths: &[PathBuf]) -> Vec<TrackInfo> {
-    collect_audio_files(paths)
-        .into_iter()
-        .map(TrackInfo::from_path)
-        .collect()
-}
-
 fn queue_row(track: &TrackInfo) -> QueueRow {
     QueueRow {
         title: track.title.as_str().into(),
@@ -380,56 +378,6 @@ fn queue_row(track: &TrackInfo) -> QueueRow {
     }
 }
 
-/// "Artist — Album", whichever parts are known.
-fn subtitle(track: &TrackInfo) -> String {
-    match (track.artist.as_deref(), track.album.as_deref()) {
-        (Some(artist), Some(album)) => format!("{artist} — {album}"),
-        (Some(artist), None) => artist.to_owned(),
-        (None, Some(album)) => album.to_owned(),
-        (None, None) => String::new(),
-    }
-}
-
 fn index_to_i32(index: usize) -> i32 {
     i32::try_from(index).unwrap_or(i32::MAX)
-}
-
-/// Formats seconds as `m:ss`, or `h:mm:ss` from one hour on.
-pub fn format_time(secs: f64) -> String {
-    let total = if secs.is_finite() && secs > 0.0 {
-        secs.floor() as u64
-    } else {
-        0
-    };
-    let (hours, minutes, seconds) = (total / 3600, (total / 60) % 60, total % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn formats_time() {
-        assert_eq!(format_time(0.0), "0:00");
-        assert_eq!(format_time(9.9), "0:09");
-        assert_eq!(format_time(65.0), "1:05");
-        assert_eq!(format_time(3_725.0), "1:02:05");
-        assert_eq!(format_time(-3.0), "0:00");
-        assert_eq!(format_time(f64::NAN), "0:00");
-    }
-
-    #[test]
-    fn subtitle_joins_known_parts() {
-        let mut track = TrackInfo::from_path("x.mp3");
-        assert_eq!(subtitle(&track), "");
-        track.artist = Some("A".into());
-        assert_eq!(subtitle(&track), "A");
-        track.album = Some("B".into());
-        assert_eq!(subtitle(&track), "A — B");
-    }
 }

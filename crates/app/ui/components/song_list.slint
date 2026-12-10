@@ -1,0 +1,156 @@
+// Virtualized song list with column header and hover actions.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion, Columns } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { LibraryState, SongRow, SongListKind } from "../library_state.slint";
+import { IconButton } from "buttons.slint";
+
+component SongRowItem inherits Rectangle {
+    in property <SongRow> song;
+    in property <int> index;
+    in property <SongListKind> kind;
+    in property <bool> show-album;
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    background: touch.has-hover ? Palette.row-hover : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: song.title;
+    accessible-action-default => { LibraryState.play-from(root.kind, root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        double-clicked => { LibraryState.play-from(root.kind, root.index); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: Space.sm;
+        spacing: Space.lg;
+
+        // Columns size by stretch only, so every row lines up.
+        VerticalLayout {
+            horizontal-stretch: Columns.song-title;
+            preferred-width: 0;
+            alignment: center;
+            spacing: Space.xxs;
+            Text {
+                text: root.song.title;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.song.artist;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        if root.show-album: Rectangle {
+            horizontal-stretch: Columns.song-album;
+            preferred-width: 0;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.song.album;
+                horizontal-alignment: left;
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Space.xxs;
+            visible: touch.has-hover || next.has-hover || add.has-hover;
+            VerticalLayout {
+                alignment: center;
+                next := IconButton {
+                    icon: Icons.queue;
+                    label: @tr("Play next");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.enqueue(root.kind, root.index, true); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                add := IconButton {
+                    icon: Icons.add;
+                    label: @tr("Add to queue");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.enqueue(root.kind, root.index, false); }
+                }
+            }
+        }
+
+        Text {
+            width: Size.row-duration-width;
+            text: root.song.duration;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SongList inherits VerticalLayout {
+    in property <[SongRow]> songs;
+    in property <SongListKind> kind;
+    in property <bool> show-album: true;
+
+    spacing: Space.xs;
+
+    // Column header
+    HorizontalLayout {
+        height: Size.column-header-height;
+        padding-left: Space.md;
+        padding-right: Space.sm;
+        spacing: Space.lg;
+        Text {
+            horizontal-stretch: Columns.song-title;
+            preferred-width: 0;
+            text: @tr("Title");
+            font-size: Typography.caption;
+            color: Palette.column-header;
+            vertical-alignment: center;
+        }
+        if root.show-album: Rectangle {
+            horizontal-stretch: Columns.song-album;
+            preferred-width: 0;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: @tr("Album");
+                horizontal-alignment: left;
+                font-size: Typography.caption;
+                color: Palette.column-header;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            width: Size.row-duration-width;
+            text: @tr("Time");
+            font-size: Typography.caption;
+            color: Palette.column-header;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    ListView {
+        vertical-stretch: 1;
+        for song[index] in root.songs: SongRowItem {
+            song: song;
+            index: index;
+            kind: root.kind;
+            show-album: root.show-album;
+        }
+    }
+}
