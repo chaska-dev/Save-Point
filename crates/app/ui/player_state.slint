@@ -21,6 +21,7 @@ export global PlayerState {
     in-out property <string> subtitle;
     in-out property <image> cover;
     in-out property <bool> has-cover;
+    in-out property <bool> is-favorite;
 
     // Seconds; duration 0 means unknown.
     in-out property <float> position;
@@ -54,6 +55,7 @@ export global PlayerState {
     callback clear-queue();
     callback add-files();
     callback dismiss-error();
+    callback toggle-favorite-current();
 
     // "m:ss" / "h:mm:ss" formatting, implemented in Rust.
     pure callback format-time(float) -> string;

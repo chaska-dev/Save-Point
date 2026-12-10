@@ -53,6 +53,7 @@ export component AlbumsView inherits Rectangle {
                 visible: row * root.columns + column < root.count;
                 data: LibraryState.albums[row * root.columns + column];
                 clicked => { LibraryState.open-album(row * root.columns + column); }
+                play => { LibraryState.play-album(row * root.columns + column); }
             }
         }
     }
@@ -204,6 +205,20 @@ export component DetailView inherits VerticalLayout {
         songs: LibraryState.detail-tracks;
         kind: SongListKind.detail;
         show-album: LibraryState.detail == DetailKind.artist;
+    }
+}
+
+export component FavoritesView inherits VerticalLayout {
+    if LibraryState.favorites.length > 0: SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.favorites;
+        kind: SongListKind.favorites;
+    }
+    if LibraryState.favorites.length == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.favorites;
+        title: @tr("No favorites yet");
+        hint: @tr("Tap the heart on any song to keep it here.");
     }
 }
 

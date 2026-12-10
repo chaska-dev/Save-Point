@@ -5,6 +5,7 @@
 //! report progress through `invoke_from_event_loop`.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -17,12 +18,14 @@ use music_core::Config;
 use music_core::files::collect_audio_files;
 use music_core::library::scanner::{self, ScanPhase, ScanProgress, ScanReport};
 use music_core::library::watcher::LibraryWatcher;
-use music_core::library::{AlbumKey, ArtistSummary, Library, SessionState, TrackRecord};
+use music_core::library::{
+    AlbumKey, AlbumSummary, ArtistSummary, Library, SessionState, TrackRecord,
+};
 use music_core::model::{SUPPORTED_EXTENSIONS, TrackInfo};
 use music_core::playback::PlayerCommand;
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use crate::covers::{AlbumModel, CoverCache, load_cover};
+use crate::covers::{CardItem, CardModel, CoverCache, load_cover};
 use crate::format::{
     UNKNOWN_ALBUM, UNKNOWN_ARTIST, count_label, format_duration_ms, initial, or_unknown,
 };
@@ -35,6 +38,9 @@ const SEARCH_DEBOUNCE: Duration = Duration::from_millis(120);
 
 /// Maximum number of search results shown.
 const SEARCH_LIMIT: usize = 300;
+
+/// Albums shown in the "Recently added" row on Home.
+const RECENT_ALBUMS: usize = 12;
 
 /// Minimum interval between list refreshes while a long scan is running.
 const LIVE_RELOAD_INTERVAL: Duration = Duration::from_secs(3);
@@ -73,7 +79,16 @@ pub struct LibraryBridge {
 
     songs: RefCell<Vec<TrackRecord>>,
     songs_model: Rc<VecModel<SongRow>>,
-    albums_model: Rc<AlbumModel>,
+    albums: RefCell<Vec<AlbumSummary>>,
+    albums_model: Rc<CardModel>,
+    recent: RefCell<Vec<AlbumSummary>>,
+    recent_model: Rc<CardModel>,
+    featured: RefCell<Option<AlbumKey>>,
+    favorites: RefCell<Vec<TrackRecord>>,
+    favorites_model: Rc<VecModel<SongRow>>,
+    favorite_cards: Rc<CardModel>,
+    favorite_paths: RefCell<HashSet<PathBuf>>,
+    current_path: RefCell<Option<PathBuf>>,
     artists: RefCell<Vec<ArtistSummary>>,
     artists_model: Rc<VecModel<ArtistRow>>,
     search_results: RefCell<Vec<TrackRecord>>,
@@ -102,10 +117,8 @@ impl LibraryBridge {
         commands: Sender<PlayerCommand>,
     ) -> Rc<Self> {
         let cover_cache = Rc::new(RefCell::new(CoverCache::default()));
-        let albums_model = Rc::new(AlbumModel::new(
-            library.covers_dir().to_path_buf(),
-            cover_cache.clone(),
-        ));
+        let covers_dir = library.covers_dir().to_path_buf();
+        let card_model = || Rc::new(CardModel::new(covers_dir.clone(), cover_cache.clone()));
         let bridge = Rc::new(Self {
             window: window.as_weak(),
             library: RefCell::new(library),
@@ -115,7 +128,16 @@ impl LibraryBridge {
             commands,
             songs: RefCell::new(Vec::new()),
             songs_model: Rc::new(VecModel::default()),
-            albums_model,
+            albums: RefCell::new(Vec::new()),
+            albums_model: card_model(),
+            recent: RefCell::new(Vec::new()),
+            recent_model: card_model(),
+            featured: RefCell::new(None),
+            favorites: RefCell::new(Vec::new()),
+            favorites_model: Rc::new(VecModel::default()),
+            favorite_cards: card_model(),
+            favorite_paths: RefCell::new(HashSet::new()),
+            current_path: RefCell::new(None),
             artists: RefCell::new(Vec::new()),
             artists_model: Rc::new(VecModel::default()),
             search_results: RefCell::new(Vec::new()),
@@ -136,6 +158,9 @@ impl LibraryBridge {
         let state = window.global::<LibraryState>();
         state.set_songs(ModelRc::from(bridge.songs_model.clone()));
         state.set_albums(ModelRc::from(bridge.albums_model.clone()));
+        state.set_recent_albums(ModelRc::from(bridge.recent_model.clone()));
+        state.set_favorites(ModelRc::from(bridge.favorites_model.clone()));
+        state.set_favorite_cards(ModelRc::from(bridge.favorite_cards.clone()));
         state.set_artists(ModelRc::from(bridge.artists_model.clone()));
         state.set_search_results(ModelRc::from(bridge.search_model.clone()));
         state.set_detail_tracks(ModelRc::from(bridge.detail_model.clone()));
@@ -241,6 +266,22 @@ impl LibraryBridge {
         let w = weak.clone();
         state.on_open_artist(move |index| call(&w, |b| b.open_artist(index)));
         let w = weak.clone();
+        state.on_play_album(move |index| call(&w, |b| b.play_album_at(index, false)));
+        let w = weak.clone();
+        state.on_open_recent_album(move |index| call(&w, |b| b.open_recent_album(index)));
+        let w = weak.clone();
+        state.on_play_recent_album(move |index| call(&w, |b| b.play_album_at(index, true)));
+        let w = weak.clone();
+        state.on_play_featured(move || call(&w, |b| b.play_featured()));
+        let w = weak.clone();
+        state.on_toggle_favorite(move |kind, index| {
+            call(&w, |b| b.toggle_favorite_in(kind, index));
+        });
+        let w = weak.clone();
+        window
+            .global::<PlayerState>()
+            .on_toggle_favorite_current(move || call(&w, |b| b.toggle_current_favorite()));
+        let w = weak.clone();
         state.on_close_detail(move || call(&w, |b| b.close_detail()));
         let w = weak.clone();
         state.on_shuffle_detail(move || call(&w, |b| b.shuffle_detail()));
@@ -287,14 +328,136 @@ impl LibraryBridge {
     }
 
     fn open_album(&self, index: i32) {
-        let Some(album) = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.albums_model.album(i))
-        else {
-            return;
-        };
-        *self.detail_source.borrow_mut() = Some(DetailSource::Album(album.key.clone()));
+        if let Some(album) = album_at(&self.albums, index) {
+            self.open_album_key(album.key);
+        }
+    }
+
+    fn open_recent_album(&self, index: i32) {
+        if let Some(album) = album_at(&self.recent, index) {
+            self.open_album_key(album.key);
+        }
+    }
+
+    fn open_album_key(&self, key: AlbumKey) {
+        *self.detail_source.borrow_mut() = Some(DetailSource::Album(key));
         self.refresh_detail();
+    }
+
+    /// Plays an album from the album grid or the "Recently added" row.
+    fn play_album_at(&self, index: i32, recent: bool) {
+        let list = if recent { &self.recent } else { &self.albums };
+        if let Some(album) = album_at(list, index) {
+            self.play_album(&album.key);
+        }
+    }
+
+    fn play_featured(&self) {
+        let key = self.featured.borrow().clone();
+        if let Some(key) = key {
+            self.play_album(&key);
+        }
+    }
+
+    fn play_album(&self, key: &AlbumKey) {
+        let library = self.library.borrow();
+        let tracks: Vec<TrackInfo> = library
+            .album_tracks(key)
+            .unwrap_or_default()
+            .iter()
+            .map(|record| library.track_info(record))
+            .collect();
+        drop(library);
+        if !tracks.is_empty() {
+            self.play(tracks, 0);
+        }
+    }
+
+    // ----- favorites -------------------------------------------------------
+
+    /// Called by the player bridge whenever the current track changes.
+    pub fn on_track_changed(&self, track: Option<&TrackInfo>) {
+        *self.current_path.borrow_mut() = track.map(|t| t.path.clone());
+        self.sync_current_favorite();
+    }
+
+    fn toggle_favorite_in(&self, kind: SongListKind, index: i32) {
+        let record = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.list_record(kind, i));
+        if let Some(record) = record {
+            self.toggle_favorite(&record.path);
+        }
+    }
+
+    fn toggle_current_favorite(&self) {
+        let path = self.current_path.borrow().clone();
+        if let Some(path) = path {
+            self.toggle_favorite(&path);
+        }
+    }
+
+    fn toggle_favorite(&self, path: &Path) {
+        let favorite = !self.favorite_paths.borrow().contains(path);
+        if let Err(e) = self.library.borrow().set_favorite(path, favorite) {
+            log::warn!("cannot update favorite: {e}");
+            return;
+        }
+        self.reload_favorites();
+        // Update the heart in every visible list without rebuilding them.
+        for (records, model) in [
+            (&self.songs, &self.songs_model),
+            (&self.search_results, &self.search_model),
+            (&self.detail, &self.detail_model),
+        ] {
+            for (row, record) in records.borrow().iter().enumerate() {
+                if record.path == path {
+                    model.set_row_data(row, song_row(record, favorite));
+                }
+            }
+        }
+        self.sync_current_favorite();
+    }
+
+    fn reload_favorites(&self) {
+        let favorites = self.library.borrow().favorite_tracks().unwrap_or_else(|e| {
+            log::warn!("cannot load favorites: {e}");
+            Vec::new()
+        });
+        *self.favorite_paths.borrow_mut() = favorites.iter().map(|t| t.path.clone()).collect();
+        self.favorites_model.set_vec(
+            favorites
+                .iter()
+                .map(|t| song_row(t, true))
+                .collect::<Vec<_>>(),
+        );
+        self.favorite_cards.set_items(
+            favorites
+                .iter()
+                .map(|t| CardItem {
+                    title: t.title.clone(),
+                    subtitle: or_unknown(&t.artist, UNKNOWN_ARTIST).to_owned(),
+                    detail: String::new(),
+                    cover: t.cover.clone(),
+                })
+                .collect(),
+        );
+        *self.favorites.borrow_mut() = favorites;
+    }
+
+    fn sync_current_favorite(&self) {
+        let favorite = self
+            .current_path
+            .borrow()
+            .as_ref()
+            .is_some_and(|path| self.favorite_paths.borrow().contains(path));
+        if let Some(window) = self.window.upgrade() {
+            window.global::<PlayerState>().set_is_favorite(favorite);
+        }
+    }
+
+    fn row(&self, track: &TrackRecord) -> SongRow {
+        song_row(track, self.favorite_paths.borrow().contains(&track.path))
     }
 
     fn open_artist(&self, index: i32) {
@@ -528,18 +691,31 @@ impl LibraryBridge {
     // ----- data refresh ----------------------------------------------------
 
     fn reload(&self) {
+        self.reload_favorites();
         let library = self.library.borrow();
         match library.tracks() {
             Ok(tracks) => {
                 self.songs_model
-                    .set_vec(tracks.iter().map(song_row).collect::<Vec<_>>());
+                    .set_vec(tracks.iter().map(|t| self.row(t)).collect::<Vec<_>>());
                 *self.songs.borrow_mut() = tracks;
             }
             Err(e) => log::warn!("cannot load songs: {e}"),
         }
         match library.albums() {
-            Ok(albums) => self.albums_model.set_albums(albums),
+            Ok(albums) => {
+                self.albums_model
+                    .set_items(albums.iter().map(CardItem::album).collect());
+                *self.albums.borrow_mut() = albums;
+            }
             Err(e) => log::warn!("cannot load albums: {e}"),
+        }
+        match library.recent_albums(RECENT_ALBUMS) {
+            Ok(recent) => {
+                self.recent_model
+                    .set_items(recent.iter().map(CardItem::album).collect());
+                *self.recent.borrow_mut() = recent;
+            }
+            Err(e) => log::warn!("cannot load recent albums: {e}"),
         }
         match library.artists() {
             Ok(artists) => {
@@ -550,6 +726,7 @@ impl LibraryBridge {
             Err(e) => log::warn!("cannot load artists: {e}"),
         }
         drop(library);
+        self.refresh_featured();
 
         if let Some(window) = self.window.upgrade() {
             let count = self.songs.borrow().len();
@@ -562,6 +739,47 @@ impl LibraryBridge {
         }
         if !self.search_query.borrow().is_empty() {
             self.run_search();
+        }
+    }
+
+    /// Picks the album shown in the Home hero when nothing is playing: the
+    /// most recently added album that has a cover.
+    fn refresh_featured(&self) {
+        let featured = {
+            let recent = self.recent.borrow();
+            recent
+                .iter()
+                .find(|album| album.cover.is_some())
+                .or_else(|| recent.first())
+                .cloned()
+        };
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let state = window.global::<LibraryState>();
+        match featured {
+            Some(album) => {
+                let mut parts =
+                    vec![or_unknown(&album.key.album_artist, UNKNOWN_ARTIST).to_owned()];
+                if let Some(year) = album.year {
+                    parts.push(year.to_string());
+                }
+                parts.push(count_label(album.track_count, "song", "songs"));
+                let image = album
+                    .cover
+                    .as_deref()
+                    .and_then(|name| load_cover(&self.library.borrow().cover_path(name)));
+                state.set_featured_title(or_unknown(&album.key.album, UNKNOWN_ALBUM).into());
+                state.set_featured_subtitle(parts.join(" · ").into());
+                state.set_featured_has_cover(image.is_some());
+                state.set_featured_cover(image.unwrap_or_default());
+                state.set_has_featured(true);
+                *self.featured.borrow_mut() = Some(album.key);
+            }
+            None => {
+                state.set_has_featured(false);
+                *self.featured.borrow_mut() = None;
+            }
         }
     }
 
@@ -607,7 +825,7 @@ impl LibraryBridge {
         }
 
         self.detail_model
-            .set_vec(tracks.iter().map(song_row).collect::<Vec<_>>());
+            .set_vec(tracks.iter().map(|t| self.row(t)).collect::<Vec<_>>());
         *self.detail.borrow_mut() = tracks;
 
         if let Some(window) = self.window.upgrade() {
@@ -661,7 +879,7 @@ impl LibraryBridge {
                 Vec::new()
             });
         self.search_model
-            .set_vec(results.iter().map(song_row).collect::<Vec<_>>());
+            .set_vec(results.iter().map(|t| self.row(t)).collect::<Vec<_>>());
         *self.search_results.borrow_mut() = results;
     }
 
@@ -690,6 +908,7 @@ impl LibraryBridge {
             SongListKind::All => self.songs.borrow(),
             SongListKind::Search => self.search_results.borrow(),
             SongListKind::Detail => self.detail.borrow(),
+            SongListKind::Favorites => self.favorites.borrow(),
         };
         records.iter().map(|r| library.track_info(r)).collect()
     }
@@ -699,6 +918,7 @@ impl LibraryBridge {
             SongListKind::All => self.songs.borrow(),
             SongListKind::Search => self.search_results.borrow(),
             SongListKind::Detail => self.detail.borrow(),
+            SongListKind::Favorites => self.favorites.borrow(),
         };
         records.get(index).cloned()
     }
@@ -749,13 +969,20 @@ fn call(weak: &Weak<LibraryBridge>, action: impl FnOnce(&LibraryBridge)) {
     }
 }
 
-fn song_row(track: &TrackRecord) -> SongRow {
+fn song_row(track: &TrackRecord, favorite: bool) -> SongRow {
     SongRow {
         title: SharedString::from(track.title.as_str()),
         artist: or_unknown(&track.artist, UNKNOWN_ARTIST).into(),
         album: or_unknown(&track.album, UNKNOWN_ALBUM).into(),
         duration: format_duration_ms(track.duration_ms).into(),
+        favorite,
     }
+}
+
+fn album_at(list: &RefCell<Vec<AlbumSummary>>, index: i32) -> Option<AlbumSummary> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| list.borrow().get(i).cloned())
 }
 
 fn artist_row(artist: &ArtistSummary) -> ArtistRow {

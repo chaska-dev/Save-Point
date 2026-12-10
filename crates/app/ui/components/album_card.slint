@@ -7,6 +7,7 @@ import { AlbumCardData } from "../library_state.slint";
 export component CoverImage inherits Rectangle {
     in property <image> source;
     in property <bool> has-cover;
+    in property <length> placeholder-size: Size.icon-hero;
 
     border-radius: Radius.medium;
     clip: true;
@@ -14,8 +15,8 @@ export component CoverImage inherits Rectangle {
 
     if !root.has-cover: Image {
         source: Icons.albums;
-        width: Size.icon-hero;
-        height: Size.icon-hero;
+        width: root.placeholder-size;
+        height: root.placeholder-size;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: Palette.text-muted;
@@ -30,9 +31,13 @@ export component CoverImage inherits Rectangle {
 
 export component AlbumCard inherits Rectangle {
     in property <AlbumCardData> data;
+    in property <length> size: Size.album-card;
+    // Shows a round play button over the cover on hover.
+    in property <bool> show-play: true;
     callback clicked();
+    callback play();
 
-    width: Size.album-card;
+    width: size;
     border-radius: Radius.medium;
 
     accessible-role: button;
@@ -42,8 +47,8 @@ export component AlbumCard inherits Rectangle {
     VerticalLayout {
         spacing: Space.sm;
         CoverImage {
-            width: Size.album-card;
-            height: Size.album-card;
+            width: root.size;
+            height: root.size;
             source: root.data.cover;
             has-cover: root.data.has-cover;
             opacity: touch.pressed ? Opacity.pressed : 1.0;
@@ -51,7 +56,7 @@ export component AlbumCard inherits Rectangle {
             // Hover highlight
             Rectangle {
                 border-radius: parent.border-radius;
-                background: touch.has-hover ? Palette.hover-overlay : transparent;
+                background: root.hovered ? Palette.hover-overlay : transparent;
                 animate background { duration: Motion.fast; }
             }
         }
@@ -70,8 +75,40 @@ export component AlbumCard inherits Rectangle {
         }
     }
 
+    property <bool> hovered: touch.has-hover || play-touch.has-hover;
+
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+
+    // Quick play button, bottom-right of the cover.
+    Rectangle {
+        visible: root.show-play;
+        width: Size.play-button;
+        height: Size.play-button;
+        x: root.size - self.width - Space.sm;
+        y: root.size - self.height - Space.sm;
+        border-radius: self.width / 2;
+        background: Palette.accent-gradient;
+        opacity: root.hovered ? 1.0 : 0.0;
+        animate opacity { duration: Motion.normal; }
+
+        accessible-role: button;
+        accessible-label: @tr("Play") + " " + root.data.title;
+        accessible-action-default => { root.play(); }
+
+        Image {
+            source: Icons.play;
+            width: Size.icon;
+            height: Size.icon;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            colorize: Palette.on-accent;
+        }
+        play-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.play(); }
+        }
     }
 }

@@ -1,0 +1,259 @@
+// Home: hero with the current (or a featured) album, then rows of recently
+// added albums and favorite songs.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
+import { LibraryState, SongListKind, AlbumCardData } from "../library_state.slint";
+import { AlbumCard, CoverImage } from "../components/album_card.slint";
+
+// Accent pill with icon and label ("Play now").
+component PillButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    callback clicked();
+
+    height: Size.play-button;
+    border-radius: self.height / 2;
+    background: Palette.accent-gradient;
+    opacity: touch.pressed ? Opacity.pressed : 1.0;
+
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.xl;
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.on-accent;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: Typography.body;
+            font-weight: Typography.semibold;
+            color: Palette.on-accent;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Hero inherits Rectangle {
+    callback open-settings();
+
+    // What the hero shows: the current track, a featured album, or a welcome.
+    property <bool> playing-mode: PlayerState.has-track;
+    property <bool> featured-mode: !playing-mode && LibraryState.has-featured;
+    property <image> art: playing-mode ? PlayerState.cover : LibraryState.featured-cover;
+    property <bool> has-art: playing-mode ? PlayerState.has-cover
+        : featured-mode && LibraryState.featured-has-cover;
+
+    height: Size.hero-height;
+    border-radius: Radius.xlarge;
+    border-width: Size.border;
+    border-color: Palette.card-border;
+    clip: true;
+    background: Palette.hero-fallback;
+
+    // Blown-up cover as a soft backdrop.
+    if root.has-art: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.art;
+        image-fit: cover;
+        opacity: Palette.hero-cover-opacity;
+    }
+    Rectangle { background: Palette.hero-tint; }
+    Rectangle { background: Palette.hero-scrim; }
+
+    HorizontalLayout {
+        padding: Space.xxl;
+        spacing: Space.xxl;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.sm;
+
+            Text {
+                text: root.playing-mode ? @tr("NOW PLAYING")
+                    : root.featured-mode ? @tr("FEATURED ALBUM")
+                    : @tr("WELCOME");
+                font-size: Typography.eyebrow;
+                font-weight: Typography.semibold;
+                letter-spacing: Typography.eyebrow-letter-spacing;
+                color: Palette.eyebrow;
+            }
+            Text {
+                text: root.playing-mode ? PlayerState.title
+                    : root.featured-mode ? LibraryState.featured-title
+                    : @tr("Your music, beautifully local");
+                font-family: Typography.display-family;
+                font-size: Typography.hero;
+                font-weight: Typography.bold;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.playing-mode ? PlayerState.subtitle
+                    : root.featured-mode ? LibraryState.featured-subtitle
+                    : @tr("Add a music folder in Settings to get started.");
+                font-size: Typography.subtitle;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                padding-top: Space.lg;
+                alignment: start;
+                PillButton {
+                    icon: root.playing-mode && PlayerState.playing ? Icons.pause : Icons.play;
+                    text: root.playing-mode
+                        ? (PlayerState.playing ? @tr("Pause") : @tr("Resume"))
+                        : root.featured-mode ? @tr("Play now") : @tr("Open settings");
+                    clicked => {
+                        if root.playing-mode {
+                            PlayerState.toggle-play();
+                        } else if root.featured-mode {
+                            LibraryState.play-featured();
+                        } else {
+                            root.open-settings();
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.playing-mode || root.featured-mode: VerticalLayout {
+            alignment: center;
+            CoverImage {
+                width: Size.hero-cover;
+                height: Size.hero-cover;
+                border-radius: Radius.large;
+                source: root.art;
+                has-cover: root.has-art;
+                drop-shadow-blur: Space.xxl;
+                drop-shadow-color: Palette.shadow;
+                drop-shadow-offset-y: Space.md;
+            }
+        }
+    }
+}
+
+component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> action;
+    callback activated();
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.title;
+        font-family: Typography.display-family;
+        font-size: Typography.title;
+        font-weight: Typography.bold;
+        color: Palette.text-primary;
+        vertical-alignment: center;
+    }
+    if root.action != "": Text {
+        text: root.action;
+        font-size: Typography.body;
+        color: action-touch.has-hover ? Palette.text-primary : Palette.text-secondary;
+        vertical-alignment: center;
+        animate color { duration: Motion.fast; }
+        accessible-role: button;
+        accessible-label: root.action;
+        accessible-action-default => { root.activated(); }
+        action-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.activated(); }
+        }
+    }
+}
+
+// One row of cards, as many as fit the width.
+component CardRow inherits Rectangle {
+    in property <[AlbumCardData]> cards;
+    in property <bool> show-play: true;
+    callback card-clicked(int);
+    callback card-play(int);
+
+    property <int> fit: max(1, floor((self.width + Space.xl) / (Size.section-card + Space.xl)));
+    property <int> shown: min(fit, cards.length);
+
+    height: row.preferred-height;
+
+    // Positioned explicitly so the row's width never feeds back into ours.
+    row := HorizontalLayout {
+        x: 0;
+        y: 0;
+        spacing: Space.xl;
+        alignment: start;
+        for index in root.shown: AlbumCard {
+            size: Size.section-card;
+            data: root.cards[index];
+            show-play: root.show-play;
+            clicked => { root.card-clicked(index); }
+            play => { root.card-play(index); }
+        }
+    }
+}
+
+export component HomeView inherits ScrollView {
+    callback open-settings();
+    callback open-albums();
+    callback open-favorites();
+
+    VerticalLayout {
+        spacing: Space.xxl;
+        padding-right: Space.md;
+
+        Hero {
+            open-settings => { root.open-settings(); }
+        }
+
+        if LibraryState.recent-albums.length > 0: VerticalLayout {
+            spacing: Space.lg;
+            SectionHeader {
+                title: @tr("Recently added");
+                action: @tr("See all");
+                activated => { root.open-albums(); }
+            }
+            CardRow {
+                cards: LibraryState.recent-albums;
+                card-clicked(index) => { LibraryState.open-recent-album(index); }
+                card-play(index) => { LibraryState.play-recent-album(index); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Space.lg;
+            SectionHeader {
+                title: @tr("Favorites");
+                action: LibraryState.favorites.length > 0 ? @tr("See all") : "";
+                activated => { root.open-favorites(); }
+            }
+            if LibraryState.favorite-cards.length > 0: CardRow {
+                cards: LibraryState.favorite-cards;
+                card-clicked(index) => { LibraryState.play-from(SongListKind.favorites, index); }
+                card-play(index) => { LibraryState.play-from(SongListKind.favorites, index); }
+            }
+            if LibraryState.favorite-cards.length == 0: Text {
+                text: @tr("Tap the heart on any song to keep it here.");
+                font-size: Typography.body;
+                color: Palette.text-muted;
+            }
+        }
+    }
+}

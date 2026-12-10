@@ -61,52 +61,73 @@ impl CoverCache {
     }
 }
 
-/// Album grid model. Covers are decoded only for rows the UI asks for.
-pub struct AlbumModel {
-    albums: RefCell<Vec<AlbumSummary>>,
+/// One card of a grid: text plus an optional cached cover file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardItem {
+    pub title: String,
+    pub subtitle: String,
+    pub detail: String,
+    pub cover: Option<String>,
+}
+
+impl CardItem {
+    /// Card for an album (title, album artist, year).
+    pub fn album(album: &AlbumSummary) -> Self {
+        Self {
+            title: or_unknown(&album.key.album, UNKNOWN_ALBUM).to_owned(),
+            subtitle: or_unknown(&album.key.album_artist, UNKNOWN_ARTIST).to_owned(),
+            detail: album.year.map(|y| y.to_string()).unwrap_or_default(),
+            cover: album.cover.clone(),
+        }
+    }
+}
+
+/// Card grid model (albums, favorites). Covers are decoded only for rows
+/// the UI actually asks for.
+pub struct CardModel {
+    items: RefCell<Vec<CardItem>>,
     covers_dir: PathBuf,
     cache: Rc<RefCell<CoverCache>>,
     notify: ModelNotify,
 }
 
-impl AlbumModel {
+impl CardModel {
     pub fn new(covers_dir: PathBuf, cache: Rc<RefCell<CoverCache>>) -> Self {
         Self {
-            albums: RefCell::new(Vec::new()),
+            items: RefCell::new(Vec::new()),
             covers_dir,
             cache,
             notify: ModelNotify::default(),
         }
     }
 
-    pub fn set_albums(&self, albums: Vec<AlbumSummary>) {
-        *self.albums.borrow_mut() = albums;
+    pub fn set_items(&self, items: Vec<CardItem>) {
+        if *self.items.borrow() == items {
+            return;
+        }
+        *self.items.borrow_mut() = items;
         self.notify.reset();
-    }
-
-    pub fn album(&self, index: usize) -> Option<AlbumSummary> {
-        self.albums.borrow().get(index).cloned()
     }
 }
 
-impl Model for AlbumModel {
+impl Model for CardModel {
     type Data = AlbumCardData;
 
     fn row_count(&self) -> usize {
-        self.albums.borrow().len()
+        self.items.borrow().len()
     }
 
     fn row_data(&self, row: usize) -> Option<AlbumCardData> {
-        let albums = self.albums.borrow();
-        let album = albums.get(row)?;
-        let cover = album
+        let items = self.items.borrow();
+        let item = items.get(row)?;
+        let cover = item
             .cover
             .as_deref()
             .and_then(|name| self.cache.borrow_mut().get(&self.covers_dir.join(name)));
         Some(AlbumCardData {
-            title: or_unknown(&album.key.album, UNKNOWN_ALBUM).into(),
-            artist: or_unknown(&album.key.album_artist, UNKNOWN_ARTIST).into(),
-            year: album.year.map(|y| y.to_string()).unwrap_or_default().into(),
+            title: item.title.as_str().into(),
+            artist: item.subtitle.as_str().into(),
+            year: item.detail.as_str().into(),
             has_cover: cover.is_some(),
             cover: cover.unwrap_or_default(),
         })

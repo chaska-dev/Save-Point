@@ -6,6 +6,7 @@ export struct SongRow {
     artist: string,
     album: string,
     duration: string,
+    favorite: bool,
 }
 
 export struct AlbumCardData {
@@ -32,6 +33,7 @@ export enum SongListKind {
     all,
     search,
     detail,
+    favorites,
 }
 
 export enum DetailKind {
@@ -46,6 +48,16 @@ export global LibraryState {
     in-out property <[ArtistRow]> artists;
     in-out property <[SongRow]> search-results;
     in-out property <int> track-count;
+
+    // Home
+    in-out property <[AlbumCardData]> recent-albums;
+    in-out property <[AlbumCardData]> favorite-cards;
+    in-out property <[SongRow]> favorites;
+    in-out property <bool> has-featured;
+    in-out property <string> featured-title;
+    in-out property <string> featured-subtitle;
+    in-out property <image> featured-cover;
+    in-out property <bool> featured-has-cover;
 
     // Album or artist page.
     in-out property <DetailKind> detail;
@@ -67,6 +79,11 @@ export global LibraryState {
     callback play-from(SongListKind, int);
     callback enqueue(SongListKind, int, bool);
     callback open-album(int);
+    callback play-album(int);
+    callback open-recent-album(int);
+    callback play-recent-album(int);
+    callback play-featured();
+    callback toggle-favorite(SongListKind, int);
     callback open-artist(int);
     callback close-detail();
     callback shuffle-detail();

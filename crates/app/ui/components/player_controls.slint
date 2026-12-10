@@ -1,0 +1,122 @@
+// Reusable playback controls shared by the bottom bar and the now-playing
+// card: transport buttons, progress row, volume and favorite toggle.
+
+import { Palette, Space, Size, Typography } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState, RepeatMode } from "../player_state.slint";
+import { IconButton, PlayButton } from "buttons.slint";
+import { Slider } from "slider.slint";
+
+export component TransportButtons inherits HorizontalLayout {
+    alignment: center;
+    spacing: Space.md;
+
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.shuffle;
+            label: @tr("Shuffle");
+            active: PlayerState.shuffle;
+            icon-size: Size.icon-small;
+            clicked => { PlayerState.toggle-shuffle(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.previous;
+            label: @tr("Previous");
+            enabled: PlayerState.has-track;
+            clicked => { PlayerState.previous(); }
+        }
+    }
+    PlayButton {
+        icon: PlayerState.playing ? Icons.pause : Icons.play;
+        label: PlayerState.playing ? @tr("Pause") : @tr("Play");
+        enabled: PlayerState.has-track;
+        clicked => { PlayerState.toggle-play(); }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.next;
+            label: @tr("Next");
+            enabled: PlayerState.has-track;
+            clicked => { PlayerState.next(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: PlayerState.repeat == RepeatMode.one ? Icons.repeat-one : Icons.repeat;
+            label: @tr("Repeat");
+            active: PlayerState.repeat != RepeatMode.off;
+            icon-size: Size.icon-small;
+            clicked => { PlayerState.cycle-repeat(); }
+        }
+    }
+}
+
+export component ProgressRow inherits HorizontalLayout {
+    spacing: Space.md;
+
+    Text {
+        width: Size.time-label-width;
+        text: PlayerState.format-time(progress.dragging
+            ? progress.shown * PlayerState.duration
+            : PlayerState.position);
+        font-size: Typography.caption;
+        color: Palette.text-muted;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    progress := Slider {
+        horizontal-stretch: 1;
+        label: @tr("Seek");
+        enabled: PlayerState.has-track && PlayerState.duration > 0;
+        value: PlayerState.duration > 0 ? PlayerState.position / PlayerState.duration : 0;
+        committed(fraction) => { PlayerState.seek(fraction * PlayerState.duration); }
+    }
+    Text {
+        width: Size.time-label-width;
+        text: PlayerState.duration > 0 ? PlayerState.format-time(PlayerState.duration) : "";
+        font-size: Typography.caption;
+        color: Palette.text-muted;
+        vertical-alignment: center;
+    }
+}
+
+export component VolumeControl inherits HorizontalLayout {
+    in property <length> slider-width: Size.volume-slider-width;
+    spacing: Space.sm;
+
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: PlayerState.muted || PlayerState.volume <= 0 ? Icons.volume-mute : Icons.volume;
+            label: PlayerState.muted ? @tr("Unmute") : @tr("Mute");
+            icon-size: Size.icon-small;
+            clicked => { PlayerState.toggle-mute(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Slider {
+            width: root.slider-width;
+            label: @tr("Volume");
+            value: PlayerState.muted ? 0 : PlayerState.volume;
+            moved(value) => { PlayerState.set-volume(value); }
+            committed(value) => { PlayerState.set-volume(value); }
+        }
+    }
+}
+
+export component FavoriteButton inherits IconButton {
+    icon: PlayerState.is-favorite ? Icons.favorite-filled : Icons.favorites;
+    label: PlayerState.is-favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+    active: PlayerState.is-favorite;
+    active-color: Palette.favorite;
+    enabled: PlayerState.has-track;
+    icon-size: Size.icon-small;
+    clicked => { PlayerState.toggle-favorite-current(); }
+}

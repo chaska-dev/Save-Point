@@ -14,6 +14,9 @@
 export global Palette {
     // Window
     out property <brush> window-background: @linear-gradient(160deg, #16171f 0%, #0d0e13 55%, #09090d 100%);
+    // Soft colored glows behind the content (stand-in for backdrop blur).
+    out property <brush> glow-primary: @radial-gradient(circle, #7c5cff33 0%, #7c5cff00 70%);
+    out property <brush> glow-secondary: @radial-gradient(circle, #ff5ca81f 0%, #ff5ca800 70%);
 
     // Surfaces (glass approximation: translucent white over the dark base)
     out property <brush> sidebar-background: #ffffff06;
@@ -63,6 +66,24 @@ export global Palette {
     out property <color> column-header: #6c7080;
     out property <color> scan-track: #ffffff14;
 
+    // Hero
+    // Darkens the blown-up cover from the left so text stays readable.
+    out property <brush> hero-scrim: @linear-gradient(90deg, #0d0e13f5 0%, #0d0e13d9 45%, #0d0e1366 100%);
+    out property <brush> hero-tint: @linear-gradient(135deg, #7c5cff40 0%, #ff5ca81a 100%);
+    out property <brush> hero-fallback: @linear-gradient(135deg, #2b2350 0%, #171427 60%, #241a33 100%);
+    out property <float> hero-cover-opacity: 0.55;
+    out property <color> eyebrow: #b9a8ff;
+
+    // Now playing card
+    out property <brush> now-playing-background: @linear-gradient(180deg, #ffffff14 0%, #ffffff06 100%);
+    out property <brush> now-playing-cover-shade: @linear-gradient(180deg, #00000000 55%, #0d0e13b3 100%);
+
+    // Favorites
+    out property <color> favorite: #ff6b9a;
+
+    // Shadows
+    out property <color> shadow: #00000066;
+
     // Notifications
     out property <color> error-background: #3a1c24f2;
     out property <color> error-border: #ff6b8155;
@@ -97,8 +118,10 @@ export global Radius {
 // Typography
 // ---------------------------------------------------------------------------
 export global Typography {
-    // Falls back to the platform default font when not installed.
-    out property <string> family: "Segoe UI";
+    // Falls back to the platform default font when not installed
+    // (Segoe UI Variable ships with Windows 11).
+    out property <string> family: "Segoe UI Variable Text";
+    out property <string> display-family: "Segoe UI Variable Display";
 
     out property <length> caption: 12px;
     out property <length> body: 14px;
@@ -106,6 +129,9 @@ export global Typography {
     out property <length> title: 22px;
     out property <length> headline: 30px;
     out property <length> display: 40px;
+    out property <length> hero: 44px;
+    out property <length> eyebrow: 11px;
+    out property <length> eyebrow-letter-spacing: 1.5px;
 
     out property <int> regular: 400;
     out property <int> medium: 500;
@@ -174,6 +200,17 @@ export global Size {
     out property <length> scan-bar-height: 3px;
     out property <length> scan-status-width: 260px;
 
+    // Home
+    out property <length> hero-height: 280px;
+    out property <length> hero-cover: 216px;
+    out property <length> section-card: 152px;
+    out property <length> glow: 640px;
+
+    // Now playing card
+    out property <length> now-playing-width: 300px;
+    out property <length> now-playing-cover: 252px;
+    out property <length> wide-layout-min: 1180px;
+
     // Toggle switch
     out property <length> toggle-width: 40px;
     out property <length> toggle-height: 22px;
@@ -203,6 +240,7 @@ export global Columns {
 // Animation timings
 // ---------------------------------------------------------------------------
 export global Motion {
+    out property <duration> hero-fade: 420ms;
     out property <duration> fast: 120ms;
     out property <duration> normal: 200ms;
     out property <duration> slow: 320ms;

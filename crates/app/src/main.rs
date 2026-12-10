@@ -80,6 +80,13 @@ fn run() -> Result<(), AppError> {
         bridge.command_sender(),
     );
 
+    let weak_library = Rc::downgrade(&library_bridge);
+    bridge.set_track_listener(Box::new(move |track| {
+        if let Some(library) = weak_library.upgrade() {
+            library.on_track_changed(track);
+        }
+    }));
+
     window.show()?;
     attach_media_controls_when_ready(&window, &bridge, MEDIA_ATTACH_ATTEMPTS);
 

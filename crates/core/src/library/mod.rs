@@ -217,11 +217,7 @@ impl Library {
             &format!(
                 "SELECT {} FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid \
                  WHERE tracks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
-                TRACK_COLUMNS
-                    .split(", ")
-                    .map(|c| format!("t.{c}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                prefixed_columns("t")
             ),
             params![fts, limit as i64],
         )
@@ -243,6 +239,50 @@ impl Library {
             }
         }
         Ok(found)
+    }
+
+    /// Favorite tracks, most recently added first.
+    pub fn favorite_tracks(&self) -> Result<Vec<TrackRecord>, LibraryError> {
+        self.query_tracks(
+            &format!(
+                "SELECT {} FROM favorites f JOIN tracks t ON t.path = f.path \
+                 ORDER BY f.added_at DESC, t.title COLLATE NOCASE",
+                prefixed_columns("t")
+            ),
+            [],
+        )
+    }
+
+    pub fn is_favorite(&self, path: &Path) -> Result<bool, LibraryError> {
+        let Some(text) = path.to_str() else {
+            return Ok(false);
+        };
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT 1 FROM favorites WHERE path = ?1",
+                [text],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    pub fn set_favorite(&self, path: &Path, favorite: bool) -> Result<(), LibraryError> {
+        let Some(text) = path.to_str() else {
+            return Ok(());
+        };
+        if favorite {
+            self.connection.execute(
+                "INSERT INTO favorites (path, added_at) VALUES (?1, ?2) \
+                 ON CONFLICT(path) DO NOTHING",
+                params![text, unix_now_millis()],
+            )?;
+        } else {
+            self.connection
+                .execute("DELETE FROM favorites WHERE path = ?1", [text])?;
+        }
+        Ok(())
     }
 
     pub fn save_session(&mut self, session: &SessionState) -> Result<(), LibraryError> {
@@ -396,6 +436,22 @@ fn fts_query(input: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
+/// Track columns qualified with a table alias (`t.id, t.path, ...`).
+fn prefixed_columns(alias: &str) -> String {
+    TRACK_COLUMNS
+        .split(", ")
+        .map(|column| format!("{alias}.{column}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Milliseconds since the Unix epoch (orders favorites added in a burst).
+fn unix_now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
 fn non_empty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
@@ -514,6 +570,29 @@ pub(crate) mod tests {
         };
         library.save_session(&session).expect("save");
         assert_eq!(library.load_session().expect("load"), session);
+    }
+
+    #[test]
+    fn favorites_toggle_and_list_newest_first() {
+        let library = sample();
+        let tracks = library.tracks().expect("tracks");
+        let (first, second) = (&tracks[0].path, &tracks[1].path);
+        assert!(!library.is_favorite(first).expect("query"));
+
+        library.set_favorite(first, true).expect("add");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        library.set_favorite(second, true).expect("add");
+        library
+            .set_favorite(second, true)
+            .expect("add twice is fine");
+        assert!(library.is_favorite(first).expect("query"));
+
+        let favorites = library.favorite_tracks().expect("favorites");
+        assert_eq!(favorites.len(), 2);
+        assert_eq!(&favorites[0].path, second);
+
+        library.set_favorite(first, false).expect("remove");
+        assert_eq!(library.favorite_tracks().expect("favorites").len(), 1);
     }
 
     #[test]

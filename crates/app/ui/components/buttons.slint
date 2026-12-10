@@ -7,6 +7,7 @@ export component IconButton inherits Rectangle {
     in property <string> label;
     // Toggled on (e.g. shuffle enabled): icon drawn in the accent color.
     in property <bool> active;
+    in property <brush> active-color: Palette.accent;
     in property <bool> enabled: true;
     in property <length> size: Size.icon-button;
     in property <length> icon-size: Size.icon;
@@ -34,7 +35,7 @@ export component IconButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: !root.enabled ? Palette.text-muted
-            : root.active ? Palette.accent
+            : root.active ? root.active-color
             : touch.has-hover ? Palette.icon-active
             : Palette.icon-hover;
         animate colorize { duration: Motion.fast; }

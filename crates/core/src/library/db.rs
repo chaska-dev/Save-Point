@@ -71,6 +71,13 @@ const MIGRATIONS: &[&str] = &[
         path     TEXT NOT NULL
     );
     "#,
+    // v2: favorite tracks (by path, so they survive re-indexing).
+    r#"
+    CREATE TABLE favorites (
+        path     TEXT PRIMARY KEY,
+        added_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 /// Opens (creating if needed) and migrates the library database.

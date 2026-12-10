@@ -68,7 +68,7 @@ component SongRowItem inherits Rectangle {
 
         HorizontalLayout {
             spacing: Space.xxs;
-            visible: touch.has-hover || next.has-hover || add.has-hover;
+            visible: touch.has-hover || next.has-hover || add.has-hover || heart.has-hover;
             VerticalLayout {
                 alignment: center;
                 next := IconButton {
@@ -80,12 +80,35 @@ component SongRowItem inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
+                heart := IconButton {
+                    icon: root.song.favorite ? Icons.favorite-filled : Icons.favorites;
+                    label: root.song.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+                    active: root.song.favorite;
+                    active-color: Palette.favorite;
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.toggle-favorite(root.kind, root.index); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
                 add := IconButton {
                     icon: Icons.add;
                     label: @tr("Add to queue");
                     icon-size: Size.icon-small;
                     clicked => { LibraryState.enqueue(root.kind, root.index, false); }
                 }
+            }
+        }
+
+        // Favorite marker while the row is not hovered.
+        VerticalLayout {
+            alignment: center;
+            visible: root.song.favorite && !(touch.has-hover || next.has-hover || add.has-hover || heart.has-hover);
+            Image {
+                source: Icons.favorite-filled;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.favorite;
             }
         }
 

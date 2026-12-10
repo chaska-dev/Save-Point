@@ -53,7 +53,12 @@ pub struct UiBridge {
     queue_paths: RefCell<Vec<PathBuf>>,
     current_index: Cell<Option<usize>>,
     shuffle: Cell<bool>,
+    /// Notified on the UI thread whenever the current track changes.
+    track_listener: RefCell<Option<TrackListener>>,
 }
+
+/// Callback for current-track changes (e.g. to refresh the favorite heart).
+pub type TrackListener = Box<dyn Fn(Option<&TrackInfo>)>;
 
 impl UiBridge {
     /// Starts the player and connects it to `window`.
@@ -92,6 +97,7 @@ impl UiBridge {
             queue_paths: RefCell::new(Vec::new()),
             current_index: Cell::new(None),
             shuffle: Cell::new(false),
+            track_listener: RefCell::new(None),
         });
         bridge.wire_callbacks(window);
         BRIDGE.with(|cell| *cell.borrow_mut() = Some(bridge.clone()));
@@ -102,6 +108,11 @@ impl UiBridge {
     pub fn attach_media_controls(&self, hwnd: Option<*mut std::ffi::c_void>) {
         let controls = SystemMediaControls::new(hwnd, self.player.command_sender());
         *self.media.borrow_mut() = controls;
+    }
+
+    /// Registers the listener for current-track changes.
+    pub fn set_track_listener(&self, listener: TrackListener) {
+        *self.track_listener.borrow_mut() = Some(listener);
     }
 
     /// A command channel for other parts of the UI (e.g. the library).
@@ -229,6 +240,9 @@ impl UiBridge {
                 self.show_track(&state, now_playing.as_ref());
                 if let Some(media) = self.media.borrow_mut().as_mut() {
                     media.set_track(now_playing.as_ref());
+                }
+                if let Some(listener) = self.track_listener.borrow().as_ref() {
+                    listener(now_playing.as_ref().map(|now| &now.track));
                 }
                 self.sync_media_state();
             }
