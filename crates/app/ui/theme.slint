@@ -42,6 +42,23 @@ export global Palette {
     out property <color> accent: #8b7cf6;
     out property <brush> accent-gradient: @linear-gradient(135deg, #b18cff 0%, #6f5cf3 100%);
     out property <color> on-accent: #ffffff;
+
+    // Player bar and sliders
+    out property <brush> transport-background: @linear-gradient(180deg, #ffffff0a 0%, #ffffff04 100%);
+    out property <color> transport-border: #ffffff0f;
+    out property <color> slider-track: #ffffff1f;
+    out property <brush> slider-fill: @linear-gradient(90deg, #b18cff 0%, #8b7cf6 100%);
+    out property <color> slider-knob: #ffffff;
+    out property <brush> cover-placeholder: @linear-gradient(135deg, #2a2440 0%, #17151f 100%);
+
+    // Lists
+    out property <color> row-hover: #ffffff0a;
+    out property <color> row-current: #8b7cf61f;
+
+    // Notifications
+    out property <color> error-background: #3a1c24f2;
+    out property <color> error-border: #ff6b8155;
+    out property <color> error-text: #ffd5dc;
 }
 
 // ---------------------------------------------------------------------------
@@ -116,6 +133,40 @@ export global Size {
     out property <length> search-width: 320px;
     out property <length> empty-state-width: 420px;
     out property <length> border: 1px;
+
+    // Buttons
+    out property <length> icon-button: 36px;
+    out property <length> play-button: 44px;
+    out property <length> text-button-height: 34px;
+
+    // Transport bar
+    out property <length> transport-height: 88px;
+    out property <length> transport-cover: 56px;
+    out property <length> transport-info-width: 260px;
+    out property <length> transport-controls-width: 520px;
+    out property <length> volume-slider-width: 110px;
+    out property <length> time-label-width: 44px;
+
+    // Sliders
+    out property <length> slider-hit-height: 16px;
+    out property <length> slider-track: 4px;
+    out property <length> slider-knob: 12px;
+
+    // Lists
+    out property <length> row-height: 52px;
+    out property <length> row-index-width: 32px;
+    out property <length> row-duration-width: 56px;
+
+    // Notifications
+    out property <length> toast-width: 360px;
+}
+
+// ---------------------------------------------------------------------------
+// Opacity levels
+// ---------------------------------------------------------------------------
+export global Opacity {
+    out property <float> disabled: 0.4;
+    out property <float> pressed: 0.85;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,159 @@
+// Editable play queue: click to play, reorder, remove, add files, clear.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState, QueueRow } from "../player_state.slint";
+import { IconButton, TextButton } from "../components/buttons.slint";
+import { EmptyState } from "../components/empty_state.slint";
+
+component QueueRowItem inherits Rectangle {
+    in property <QueueRow> entry;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> current;
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    background: current ? Palette.row-current
+        : touch.has-hover ? Palette.row-hover
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: entry.title;
+    accessible-action-default => { PlayerState.play-index(root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        double-clicked => { PlayerState.play-index(root.index); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: Space.sm;
+        spacing: Space.md;
+
+        // Index or playing marker
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-index-width;
+            if root.current: Image {
+                source: PlayerState.playing ? Icons.play : Icons.pause;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.accent;
+            }
+            if !root.current: Text {
+                text: root.index + 1;
+                font-size: Typography.caption;
+                color: Palette.text-muted;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Space.xxs;
+            Text {
+                text: root.entry.title;
+                font-size: Typography.body;
+                font-weight: root.current ? Typography.semibold : Typography.regular;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            if root.entry.subtitle != "": Text {
+                text: root.entry.subtitle;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        // Row actions, visible on hover
+        HorizontalLayout {
+            spacing: Space.xxs;
+            visible: touch.has-hover || up.has-hover || down.has-hover || remove.has-hover;
+            VerticalLayout {
+                alignment: center;
+                up := IconButton {
+                    icon: Icons.chevron-up;
+                    label: @tr("Move up");
+                    icon-size: Size.icon-small;
+                    enabled: root.index > 0;
+                    clicked => { PlayerState.move-item(root.index, root.index - 1); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                down := IconButton {
+                    icon: Icons.chevron-down;
+                    label: @tr("Move down");
+                    icon-size: Size.icon-small;
+                    enabled: root.index < root.count - 1;
+                    clicked => { PlayerState.move-item(root.index, root.index + 1); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                remove := IconButton {
+                    icon: Icons.close;
+                    label: @tr("Remove from queue");
+                    icon-size: Size.icon-small;
+                    clicked => { PlayerState.remove-index(root.index); }
+                }
+            }
+        }
+
+        Text {
+            width: Size.row-duration-width;
+            text: root.entry.duration;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component QueueView inherits VerticalLayout {
+    spacing: Space.lg;
+
+    HorizontalLayout {
+        spacing: Space.sm;
+        alignment: start;
+        TextButton {
+            icon: Icons.add;
+            text: @tr("Add files");
+            clicked => { PlayerState.add-files(); }
+        }
+        if PlayerState.queue.length > 0: TextButton {
+            icon: Icons.trash;
+            text: @tr("Clear queue");
+            clicked => { PlayerState.clear-queue(); }
+        }
+    }
+
+    if PlayerState.queue.length == 0: HorizontalLayout {
+        alignment: center;
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: center;
+            EmptyState {
+                icon: Icons.queue;
+                title: @tr("Queue is empty");
+                hint: @tr("Add files, or open them with Music from the file explorer.");
+            }
+        }
+    }
+
+    if PlayerState.queue.length > 0: ListView {
+        vertical-stretch: 1;
+        for row[index] in PlayerState.queue: QueueRowItem {
+            entry: row;
+            index: index;
+            count: PlayerState.queue.length;
+            current: index == PlayerState.current-index;
+        }
+    }
+}

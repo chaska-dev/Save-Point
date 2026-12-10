@@ -1,0 +1,128 @@
+// Round icon buttons, the accent play button and a pill text button.
+
+import { Palette, Radius, Size, Space, Typography, Motion, Opacity } from "../theme.slint";
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    // Toggled on (e.g. shuffle enabled): icon drawn in the accent color.
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <length> size: Size.icon-button;
+    in property <length> icon-size: Size.icon;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: !enabled ? transparent
+        : touch.pressed ? Palette.pressed-overlay
+        : touch.has-hover ? Palette.hover-overlay
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: !root.enabled ? Palette.text-muted
+            : root.active ? Palette.accent
+            : touch.has-hover ? Palette.icon-active
+            : Palette.icon-hover;
+        animate colorize { duration: Motion.fast; }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PlayButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: Size.play-button;
+    height: Size.play-button;
+    border-radius: self.width / 2;
+    background: Palette.accent-gradient;
+    opacity: !enabled ? Opacity.disabled : touch.pressed ? Opacity.pressed : 1.0;
+    animate opacity { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: root.icon;
+        width: Size.icon;
+        height: Size.icon;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: Palette.on-accent;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TextButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    callback clicked();
+
+    height: Size.text-button-height;
+    border-radius: self.height / 2;
+    border-width: Size.border;
+    border-color: Palette.card-border;
+    background: touch.pressed ? Palette.pressed-overlay
+        : touch.has-hover ? Palette.hover-overlay
+        : Palette.input-background;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: Space.lg;
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.text-secondary;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: Typography.body;
+            font-weight: Typography.medium;
+            color: Palette.text-primary;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

@@ -1,12 +1,17 @@
-// Root window: sidebar on the left, header and current view on the right.
+// Root window: sidebar on the left, header and current view on the right,
+// player bar along the bottom.
 
 import { Palette, Space, Typography, Size } from "theme.slint";
 import { View, Navigation } from "navigation.slint";
+import { PlayerState, RepeatMode, QueueRow } from "player_state.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { SearchField } from "components/search_field.slint";
 import { EmptyState } from "components/empty_state.slint";
+import { TransportBar } from "components/transport_bar.slint";
+import { ErrorToast } from "components/toast.slint";
+import { QueueView } from "views/queue_view.slint";
 
-export { View }
+export { View, PlayerState, RepeatMode, QueueRow }
 
 export component AppWindow inherits Window {
     in-out property <View> current-view: View.home;
@@ -24,46 +29,82 @@ export component AppWindow inherits Window {
     default-font-family: Typography.family;
     default-font-size: Typography.body;
 
-    HorizontalLayout {
-        Sidebar {
-            current-view <=> root.current-view;
+    // Keyboard shortcuts (when no text field has focus).
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " {
+                PlayerState.toggle-play();
+                return accept;
+            }
+            if event.text == Key.RightArrow && event.modifiers.control {
+                PlayerState.next();
+                return accept;
+            }
+            if event.text == Key.LeftArrow && event.modifiers.control {
+                PlayerState.previous();
+                return accept;
+            }
+            reject
         }
 
-        VerticalLayout {
-            padding: Space.xxl;
-            spacing: Space.xl;
-
-            // Header: view title on the left, search on the right.
-            HorizontalLayout {
-                spacing: Space.lg;
-                Text {
-                    text: Navigation.entry(root.current-view).label;
-                    font-size: Typography.headline;
-                    font-weight: Typography.bold;
-                    color: Palette.text-primary;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-
-                SearchField {
-                    text <=> root.search-text;
-                    edited(text) => { root.search-edited(text); }
-                }
+        HorizontalLayout {
+            Sidebar {
+                current-view <=> root.current-view;
             }
 
-            // View body. Real views replace this placeholder in later stages.
-            HorizontalLayout {
-                alignment: center;
-                vertical-stretch: 1;
+            VerticalLayout {
                 VerticalLayout {
-                    alignment: center;
-                    EmptyState {
-                        icon: Navigation.entry(root.current-view).icon;
-                        title: Navigation.entry(root.current-view).label;
-                        hint: Navigation.entry(root.current-view).empty-hint;
+                    vertical-stretch: 1;
+                    padding: Space.xxl;
+                    spacing: Space.xl;
+
+                    // Header: view title on the left, search on the right.
+                    HorizontalLayout {
+                        spacing: Space.lg;
+                        Text {
+                            text: Navigation.entry(root.current-view).label;
+                            font-size: Typography.headline;
+                            font-weight: Typography.bold;
+                            color: Palette.text-primary;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        SearchField {
+                            text <=> root.search-text;
+                            edited(text) => { root.search-edited(text); }
+                        }
+                    }
+
+                    if root.current-view == View.queue: QueueView {
+                        vertical-stretch: 1;
+                    }
+
+                    // Placeholder for views implemented in later stages.
+                    if root.current-view != View.queue: HorizontalLayout {
+                        alignment: center;
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: center;
+                            EmptyState {
+                                icon: Navigation.entry(root.current-view).icon;
+                                title: Navigation.entry(root.current-view).label;
+                                hint: Navigation.entry(root.current-view).empty-hint;
+                            }
+                        }
                     }
                 }
+
+                TransportBar { }
             }
         }
+    }
+
+    if PlayerState.error-message != "": ErrorToast {
+        x: root.width - self.width - Space.xl;
+        y: root.height - Size.transport-height - self.height - Space.lg;
+        message: PlayerState.error-message;
+        dismissed => { PlayerState.dismiss-error(); }
     }
 }

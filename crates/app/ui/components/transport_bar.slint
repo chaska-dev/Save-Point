@@ -1,0 +1,177 @@
+// Bottom player bar: now playing, transport controls with progress, volume.
+
+import { Palette, Space, Radius, Size, Typography } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState, RepeatMode } from "../player_state.slint";
+import { IconButton, PlayButton } from "buttons.slint";
+import { Slider } from "slider.slint";
+
+export component TransportBar inherits Rectangle {
+    height: Size.transport-height;
+    background: Palette.transport-background;
+
+    // Top divider
+    Rectangle {
+        y: 0;
+        height: Size.border;
+        background: Palette.transport-border;
+    }
+
+    HorizontalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+        spacing: Space.xl;
+
+        // Now playing
+        HorizontalLayout {
+            width: Size.transport-info-width;
+            spacing: Space.md;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Size.transport-cover;
+                    height: Size.transport-cover;
+                    border-radius: Radius.small;
+                    background: Palette.cover-placeholder;
+                    Image {
+                        source: Icons.songs;
+                        width: Size.icon;
+                        height: Size.icon;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        colorize: Palette.text-muted;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: Space.xxs;
+                Text {
+                    text: PlayerState.has-track ? PlayerState.title : @tr("Nothing playing");
+                    font-size: Typography.body;
+                    font-weight: Typography.semibold;
+                    color: PlayerState.has-track ? Palette.text-primary : Palette.text-muted;
+                    overflow: elide;
+                }
+                Text {
+                    text: PlayerState.subtitle;
+                    visible: PlayerState.has-track && PlayerState.subtitle != "";
+                    font-size: Typography.caption;
+                    color: Palette.text-secondary;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Controls and progress
+        VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: Size.transport-controls-width;
+            alignment: center;
+            spacing: Space.xs;
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: Space.md;
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.shuffle;
+                        label: @tr("Shuffle");
+                        active: PlayerState.shuffle;
+                        icon-size: Size.icon-small;
+                        clicked => { PlayerState.toggle-shuffle(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.previous;
+                        label: @tr("Previous");
+                        enabled: PlayerState.has-track;
+                        clicked => { PlayerState.previous(); }
+                    }
+                }
+                PlayButton {
+                    icon: PlayerState.playing ? Icons.pause : Icons.play;
+                    label: PlayerState.playing ? @tr("Pause") : @tr("Play");
+                    enabled: PlayerState.has-track;
+                    clicked => { PlayerState.toggle-play(); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.next;
+                        label: @tr("Next");
+                        enabled: PlayerState.has-track;
+                        clicked => { PlayerState.next(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: PlayerState.repeat == RepeatMode.one ? Icons.repeat-one : Icons.repeat;
+                        label: @tr("Repeat");
+                        active: PlayerState.repeat != RepeatMode.off;
+                        icon-size: Size.icon-small;
+                        clicked => { PlayerState.cycle-repeat(); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Space.md;
+                Text {
+                    width: Size.time-label-width;
+                    text: PlayerState.format-time(progress.dragging
+                        ? progress.shown * PlayerState.duration
+                        : PlayerState.position);
+                    font-size: Typography.caption;
+                    color: Palette.text-muted;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+                progress := Slider {
+                    horizontal-stretch: 1;
+                    label: @tr("Seek");
+                    enabled: PlayerState.has-track && PlayerState.duration > 0;
+                    value: PlayerState.duration > 0 ? PlayerState.position / PlayerState.duration : 0;
+                    committed(fraction) => { PlayerState.seek(fraction * PlayerState.duration); }
+                }
+                Text {
+                    width: Size.time-label-width;
+                    text: PlayerState.duration > 0 ? PlayerState.format-time(PlayerState.duration) : "";
+                    font-size: Typography.caption;
+                    color: Palette.text-muted;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Volume
+        HorizontalLayout {
+            width: Size.transport-info-width;
+            alignment: end;
+            spacing: Space.sm;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: PlayerState.muted || PlayerState.volume <= 0 ? Icons.volume-mute : Icons.volume;
+                    label: PlayerState.muted ? @tr("Unmute") : @tr("Mute");
+                    icon-size: Size.icon-small;
+                    clicked => { PlayerState.toggle-mute(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Slider {
+                    width: Size.volume-slider-width;
+                    label: @tr("Volume");
+                    value: PlayerState.muted ? 0 : PlayerState.volume;
+                    moved(value) => { PlayerState.set-volume(value); }
+                    committed(value) => { PlayerState.set-volume(value); }
+                }
+            }
+        }
+    }
+}

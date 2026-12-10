@@ -15,3 +15,7 @@ toml.workspace = true
 dirs.workspace = true
 thiserror.workspace = true
 log.workspace = true
+symphonia.workspace = true
+cpal.workspace = true
+rubato.workspace = true
+rtrb.workspace = true

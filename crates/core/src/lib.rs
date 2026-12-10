@@ -3,11 +3,14 @@
 //! Everything here must stay free of UI dependencies so it can be tested
 //! quickly and reused by any front end.
 
+pub mod audio;
 pub mod config;
 pub mod error;
 pub mod extensions;
+pub mod files;
 pub mod model;
 pub mod paths;
+pub mod playback;
 
 pub use config::Config;
 pub use error::{CoreError, Result};

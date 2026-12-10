@@ -15,6 +15,33 @@ music-core = { path = "crates/core" }
 slint = { version = "1.19", default-features = false }
 slint-build = "1.19"
 
+# Audio: decode (symphonia), output (cpal), sample-rate conversion (rubato),
+# lock-free hand-off to the audio callback (rtrb).
+symphonia = { version = "0.6", default-features = false, features = [
+    "opt-simd-sse",
+    "opt-simd-avx",
+    "id3v2",
+    "mp3",
+    "flac",
+    "ogg",
+    "vorbis",
+    "wav",
+    "pcm",
+    "isomp4",
+    "aac",
+    "alac",
+] }
+cpal = "0.18"
+rubato = "5"
+rtrb = "0.4"
+
+# System media controls (SMTC on Windows, MPRIS on Linux)
+souvlaki = { version = "0.9", default-features = false }
+raw-window-handle = "0.6"
+
+# Native file dialogs
+rfd = "0.18"
+
 # Config / platform
 serde = { version = "1", features = ["derive"] }
 toml = "1"
