@@ -16,6 +16,7 @@ dirs.workspace = true
 thiserror.workspace = true
 log.workspace = true
 symphonia.workspace = true
+symphonia-opus.workspace = true
 cpal.workspace = true
 rubato.workspace = true
 rtrb.workspace = true

@@ -22,6 +22,7 @@ pub struct Config {
     pub library: LibraryConfig,
     pub playback: PlaybackConfig,
     pub appearance: AppearanceConfig,
+    pub import: ImportConfig,
     pub extensions: ExtensionsConfig,
 }
 
@@ -73,6 +74,35 @@ pub struct AppearanceConfig {
 pub enum ThemeMode {
     #[default]
     Dark,
+}
+
+/// Importing playlists with the external yt-dlp program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ImportConfig {
+    /// Folder for imported songs. Empty: `Imports` inside the music folder.
+    pub folder: Option<PathBuf>,
+    /// Explicit path to `yt-dlp`. Empty: searched automatically.
+    pub ytdlp_path: Option<PathBuf>,
+    /// Explicit path to `ffmpeg`. Empty: searched automatically.
+    pub ffmpeg_path: Option<PathBuf>,
+}
+
+/// Name of the default import folder inside the user's music folder.
+pub const DEFAULT_IMPORT_FOLDER: &str = "Imports";
+
+impl ImportConfig {
+    /// Where imported songs go.
+    pub fn resolved_folder(&self) -> Option<PathBuf> {
+        self.folder
+            .clone()
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .or_else(|| {
+                dirs::audio_dir()
+                    .or_else(dirs::home_dir)
+                    .map(|dir| dir.join(DEFAULT_IMPORT_FOLDER))
+            })
+    }
 }
 
 /// Optional, experimental modules. All disabled by default.
@@ -206,6 +236,7 @@ mod tests {
         let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
         assert_eq!(config.playback.volume, 0.25);
         assert_eq!(config.library, LibraryConfig::default());
+        assert_eq!(config.import, ImportConfig::default());
         assert!(!config.extensions.metadata_enrichment);
         assert!(!config.extensions.natural_language_search);
     }
@@ -232,6 +263,20 @@ mod tests {
     fn unknown_theme_is_a_parse_error() {
         let result = Config::from_toml_str("[appearance]\ntheme = \"neon\"\n", Path::new("x.toml"));
         assert!(matches!(result, Err(CoreError::ConfigParse { .. })));
+    }
+
+    #[test]
+    fn import_folder_defaults_inside_music() {
+        let default = ImportConfig::default().resolved_folder().expect("folder");
+        assert!(default.ends_with(DEFAULT_IMPORT_FOLDER));
+        let custom = ImportConfig {
+            folder: Some(PathBuf::from("E:/Downloads/Music")),
+            ..ImportConfig::default()
+        };
+        assert_eq!(
+            custom.resolved_folder(),
+            Some(PathBuf::from("E:/Downloads/Music"))
+        );
     }
 
     #[test]

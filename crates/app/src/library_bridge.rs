@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use music_core::Config;
 use music_core::files::collect_audio_files;
+use music_core::importer::KnownTrack;
 use music_core::library::scanner::{self, ScanPhase, ScanProgress, ScanReport};
 use music_core::library::watcher::LibraryWatcher;
 use music_core::library::{
@@ -253,6 +254,47 @@ impl LibraryBridge {
         {
             Ok(()) => *self.saved_session.borrow_mut() = Some(session.clone()),
             Err(e) => log::warn!("cannot save session: {e}"),
+        }
+    }
+
+    /// Title, artist and length of every indexed song (duplicate detection
+    /// for imports).
+    pub fn known_tracks(&self) -> Vec<KnownTrack> {
+        match self.library.borrow().tracks() {
+            Ok(tracks) => tracks
+                .into_iter()
+                .map(|track| KnownTrack {
+                    title: track.title,
+                    artist: track.artist,
+                    duration_secs: track.duration_ms.map(|ms| ms as f64 / 1000.0),
+                })
+                .collect(),
+            Err(e) => {
+                log::warn!("cannot list tracks: {e}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// Makes sure `folder` is part of the library (adding it when no library
+    /// folder contains it) and rescans.
+    pub fn include_folder(&self, folder: &Path) {
+        let added = {
+            let mut config = self.config.borrow_mut();
+            let covered = config
+                .library
+                .folders
+                .iter()
+                .any(|existing| folder.starts_with(existing));
+            if !covered {
+                config.library.folders.push(folder.to_path_buf());
+            }
+            !covered
+        };
+        if added {
+            self.folders_changed();
+        } else {
+            self.request_scan();
         }
     }
 

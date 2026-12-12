@@ -6,8 +6,11 @@
 
 use std::fs::File;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use symphonia::core::codecs::registry::CodecRegistry;
+use symphonia::core::common::Tier;
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
@@ -22,6 +25,18 @@ const MAX_CONSECUTIVE_ERRORS: u32 = 64;
 
 /// Gain applied when folding a center channel into left and right (-3 dB).
 const CENTER_MIX_GAIN: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// Built-in symphonia codecs plus the pure-Rust Opus decoder. Opus sits at
+/// the fallback tier so a future first-party symphonia decoder wins.
+fn codecs() -> &'static CodecRegistry {
+    static REGISTRY: OnceLock<CodecRegistry> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        let mut registry = CodecRegistry::new();
+        symphonia::default::register_enabled_codecs(&mut registry);
+        registry.register_audio_decoder_at_tier::<symphonia_opus::OpusDecoder>(Tier::Fallback);
+        registry
+    })
+}
 
 /// Streams decoded audio from one file.
 pub struct TrackDecoder {
@@ -73,7 +88,7 @@ impl TrackDecoder {
             .and_then(|params| params.audio())
             .ok_or_else(|| AudioError::Unsupported("unknown codec".into()))?;
 
-        let decoder = symphonia::default::get_codecs()
+        let decoder = codecs()
             .make_audio_decoder(params, &AudioDecoderOptions::default())
             .map_err(|e| AudioError::Unsupported(e.to_string()))?;
 
@@ -336,6 +351,19 @@ pub(crate) mod tests {
             (remaining_secs - 0.5).abs() < 0.02,
             "remaining {remaining_secs}"
         );
+    }
+
+    #[test]
+    fn decodes_ogg_opus_file() {
+        // One second of 440 Hz stereo (amplitude 1/8) encoded with libopus.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/audio/fixtures/tone.opus");
+        let mut decoder = TrackDecoder::open(&path).expect("open");
+        let (samples, rate) = decode_all(&mut decoder);
+        assert_eq!(rate, Some(48_000));
+        let secs = samples.len() as f64 / 2.0 / 48_000.0;
+        assert!((secs - 1.0).abs() < 0.03, "decoded {secs} s");
+        let peak = samples.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
+        assert!(peak > 0.05 && peak < 0.2, "peak {peak}");
     }
 
     #[test]

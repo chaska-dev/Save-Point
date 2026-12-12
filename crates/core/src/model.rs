@@ -41,8 +41,9 @@ pub fn file_title(path: &Path) -> String {
 }
 
 /// File extensions the player can decode (lowercase, without dot).
-pub const SUPPORTED_EXTENSIONS: &[&str] =
-    &["mp3", "flac", "ogg", "oga", "wav", "m4a", "mp4", "aac"];
+pub const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "mp3", "flac", "ogg", "oga", "opus", "wav", "m4a", "mp4", "aac",
+];
 
 /// True when the path has a supported audio extension.
 pub fn is_supported_audio(path: &Path) -> bool {
@@ -70,6 +71,7 @@ mod tests {
     fn extension_check_ignores_case() {
         assert!(is_supported_audio(Path::new("a.MP3")));
         assert!(is_supported_audio(Path::new("b.flac")));
+        assert!(is_supported_audio(Path::new("d.opus")));
         assert!(!is_supported_audio(Path::new("c.txt")));
         assert!(!is_supported_audio(Path::new("no_extension")));
     }

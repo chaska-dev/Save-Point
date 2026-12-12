@@ -119,6 +119,17 @@ mod tests {
     }
 
     #[test]
+    fn opus_vorbis_comments_are_read() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/audio/fixtures/tone.opus");
+        let tags = read_tags(&path, false).expect("read");
+        assert_eq!(tags.title.as_deref(), Some("Tone"));
+        assert_eq!(tags.artist.as_deref(), Some("Fixture"));
+        assert_eq!(tags.album.as_deref(), Some("Tests"));
+        let duration = tags.duration_ms.expect("duration");
+        assert!((970..=1030).contains(&duration), "duration {duration}");
+    }
+
+    #[test]
     fn garbage_is_an_error_not_a_panic() {
         let dir = std::env::temp_dir().join("music-core-tests");
         std::fs::create_dir_all(&dir).expect("dir");

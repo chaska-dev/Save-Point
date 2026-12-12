@@ -17,10 +17,13 @@ import { SongsView, AlbumsView, ArtistsView, DetailView, SearchView, FavoritesVi
 import { HomeView } from "views/home_view.slint";
 import { NowPlayingCard } from "components/now_playing_card.slint";
 import { SettingsView } from "views/settings_view.slint";
+import { ImportView } from "views/import_view.slint";
+import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "import_state.slint";
 
 export {
     View, PlayerState, RepeatMode, QueueRow,
-    LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind
+    LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind,
+    ImportState, ImportPhase, ImportRow, ImportRowKind
 }
 
 // Thin progress line with a status label, shown while scanning.
@@ -180,6 +183,9 @@ export component AppWindow inherits Window {
                             vertical-stretch: 1;
                         }
                         if root.current-view == View.queue: QueueView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.imports: ImportView {
                             vertical-stretch: 1;
                         }
                         if root.current-view == View.settings: SettingsView {

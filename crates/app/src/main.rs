@@ -6,6 +6,7 @@
 mod bridge;
 mod covers;
 mod format;
+mod import_bridge;
 mod library_bridge;
 mod logging;
 mod media_controls;
@@ -20,6 +21,7 @@ use music_core::{AppPaths, Config, CoreError};
 use slint::ComponentHandle;
 
 use crate::bridge::UiBridge;
+use crate::import_bridge::ImportBridge;
 use crate::library_bridge::LibraryBridge;
 
 /// Library database file inside the data directory.
@@ -83,6 +85,14 @@ fn run() -> Result<(), AppError> {
         bridge.command_sender(),
     );
 
+    let import_bridge = ImportBridge::install(
+        &window,
+        config.clone(),
+        paths.config_file.clone(),
+        &paths.data_dir,
+        &library_bridge,
+    );
+
     let weak_library = Rc::downgrade(&library_bridge);
     bridge.set_track_listener(Box::new(move |track| {
         if let Some(library) = weak_library.upgrade() {
@@ -118,6 +128,7 @@ fn run() -> Result<(), AppError> {
 
     // Persist the session and preferences changed while running.
     library_bridge.save_session(&bridge.session_state());
+    import_bridge.shutdown();
     library_bridge.shutdown();
     let volume = bridge.volume();
     drop(bridge);

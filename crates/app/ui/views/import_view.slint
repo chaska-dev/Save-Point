@@ -1,0 +1,298 @@
+// Import songs from YouTube / YouTube Music playlists with yt-dlp.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "../import_state.slint";
+import { TextButton } from "../components/buttons.slint";
+
+component Card inherits Rectangle {
+    border-radius: Radius.large;
+    border-width: Size.border;
+    border-color: Palette.card-border;
+    background: Palette.card-background;
+
+    VerticalLayout {
+        padding: Space.xl;
+        spacing: Space.md;
+        @children
+    }
+}
+
+// Single-line link input; Enter starts the import.
+component UrlField inherits Rectangle {
+    in property <bool> enabled: true;
+    in-out property <string> text <=> input.text;
+    callback accepted(string);
+
+    height: Size.header-height;
+    border-radius: self.height / 2;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.accent : Palette.input-border;
+    background: Palette.input-background;
+    opacity: root.enabled ? 1.0 : Opacity.disabled;
+    animate border-color { duration: Motion.fast; }
+
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.download;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.icon-idle;
+            }
+        }
+
+        Rectangle {
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                enabled: root.enabled;
+                vertical-alignment: center;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                selection-background-color: Palette.accent;
+                single-line: true;
+                accessible-label: @tr("Playlist or video link");
+                accepted => { root.accepted(self.text); }
+            }
+            Text {
+                visible: input.text == "";
+                width: 100%;
+                height: 100%;
+                text: @tr("Paste a YouTube or YouTube Music playlist link");
+                vertical-alignment: center;
+                font-size: Typography.body;
+                color: Palette.text-muted;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component ProgressBar inherits Rectangle {
+    in property <float> value;
+    height: Size.import-bar-height;
+    border-radius: self.height / 2;
+    background: Palette.scan-track;
+    Rectangle {
+        x: 0;
+        width: root.value < 0 ? parent.width : parent.width * min(1, max(0, root.value));
+        border-radius: parent.border-radius;
+        background: Palette.slider-fill;
+        opacity: root.value < 0 ? Opacity.disabled : 1.0;
+        animate width { duration: Motion.normal; }
+    }
+}
+
+component Counter inherits HorizontalLayout {
+    in property <int> count;
+    in property <string> label;
+    in property <color> dot;
+    spacing: Space.xs;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: Size.status-dot;
+            height: Size.status-dot;
+            border-radius: self.width / 2;
+            background: root.dot;
+        }
+    }
+    Text {
+        text: root.count + " " + root.label;
+        font-size: Typography.caption;
+        color: Palette.text-secondary;
+        vertical-alignment: center;
+    }
+}
+
+component ResultItem inherits Rectangle {
+    in property <ImportRow> entry;
+    height: Size.import-row-height;
+
+    HorizontalLayout {
+        spacing: Space.md;
+        padding-left: Space.sm;
+        padding-right: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Size.status-dot;
+                height: Size.status-dot;
+                border-radius: self.width / 2;
+                background: root.entry.kind == ImportRowKind.saved ? Palette.success
+                    : root.entry.kind == ImportRowKind.failed ? Palette.danger
+                    : Palette.text-muted;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.entry.title;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            if root.entry.detail != "": Text {
+                text: root.entry.detail;
+                font-size: Typography.caption;
+                color: root.entry.kind == ImportRowKind.failed ? Palette.error-text : Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component ImportView inherits VerticalLayout {
+    property <bool> busy: ImportState.phase == ImportPhase.listing
+        || ImportState.phase == ImportPhase.downloading;
+
+    spacing: Space.xl;
+
+    Card {
+        Text {
+            text: @tr("Import from YouTube");
+            font-size: Typography.subtitle;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+        }
+        Text {
+            text: @tr("Downloads at the best audio quality, with title, artist, album and cover. Songs you already have are skipped.");
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Space.sm;
+            url := UrlField {
+                horizontal-stretch: 1;
+                enabled: !root.busy;
+                text <=> ImportState.url;
+                accepted(link) => {
+                    if !root.busy && ImportState.tools-ready {
+                        ImportState.start(link);
+                    }
+                }
+            }
+            if !root.busy: TextButton {
+                icon: Icons.download;
+                text: @tr("Download");
+                clicked => {
+                    if ImportState.tools-ready {
+                        ImportState.start(ImportState.url);
+                    }
+                }
+            }
+            if root.busy: TextButton {
+                icon: Icons.close;
+                text: @tr("Cancel");
+                clicked => { ImportState.cancel(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Space.sm;
+            Text {
+                text: @tr("Saving to {}", ImportState.folder);
+                font-size: Typography.caption;
+                color: Palette.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if !root.busy: TextButton {
+                icon: Icons.albums;
+                text: @tr("Change folder");
+                clicked => { ImportState.choose-folder(); }
+            }
+        }
+
+        if !ImportState.tools-ready: Rectangle {
+            border-radius: Radius.medium;
+            border-width: Size.border;
+            border-color: Palette.error-border;
+            background: Palette.error-background;
+            VerticalLayout {
+                padding: Space.lg;
+                spacing: Space.sm;
+                Text {
+                    text: @tr("Missing: {}. Install it, then check again.", ImportState.missing-tools);
+                    font-size: Typography.body;
+                    color: Palette.text-primary;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: ImportState.install-commands;
+                    font-size: Typography.caption;
+                    color: Palette.text-secondary;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    TextButton {
+                        icon: Icons.repeat;
+                        text: @tr("Check again");
+                        clicked => { ImportState.check-tools(); }
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: @tr("Only download music you have the right to keep.");
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            wrap: word-wrap;
+        }
+    }
+
+    if ImportState.phase != ImportPhase.idle: Card {
+        vertical-stretch: 1;
+        Text {
+            text: ImportState.status;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+            overflow: elide;
+        }
+        if root.busy: ProgressBar {
+            value: ImportState.progress;
+        }
+        HorizontalLayout {
+            spacing: Space.lg;
+            alignment: start;
+            Counter {
+                count: ImportState.saved-count;
+                label: @tr("saved");
+                dot: Palette.success;
+            }
+            Counter {
+                count: ImportState.skipped-count;
+                label: @tr("skipped");
+                dot: Palette.text-muted;
+            }
+            Counter {
+                count: ImportState.failed-count;
+                label: @tr("failed");
+                dot: Palette.danger;
+            }
+        }
+        ListView {
+            vertical-stretch: 1;
+            for result in ImportState.results: ResultItem {
+                entry: result;
+            }
+        }
+    }
+
+    if ImportState.phase == ImportPhase.idle: Rectangle {
+        vertical-stretch: 1;
+    }
+}
