@@ -1,35 +1,94 @@
-// Virtualized song list with column header and hover actions.
+// Virtualized, numbered song list. The gold cursor follows the mouse and the
+// arrow keys; Enter or a double click plays. The song that is playing is
+// set in gold.
 
 import { ListView } from "std-widgets.slint";
 import { Palette, Space, Radius, Size, Typography, Motion, Columns } from "../theme.slint";
 import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
 import { LibraryState, SongRow, SongListKind } from "../library_state.slint";
+import { Screen } from "../navigation.slint";
 import { IconButton } from "buttons.slint";
+import { Cursor } from "menu_window.slint";
+import { ScrollBar } from "scroll_bar.slint";
 
-component SongRowItem inherits Rectangle {
+// "007" style track number.
+export global TrackNumber {
+    public pure function format(number: int) -> string {
+        return (number < 10 ? "00" : number < 100 ? "0" : "") + number;
+    }
+}
+
+export component SongRowItem inherits Rectangle {
     in property <SongRow> song;
     in property <int> index;
     in property <SongListKind> kind;
     in property <bool> show-album;
+    in property <bool> selected;
+    out property <bool> hovered: touch.has-hover || next.has-hover || add.has-hover || heart.has-hover;
+    // The mouse entered the row.
+    callback pointed();
+    // The row was clicked.
+    callback picked();
+
+    changed hovered => {
+        if self.hovered {
+            root.pointed();
+        }
+    }
 
     height: Size.row-height;
     border-radius: Radius.small;
-    background: touch.has-hover ? Palette.row-hover : transparent;
+    background: root.song.current ? Palette.gold-soft
+        : root.hovered || root.selected ? Palette.row-hover
+        : transparent;
     animate background { duration: Motion.fast; }
 
     accessible-role: list-item;
-    accessible-label: song.title;
+    accessible-label: root.song.title + ", " + root.song.artist;
     accessible-action-default => { LibraryState.play-from(root.kind, root.index); }
 
     touch := TouchArea {
         mouse-cursor: pointer;
+        clicked => { root.picked(); }
         double-clicked => { LibraryState.play-from(root.kind, root.index); }
     }
 
     HorizontalLayout {
-        padding-left: Space.md;
+        padding-left: Space.sm;
         padding-right: Space.sm;
-        spacing: Space.lg;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-cursor-width;
+            Cursor {
+                active: root.selected;
+            }
+        }
+
+        // Number, or the playing marker.
+        Rectangle {
+            width: Size.row-number-width;
+            if root.song.current: Image {
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                source: PlayerState.playing ? Icons.play : Icons.pause;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.gold;
+            }
+            if !root.song.current: Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: TrackNumber.format(root.index + 1);
+                font-family: Typography.number-family;
+                font-size: Typography.caption;
+                color: root.selected ? Palette.text-primary : Palette.text-muted;
+                vertical-alignment: center;
+            }
+        }
 
         // Columns size by stretch only, so every row lines up.
         VerticalLayout {
@@ -40,7 +99,8 @@ component SongRowItem inherits Rectangle {
             Text {
                 text: root.song.title;
                 font-size: Typography.body;
-                color: Palette.text-primary;
+                font-weight: root.song.current ? Typography.semibold : Typography.regular;
+                color: root.song.current ? Palette.gold : Palette.text-primary;
                 overflow: elide;
             }
             Text {
@@ -66,9 +126,14 @@ component SongRowItem inherits Rectangle {
             }
         }
 
+        // Actions on hover, favorite marker otherwise; fixed width so every
+        // row and the header line up.
+        Rectangle {
+            width: Size.row-actions-width;
         HorizontalLayout {
+            alignment: end;
             spacing: Space.xxs;
-            visible: touch.has-hover || next.has-hover || add.has-hover || heart.has-hover;
+            visible: root.hovered;
             VerticalLayout {
                 alignment: center;
                 next := IconButton {
@@ -84,7 +149,6 @@ component SongRowItem inherits Rectangle {
                     icon: root.song.favorite ? Icons.favorite-filled : Icons.favorites;
                     label: root.song.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
                     active: root.song.favorite;
-                    active-color: Palette.favorite;
                     icon-size: Size.icon-small;
                     clicked => { LibraryState.toggle-favorite(root.kind, root.index); }
                 }
@@ -101,22 +165,23 @@ component SongRowItem inherits Rectangle {
         }
 
         // Favorite marker while the row is not hovered.
-        VerticalLayout {
-            alignment: center;
-            visible: root.song.favorite && !(touch.has-hover || next.has-hover || add.has-hover || heart.has-hover);
-            Image {
-                source: Icons.favorite-filled;
-                width: Size.icon-small;
-                height: Size.icon-small;
-                colorize: Palette.favorite;
-            }
+        Image {
+            visible: root.song.favorite && !root.hovered;
+            x: parent.width - self.width - Space.sm;
+            y: (parent.height - self.height) / 2;
+            source: Icons.favorite-filled;
+            width: Size.icon-small;
+            height: Size.icon-small;
+            colorize: Palette.text-secondary;
+        }
         }
 
         Text {
             width: Size.row-duration-width;
             text: root.song.duration;
+            font-family: Typography.number-family;
             font-size: Typography.caption;
-            color: Palette.text-muted;
+            color: root.song.current ? Palette.gold : Palette.text-muted;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
@@ -127,24 +192,55 @@ export component SongList inherits VerticalLayout {
     in property <[SongRow]> songs;
     in property <SongListKind> kind;
     in property <bool> show-album: true;
+    // Row under the gold cursor.
+    in-out property <int> cursor: -1;
+
+    property <bool> album-column: root.show-album && Screen.width >= Size.album-column-window-min;
 
     spacing: Space.xs;
+
+    // Keeps the cursor row on screen after a key press.
+    function reveal() {
+        let top = root.cursor * Size.row-height;
+        if top < -list.content-y {
+            list.content-y = -top;
+        } else if top + Size.row-height > -list.content-y + list.visible-height {
+            list.content-y = -(top + Size.row-height - list.visible-height);
+        }
+    }
+
+    function move-cursor(step: int) {
+        if root.songs.length == 0 {
+            return;
+        }
+        root.cursor = max(0, min(root.songs.length - 1, (root.cursor < 0 ? 0 : root.cursor + step)));
+        root.reveal();
+    }
 
     // Column header
     HorizontalLayout {
         height: Size.column-header-height;
-        padding-left: Space.md;
-        padding-right: Space.sm;
-        spacing: Space.lg;
+        padding-left: Space.sm;
+        padding-right: Space.sm + Size.scroll-gutter;
+        spacing: Space.sm;
+        Rectangle { width: Size.row-cursor-width; }
+        Text {
+            width: Size.row-number-width;
+            text: @tr("No.");
+            font-family: Typography.number-family;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            vertical-alignment: center;
+        }
         Text {
             horizontal-stretch: Columns.song-title;
             preferred-width: 0;
             text: @tr("Title");
             font-size: Typography.caption;
-            color: Palette.column-header;
+            color: Palette.text-muted;
             vertical-alignment: center;
         }
-        if root.show-album: Rectangle {
+        if root.album-column: Rectangle {
             horizontal-stretch: Columns.song-album;
             preferred-width: 0;
             Text {
@@ -153,27 +249,86 @@ export component SongList inherits VerticalLayout {
                 text: @tr("Album");
                 horizontal-alignment: left;
                 font-size: Typography.caption;
-                color: Palette.column-header;
+                color: Palette.text-muted;
                 vertical-alignment: center;
             }
         }
+        Rectangle { width: Size.row-actions-width; }
         Text {
             width: Size.row-duration-width;
             text: @tr("Time");
             font-size: Typography.caption;
-            color: Palette.column-header;
+            color: Palette.text-muted;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
     }
 
-    ListView {
+    Rectangle {
+        height: Size.border;
+        background: Palette.rule;
+    }
+
+    keys := FocusScope {
         vertical-stretch: 1;
-        for song[index] in root.songs: SongRowItem {
-            song: song;
-            index: index;
-            kind: root.kind;
-            show-album: root.show-album;
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                root.move-cursor(1);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.move-cursor(-1);
+                return accept;
+            }
+            if event.text == Key.PageDown {
+                root.move-cursor(Size.page-rows);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.move-cursor(-Size.page-rows);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.cursor = 0;
+                root.reveal();
+                return accept;
+            }
+            if event.text == Key.End {
+                root.cursor = root.songs.length - 1;
+                root.reveal();
+                return accept;
+            }
+            if event.text == Key.Return && root.cursor >= 0 && root.cursor < root.songs.length {
+                LibraryState.play-from(root.kind, root.cursor);
+                return accept;
+            }
+            reject
+        }
+
+        list := ListView {
+            x: 0;
+            width: parent.width - Size.scroll-gutter;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            for song[index] in root.songs: SongRowItem {
+                song: song;
+                index: index;
+                kind: root.kind;
+                show-album: root.album-column;
+                selected: index == root.cursor;
+                pointed => { root.cursor = index; }
+                picked => {
+                    root.cursor = index;
+                    keys.focus();
+                }
+            }
+        }
+        ScrollBar {
+            x: parent.width - self.width;
+            height: parent.height;
+            content-y <=> list.content-y;
+            content-height: list.content-height;
+            visible-height: list.visible-height;
         }
     }
 }

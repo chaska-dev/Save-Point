@@ -1,0 +1,154 @@
+// Game text box announcing the song that starts playing: the lines type on,
+// a gold marker blinks, and the box closes by itself. Click to close early.
+// Timers only run while the box is open, so it costs nothing when idle.
+
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
+import { CoverImage } from "album_card.slint";
+import { WindowFrame } from "menu_window.slint";
+
+export component TrackTextBox inherits Rectangle {
+    // Bound to the player; announcements happen when either changes.
+    in property <string> title: PlayerState.title;
+    in property <bool> playing: PlayerState.playing;
+
+    property <string> announced;
+    property <bool> open;
+    property <bool> typed;
+    property <bool> blink-on: true;
+
+    function announce() {
+        if root.playing && root.title != "" && root.title != root.announced {
+            root.announced = root.title;
+            root.typed = false;
+            hold.running = false;
+            start.running = true;
+        }
+    }
+
+    changed title => { root.announce(); }
+    changed playing => { root.announce(); }
+
+    height: layout.preferred-height;
+    visible: self.opacity > 0;
+    opacity: root.open ? 1 : 0;
+    animate opacity { duration: Motion.normal; }
+
+    border-radius: Radius.window;
+    background: Palette.menu-solid;
+    drop-shadow-offset-y: Size.shadow-offset;
+    drop-shadow-blur: Size.shadow-blur;
+    drop-shadow-color: Palette.menu-shadow;
+
+    accessible-role: text;
+    accessible-label: PlayerState.subtitle == "" ? PlayerState.title
+        : PlayerState.title + ", " + PlayerState.subtitle;
+
+    // One frame later, so the reveal always starts from empty.
+    start := Timer {
+        interval: Motion.fast;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.open = true;
+            root.typed = true;
+            hold.running = true;
+        }
+    }
+    hold := Timer {
+        interval: Motion.textbox-hold;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.open = false;
+        }
+    }
+    Timer {
+        interval: Motion.blink;
+        running: root.open && root.typed;
+        triggered => { root.blink-on = !root.blink-on; }
+    }
+
+    WindowFrame {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    TouchArea {
+        clicked => {
+            hold.running = false;
+            root.open = false;
+        }
+    }
+
+    layout := HorizontalLayout {
+        padding: Space.lg;
+        padding-right: Space.xl;
+        spacing: Space.md;
+
+        VerticalLayout {
+            alignment: center;
+            CoverImage {
+                width: Size.transport-cover;
+                height: Size.transport-cover;
+                source: PlayerState.cover;
+                has-cover: PlayerState.has-cover;
+                placeholder-size: Size.icon;
+            }
+        }
+
+        // Lines revealed left to right.
+        reveal := Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            lines := VerticalLayout {
+                x: 0;
+                width: reveal.width;
+                alignment: center;
+                spacing: Space.xxs;
+                Text {
+                    text: PlayerState.title;
+                    font-family: Typography.display-family;
+                    font-size: Typography.subtitle;
+                    font-weight: Typography.semibold;
+                    color: Palette.text-primary;
+                    overflow: elide;
+                }
+                Text {
+                    text: PlayerState.subtitle;
+                    visible: PlayerState.subtitle != "";
+                    font-size: Typography.caption;
+                    color: Palette.text-secondary;
+                    overflow: elide;
+                }
+            }
+            // Wipe covering the text that is not typed yet.
+            wipe := Rectangle {
+                x: 0;
+                width: parent.width;
+                background: Palette.menu-solid;
+            }
+        }
+    }
+
+    states [
+        typing when root.typed: {
+            wipe.x: reveal.width;
+            in {
+                animate wipe.x { duration: Motion.type-on; easing: linear; }
+            }
+        }
+    ]
+
+    // "More" marker, bottom-right.
+    Image {
+        source: Icons.continue;
+        width: Size.cursor;
+        height: Size.cursor;
+        x: parent.width - self.width - Space.sm;
+        y: parent.height - self.height - Space.sm;
+        colorize: Palette.gold;
+        opacity: root.typed && root.blink-on ? 1 : 0;
+    }
+}

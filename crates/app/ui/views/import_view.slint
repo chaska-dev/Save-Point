@@ -5,19 +5,10 @@ import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../th
 import { Icons } from "../icons.slint";
 import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "../import_state.slint";
 import { TextButton } from "../components/buttons.slint";
+import { MenuWindow } from "../components/menu_window.slint";
+import { ScrollBar } from "../components/scroll_bar.slint";
 
-component Card inherits Rectangle {
-    border-radius: Radius.large;
-    border-width: Size.border;
-    border-color: Palette.card-border;
-    background: Palette.card-background;
-
-    VerticalLayout {
-        padding: Space.xl;
-        spacing: Space.md;
-        @children
-    }
-}
+component Card inherits MenuWindow { }
 
 // Single-line link input; Enter starts the import.
 component UrlField inherits Rectangle {
@@ -26,9 +17,9 @@ component UrlField inherits Rectangle {
     callback accepted(string);
 
     height: Size.header-height;
-    border-radius: self.height / 2;
+    border-radius: Radius.small;
     border-width: Size.border;
-    border-color: input.has-focus ? Palette.accent : Palette.input-border;
+    border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
     background: Palette.input-background;
     opacity: root.enabled ? 1.0 : Opacity.disabled;
     animate border-color { duration: Motion.fast; }
@@ -56,7 +47,7 @@ component UrlField inherits Rectangle {
                 vertical-alignment: center;
                 font-size: Typography.body;
                 color: Palette.text-primary;
-                selection-background-color: Palette.accent;
+                selection-background-color: Palette.selection;
                 single-line: true;
                 accessible-label: @tr("Playlist or video link");
                 accepted => { root.accepted(self.text); }
@@ -78,13 +69,11 @@ component UrlField inherits Rectangle {
 component ProgressBar inherits Rectangle {
     in property <float> value;
     height: Size.import-bar-height;
-    border-radius: self.height / 2;
     background: Palette.scan-track;
     Rectangle {
         x: 0;
         width: root.value < 0 ? parent.width : parent.width * min(1, max(0, root.value));
-        border-radius: parent.border-radius;
-        background: Palette.slider-fill;
+        background: Palette.gold;
         opacity: root.value < 0 ? Opacity.disabled : 1.0;
         animate width { duration: Motion.normal; }
     }
@@ -159,7 +148,8 @@ export component ImportView inherits VerticalLayout {
     Card {
         Text {
             text: @tr("Import from YouTube");
-            font-size: Typography.subtitle;
+            font-family: Typography.display-family;
+            font-size: Typography.title;
             font-weight: Typography.semibold;
             color: Palette.text-primary;
         }
@@ -183,6 +173,7 @@ export component ImportView inherits VerticalLayout {
                 }
             }
             if !root.busy: TextButton {
+                primary: true;
                 icon: Icons.download;
                 text: @tr("Download");
                 clicked => {
@@ -219,7 +210,6 @@ export component ImportView inherits VerticalLayout {
             border-radius: Radius.medium;
             border-width: Size.border;
             border-color: Palette.error-border;
-            background: Palette.error-background;
             VerticalLayout {
                 padding: Space.lg;
                 spacing: Space.sm;
@@ -284,10 +274,23 @@ export component ImportView inherits VerticalLayout {
                 dot: Palette.danger;
             }
         }
-        ListView {
+        Rectangle {
             vertical-stretch: 1;
-            for result in ImportState.results: ResultItem {
-                entry: result;
+            results-list := ListView {
+                x: 0;
+                width: parent.width - Size.scroll-gutter;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                for result in ImportState.results: ResultItem {
+                    entry: result;
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                content-y <=> results-list.content-y;
+                content-height: results-list.content-height;
+                visible-height: results-list.visible-height;
             }
         }
     }

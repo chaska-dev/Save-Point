@@ -1,29 +1,41 @@
-// Bottom player bar: now playing, transport controls with progress, volume.
+// Transport strip along the bottom: now playing, keys with progress, volume.
+// Sides keep a bounded width; the middle takes the rest and centers the
+// controls, so the strip reflows from narrow to very wide windows.
 
-import { Palette, Space, Radius, Size, Typography } from "../theme.slint";
+import { Palette, Space, Size, Typography } from "../theme.slint";
 import { PlayerState } from "../player_state.slint";
 import { CoverImage } from "album_card.slint";
 import { TransportButtons, ProgressRow, VolumeControl, FavoriteButton } from "player_controls.slint";
 
 export component TransportBar inherits Rectangle {
-    height: Size.transport-height;
-    background: Palette.transport-background;
+    in property <bool> compact;
 
-    // Top divider
+    height: Size.transport-height;
+    background: Palette.menu-fill;
+
+    // Double rule along the top edge (the frame of the strip).
     Rectangle {
         y: 0;
         height: Size.border;
-        background: Palette.transport-border;
+        background: Palette.menu-frame-outer;
+    }
+    Rectangle {
+        y: Size.frame-gap;
+        height: Size.border;
+        background: Palette.menu-frame-inner;
     }
 
     HorizontalLayout {
         padding-left: Space.xl;
         padding-right: Space.xl;
+        padding-top: Size.frame-gap;
         spacing: Space.xl;
 
         // Now playing
         HorizontalLayout {
-            width: Size.transport-info-width;
+            horizontal-stretch: 1;
+            min-width: Size.transport-info-min;
+            max-width: Size.transport-info-max;
             spacing: Space.md;
             VerticalLayout {
                 alignment: center;
@@ -54,27 +66,38 @@ export component TransportBar inherits Rectangle {
                     overflow: elide;
                 }
             }
+        }
+
+        // Keys and progress, centered in whatever width is left.
+        Rectangle {
+            horizontal-stretch: 2;
+            min-width: Size.transport-controls-min;
+            VerticalLayout {
+                width: min(parent.width, Size.transport-controls-max);
+                height: parent.height;
+                x: (parent.width - self.width) / 2;
+                alignment: center;
+                spacing: Space.xxs;
+                TransportButtons {
+                    compact: root.compact;
+                }
+                ProgressRow { }
+            }
+        }
+
+        // Favorite and volume
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            max-width: Size.transport-info-max;
+            alignment: end;
+            spacing: Space.xs;
             VerticalLayout {
                 alignment: center;
                 FavoriteButton { }
             }
-        }
-
-        // Controls and progress
-        VerticalLayout {
-            horizontal-stretch: 1;
-            max-width: Size.transport-controls-width;
-            alignment: center;
-            spacing: Space.xs;
-            TransportButtons { }
-            ProgressRow { }
-        }
-
-        // Volume
-        HorizontalLayout {
-            width: Size.transport-info-width;
-            alignment: end;
-            VolumeControl { }
+            VolumeControl {
+                compact: root.compact;
+            }
         }
     }
 }

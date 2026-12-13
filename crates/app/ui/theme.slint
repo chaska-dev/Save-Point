@@ -1,97 +1,105 @@
 // theme.slint — single source of truth for every visual value.
 //
-// Colors, gradients, radii, spacing, typography, sizes and motion live here
-// and nowhere else. Components import these globals instead of hard-coding
-// values, so the whole look can be customized from this one file.
+// World: the music room of a game. Deep indigo ground on one fixed tonal
+// ramp, menu windows with a double hairline frame and small corners, warm
+// parchment text, and one gold reserved for the selection cursor, the song
+// that is playing and progress. Every other color comes from cover art.
 //
-// Color literals accept alpha as #rrggbbaa. Native apps have no real backdrop
-// blur, so the "glass" look is approximated with translucent white layers,
-// soft gradients and a thin light border.
+// Colors, radii, spacing, typography, sizes and motion live here and nowhere
+// else. Color literals accept alpha as #rrggbbaa.
 
 // ---------------------------------------------------------------------------
-// Colors and gradients
+// Tonal ramp (indigo, darkest first). Everything else is built from it.
+// ---------------------------------------------------------------------------
+export global Ramp {
+    out property <color> ink-0: #070b1a;
+    out property <color> ink-1: #0a1024;
+    out property <color> ink-2: #0e1630;
+    out property <color> ink-3: #131c3c;
+    out property <color> ink-4: #182348;
+    out property <color> ink-5: #1d2a52;
+    out property <color> ink-6: #26356a;
+    out property <color> ink-7: #34477f;
+    out property <color> ink-8: #4a5e9c;
+}
+
+// ---------------------------------------------------------------------------
+// Colors
 // ---------------------------------------------------------------------------
 export global Palette {
-    // Window
-    out property <brush> window-background: @linear-gradient(160deg, #16171f 0%, #0d0e13 55%, #09090d 100%);
-    // Soft colored glows behind the content (stand-in for backdrop blur).
-    out property <brush> glow-primary: @radial-gradient(circle, #7c5cff33 0%, #7c5cff00 70%);
-    out property <brush> glow-secondary: @radial-gradient(circle, #ff5ca81f 0%, #ff5ca800 70%);
+    // Ground
+    out property <brush> window-background: Ramp.ink-1;
+    out property <color> rail-background: Ramp.ink-0;
+    out property <color> rail-border: Ramp.ink-5;
 
-    // Surfaces (glass approximation: translucent white over the dark base)
-    out property <brush> sidebar-background: #ffffff06;
-    out property <color> sidebar-border: #ffffff0d;
-    out property <brush> card-background: @linear-gradient(145deg, #ffffff12 0%, #ffffff05 100%);
-    out property <color> card-border: #ffffff14;
-    out property <brush> input-background: #ffffff0a;
-    out property <color> input-border: #ffffff12;
+    // Menu windows: a soft top-lit fill inside a double hairline frame.
+    out property <brush> menu-fill: @linear-gradient(180deg, #1a2550 0%, #131c3e 100%);
+    out property <color> menu-frame-outer: Ramp.ink-8;
+    out property <color> menu-frame-inner: Ramp.ink-7;
+    out property <color> menu-shadow: #03061280;
+    out property <color> rule: Ramp.ink-6;
+    // Flat fill for boxes whose content is revealed by a wipe.
+    out property <color> menu-solid: #172147;
 
-    // Interaction overlays
-    out property <color> hover-overlay: #ffffff0f;
-    out property <color> pressed-overlay: #ffffff1a;
-    out property <color> active-overlay: #ffffff17;
+    // Text (parchment on indigo)
+    out property <color> text-primary: #ece6d6;
+    out property <color> text-secondary: #aeb5cc;
+    out property <color> text-muted: #8a94b6;
+    out property <color> text-on-light: #0e1630;
 
-    // Text
-    out property <color> text-primary: #f4f5f8;
-    out property <color> text-secondary: #a4a8b5;
-    out property <color> text-muted: #6c7080;
+    // The one accent: cursor, playing song, progress.
+    out property <color> gold: #f2c14e;
+    out property <color> gold-soft: #f2c14e14;
 
     // Icons
-    out property <color> icon-idle: #7d8192;
-    out property <color> icon-hover: #c9ccd6;
-    out property <color> icon-active: #ffffff;
+    out property <color> icon-idle: #7c88ae;
+    out property <color> icon-hover: #d3d6e2;
+    out property <color> icon-active: #ece6d6;
+    out property <color> ink-disabled: Ramp.ink-8;
 
-    // Accent
-    out property <color> accent: #8b7cf6;
-    out property <brush> accent-gradient: @linear-gradient(135deg, #b18cff 0%, #6f5cf3 100%);
-    out property <color> on-accent: #ffffff;
-
-    // Player bar and sliders
-    out property <brush> transport-background: @linear-gradient(180deg, #ffffff0a 0%, #ffffff04 100%);
-    out property <color> transport-border: #ffffff0f;
-    out property <color> slider-track: #ffffff1f;
-    out property <brush> slider-fill: @linear-gradient(90deg, #b18cff 0%, #8b7cf6 100%);
-    out property <color> slider-knob: #ffffff;
-    out property <brush> cover-placeholder: @linear-gradient(135deg, #2a2440 0%, #17151f 100%);
-
-    // Lists
+    // Interaction overlays
+    out property <color> hover-overlay: #ffffff0d;
+    out property <color> pressed-overlay: #ffffff17;
     out property <color> row-hover: #ffffff0a;
-    out property <color> row-current: #8b7cf61f;
+
+    // Buttons
+    out property <color> button-primary: #ece6d6;
+    out property <color> button-primary-hover: #fff8e8;
+    out property <color> button-border: Ramp.ink-7;
+    out property <color> button-border-hover: #ece6d680;
+
+    // Inputs
+    out property <color> input-background: Ramp.ink-0;
+    out property <color> input-border: Ramp.ink-6;
+    out property <color> input-focus: #ece6d6b3;
+    out property <color> selection: #f2c14e59;
+
+    // Scroll bars
+    out property <color> scroll-rail: Ramp.ink-4;
+    out property <color> scroll-thumb: Ramp.ink-8;
+    out property <color> scroll-thumb-active: #ece6d6b3;
+
+    // Sliders
+    out property <color> slider-track: Ramp.ink-6;
+    out property <color> slider-level: #ece6d6;
+    out property <color> slider-knob: #ece6d6;
+
+    // Covers
+    out property <brush> cover-placeholder: @linear-gradient(135deg, Ramp.ink-6 0%, Ramp.ink-3 100%);
+    out property <color> cover-frame: Ramp.ink-7;
+    out property <color> cover-shade: #070b1a99;
 
     // Library
-    out property <brush> avatar-background: @linear-gradient(135deg, #3b3260 0%, #241f3a 100%);
-    out property <color> avatar-text: #d9d2ff;
-    out property <color> toggle-off: #ffffff26;
-    out property <color> toggle-knob: #ffffff;
-    out property <color> column-header: #6c7080;
-    out property <color> scan-track: #ffffff14;
+    out property <color> avatar-background: Ramp.ink-6;
+    out property <color> toggle-off: Ramp.ink-6;
+    out property <color> toggle-knob: #ece6d6;
+    out property <color> scan-track: Ramp.ink-5;
 
-    // Hero
-    // Darkens the blown-up cover from the left so text stays readable.
-    out property <brush> hero-scrim: @linear-gradient(90deg, #0d0e13f5 0%, #0d0e13d9 45%, #0d0e1366 100%);
-    out property <brush> hero-tint: @linear-gradient(135deg, #7c5cff40 0%, #ff5ca81a 100%);
-    out property <brush> hero-fallback: @linear-gradient(135deg, #2b2350 0%, #171427 60%, #241a33 100%);
-    out property <float> hero-cover-opacity: 0.55;
-    out property <color> eyebrow: #b9a8ff;
-
-    // Now playing card
-    out property <brush> now-playing-background: @linear-gradient(180deg, #ffffff14 0%, #ffffff06 100%);
-    out property <brush> now-playing-cover-shade: @linear-gradient(180deg, #00000000 55%, #0d0e13b3 100%);
-
-    // Favorites
-    out property <color> favorite: #ff6b9a;
-
-    // Shadows
-    out property <color> shadow: #00000066;
-
-    // Notifications
-    out property <color> error-background: #3a1c24f2;
-    out property <color> error-border: #ff6b8155;
-    out property <color> error-text: #ffd5dc;
-
-    // Import results
-    out property <color> success: #5ad8a6;
-    out property <color> danger: #ff6b81;
+    // Status (import results, errors)
+    out property <color> success: #8fd6a8;
+    out property <color> danger: #ff8a80;
+    out property <color> error-text: #ffd6d1;
+    out property <color> error-border: #ff8a8066;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,33 +117,31 @@ export global Space {
 }
 
 // ---------------------------------------------------------------------------
-// Corner radii
+// Corner radii (small: menu windows, not pills)
 // ---------------------------------------------------------------------------
 export global Radius {
-    out property <length> small: 8px;
-    out property <length> medium: 12px;
-    out property <length> large: 20px;
-    out property <length> xlarge: 28px;
+    out property <length> tiny: 2px;
+    out property <length> small: 3px;
+    out property <length> medium: 4px;
+    out property <length> window: 6px;
 }
 
 // ---------------------------------------------------------------------------
 // Typography
 // ---------------------------------------------------------------------------
 export global Typography {
-    // Falls back to the platform default font when not installed
-    // (Segoe UI Variable ships with Windows 11).
+    // System faces (Windows 10/11): Bahnschrift for headings, Segoe UI
+    // Variable for reading, Consolas for numbers (track numbers, times).
     out property <string> family: "Segoe UI Variable Text";
-    out property <string> display-family: "Segoe UI Variable Display";
+    out property <string> display-family: "Bahnschrift";
+    out property <string> number-family: "Consolas";
 
     out property <length> caption: 12px;
     out property <length> body: 14px;
     out property <length> subtitle: 16px;
-    out property <length> title: 22px;
-    out property <length> headline: 30px;
-    out property <length> display: 40px;
-    out property <length> hero: 44px;
-    out property <length> eyebrow: 11px;
-    out property <length> eyebrow-letter-spacing: 1.5px;
+    out property <length> title: 20px;
+    out property <length> headline: 28px;
+    out property <length> display: 36px;
 
     out property <int> regular: 400;
     out property <int> medium: 500;
@@ -150,83 +156,119 @@ export global Size {
     // Window
     out property <length> window-default-width: 1280px;
     out property <length> window-default-height: 800px;
-    out property <length> window-min-width: 900px;
-    out property <length> window-min-height: 600px;
+    out property <length> window-min-width: 760px;
+    out property <length> window-min-height: 560px;
+    // Below this window width the layout turns compact.
+    out property <length> compact-width: 1100px;
+    // Below this window height too (so Home shows its shelf above the fold).
+    out property <length> compact-height: 860px;
 
-    // Sidebar
-    out property <length> sidebar-width: 72px;
-    out property <length> sidebar-item: 44px;
-    out property <length> sidebar-indicator-width: 3px;
-    out property <length> sidebar-indicator-height: 20px;
-    out property <length> logo: 36px;
+    // Rail
+    out property <length> rail-width: 64px;
+    out property <length> rail-item: 44px;
+    out property <length> logo: 32px;
 
     // Icons
     out property <length> icon-small: 16px;
     out property <length> icon: 20px;
     out property <length> icon-large: 32px;
-    out property <length> icon-hero: 48px;
+    out property <length> icon-hero: 40px;
+    out property <length> cursor: 16px;
 
-    // Content
-    out property <length> header-height: 44px;
-    out property <length> search-width: 320px;
-    out property <length> empty-state-width: 420px;
+    // Lines
     out property <length> border: 1px;
+    out property <length> frame-gap: 4px;
+    out property <length> focus-ring: 2px;
+    out property <length> shadow-offset: 6px;
+    out property <length> shadow-blur: 18px;
+
+    // Header
+    out property <length> header-height: 40px;
+    out property <length> search-width: 320px;
+    out property <length> search-min-width: 180px;
+    out property <length> scan-status-width: 220px;
+    out property <length> scan-status-min-width: 120px;
 
     // Buttons
-    out property <length> icon-button: 36px;
-    out property <length> play-button: 44px;
-    out property <length> text-button-height: 34px;
+    out property <length> icon-button: 32px;
+    out property <length> play-button: 40px;
+    out property <length> button-height: 34px;
 
-    // Transport bar
-    out property <length> transport-height: 88px;
-    out property <length> transport-cover: 56px;
-    out property <length> transport-info-width: 260px;
-    out property <length> transport-controls-width: 520px;
-    out property <length> volume-slider-width: 110px;
-    out property <length> time-label-width: 44px;
+    // Transport strip
+    out property <length> transport-height: 76px;
+    out property <length> transport-cover: 48px;
+    out property <length> transport-info-min: 140px;
+    out property <length> transport-info-max: 340px;
+    out property <length> transport-controls-min: 280px;
+    out property <length> transport-controls-max: 620px;
+    out property <length> volume-slider-width: 96px;
+    out property <length> time-label-width: 52px;
+
+    // Scroll bars
+    out property <length> scroll-hit-width: 12px;
+    out property <length> scroll-rail: 3px;
+    out property <length> scroll-thumb-wide: 7px;
+    out property <length> scroll-thumb-min: 32px;
+    // Room kept between content and the bar.
+    out property <length> scroll-gutter: 16px;
 
     // Sliders
     out property <length> slider-hit-height: 16px;
     out property <length> slider-track: 4px;
-    out property <length> slider-knob: 12px;
+    out property <length> slider-knob: 10px;
 
     // Lists
-    out property <length> row-height: 52px;
-    out property <length> row-index-width: 32px;
-    out property <length> row-duration-width: 56px;
-
-    // Library
-    out property <length> album-card: 168px;
-    out property <length> detail-cover: 200px;
-    out property <length> avatar: 40px;
-    out property <length> folder-row-height: 48px;
+    out property <length> row-height: 44px;
+    out property <length> row-cursor-width: 18px;
+    // Hover actions (play next, favorite, add) plus the favorite marker.
+    out property <length> row-actions-width: 104px;
+    out property <length> row-number-width: 44px;
+    out property <length> row-duration-width: 52px;
     out property <length> column-header-height: 28px;
-    out property <length> scan-bar-height: 3px;
+    // Windows narrower than this drop the album column of song lists.
+    out property <length> album-column-window-min: 940px;
+    // Rows moved by Page Up / Page Down.
+    out property <int> page-rows: 10;
 
-    // Import
-    out property <length> import-row-height: 44px;
-    out property <length> import-bar-height: 6px;
-    out property <length> status-dot: 8px;
-    out property <length> scan-status-width: 260px;
+    // Covers and shelves
+    // Grid columns aim at this cover size and stretch to fill the row.
+    out property <length> card-target: 200px;
+    out property <length> feature-cover: 280px;
+    out property <length> feature-cover-compact: 160px;
+    out property <length> detail-cover: 240px;
+    out property <length> detail-cover-compact: 140px;
+    out property <length> cursor-frame: 2px;
 
     // Home
-    out property <length> hero-height: 280px;
-    out property <length> hero-cover: 216px;
-    out property <length> section-card: 152px;
-    out property <length> glow: 640px;
+    out property <int> feature-rows: 5;
+    out property <int> feature-rows-compact: 4;
+    out property <length> feature-row-height: 30px;
+    out property <length> feature-number-width: 64px;
+    out property <length> feature-artist-max: 320px;
+    out property <int> shelf-rows: 2;
 
-    // Now playing card
-    out property <length> now-playing-width: 300px;
-    out property <length> now-playing-cover: 252px;
-    out property <length> wide-layout-min: 1180px;
+    // Library
+    out property <length> avatar: 36px;
+    out property <length> folder-row-height: 48px;
+    out property <length> scan-bar-height: 3px;
+    out property <length> empty-state-width: 440px;
+
+    // Import
+    out property <length> import-row-height: 40px;
+    out property <length> import-bar-height: 6px;
+    out property <length> status-dot: 8px;
 
     // Toggle switch
     out property <length> toggle-width: 40px;
     out property <length> toggle-height: 22px;
-    out property <length> toggle-knob: 16px;
+    out property <length> toggle-knob: 14px;
 
-    // Notifications
-    out property <length> toast-width: 360px;
+    // Sort menu
+    out property <length> sort-menu-width: 200px;
+
+    // Text box (track announcement) and notifications
+    out property <length> textbox-width: 440px;
+    out property <length> toast-width: 380px;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,8 +291,13 @@ export global Columns {
 // Animation timings
 // ---------------------------------------------------------------------------
 export global Motion {
-    out property <duration> hero-fade: 420ms;
     out property <duration> fast: 120ms;
     out property <duration> normal: 200ms;
     out property <duration> slow: 320ms;
+    // Cursor glide between rows, covers and rail entries.
+    out property <duration> cursor: 160ms;
+    // Text box: typing reveal, then how long it stays.
+    out property <duration> type-on: 900ms;
+    out property <duration> textbox-hold: 4200ms;
+    out property <duration> blink: 530ms;
 }

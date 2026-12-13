@@ -1,6 +1,6 @@
-// Rounded search input with a leading icon and placeholder.
+// Search input with a leading icon and placeholder. Shrinks with the window.
 
-import { Palette, Space, Typography, Size, Motion } from "../theme.slint";
+import { Palette, Space, Radius, Typography, Size, Motion } from "../theme.slint";
 import { Icons } from "../icons.slint";
 
 export component SearchField inherits Rectangle {
@@ -10,11 +10,14 @@ export component SearchField inherits Rectangle {
     // Escape pressed: the owner should move focus elsewhere.
     callback dismissed();
 
-    width: Size.search-width;
+    min-width: Size.search-min-width;
+    preferred-width: Size.search-width;
+    max-width: Size.search-width;
+    horizontal-stretch: 1;
     height: Size.header-height;
-    border-radius: self.height / 2;
+    border-radius: Radius.small;
     border-width: Size.border;
-    border-color: input.has-focus ? Palette.accent : Palette.input-border;
+    border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
     background: Palette.input-background;
     animate border-color { duration: Motion.fast; }
 
@@ -29,7 +32,7 @@ export component SearchField inherits Rectangle {
                 source: Icons.search;
                 width: Size.icon-small;
                 height: Size.icon-small;
-                colorize: Palette.icon-idle;
+                colorize: input.has-focus ? Palette.icon-hover : Palette.icon-idle;
             }
         }
 
@@ -51,7 +54,7 @@ export component SearchField inherits Rectangle {
                 vertical-alignment: center;
                 font-size: Typography.body;
                 color: Palette.text-primary;
-                selection-background-color: Palette.accent;
+                selection-background-color: Palette.selection;
                 single-line: true;
                 edited => { root.edited(self.text); }
             }

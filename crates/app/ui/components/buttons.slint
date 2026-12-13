@@ -1,13 +1,14 @@
-// Round icon buttons, the accent play button and a pill text button.
+// Menu buttons: square icon buttons, the parchment play key and labelled
+// command buttons (primary = parchment plate, secondary = framed).
 
 import { Palette, Radius, Size, Space, Typography, Motion, Opacity } from "../theme.slint";
 
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
-    // Toggled on (e.g. shuffle enabled): icon drawn in the accent color.
+    // Toggled on (e.g. shuffle enabled): icon drawn in parchment with a plate.
     in property <bool> active;
-    in property <brush> active-color: Palette.accent;
+    in property <brush> active-color: Palette.icon-active;
     in property <bool> enabled: true;
     in property <length> size: Size.icon-button;
     in property <length> icon-size: Size.icon;
@@ -16,10 +17,11 @@ export component IconButton inherits Rectangle {
 
     width: size;
     height: size;
-    border-radius: size / 2;
+    border-radius: Radius.small;
     background: !enabled ? transparent
         : touch.pressed ? Palette.pressed-overlay
         : touch.has-hover ? Palette.hover-overlay
+        : active ? Palette.hover-overlay
         : transparent;
     animate background { duration: Motion.fast; }
 
@@ -34,11 +36,21 @@ export component IconButton inherits Rectangle {
         height: root.icon-size;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        colorize: !root.enabled ? Palette.text-muted
+        colorize: !root.enabled ? Palette.ink-disabled
             : root.active ? root.active-color
-            : touch.has-hover ? Palette.icon-active
-            : Palette.icon-hover;
+            : touch.has-hover ? Palette.icon-hover
+            : Palette.icon-idle;
         animate colorize { duration: Motion.fast; }
+    }
+
+    // Small bar under an active toggle.
+    Rectangle {
+        visible: root.active && root.enabled;
+        width: root.icon-size / 2;
+        height: Size.border * 2;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - Space.xxs;
+        background: root.active-color;
     }
 
     touch := TouchArea {
@@ -48,6 +60,7 @@ export component IconButton inherits Rectangle {
     }
 }
 
+// Parchment play/pause key of the transport.
 export component PlayButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
@@ -56,10 +69,10 @@ export component PlayButton inherits Rectangle {
 
     width: Size.play-button;
     height: Size.play-button;
-    border-radius: self.width / 2;
-    background: Palette.accent-gradient;
+    border-radius: Radius.medium;
+    background: touch.has-hover && enabled ? Palette.button-primary-hover : Palette.button-primary;
     opacity: !enabled ? Opacity.disabled : touch.pressed ? Opacity.pressed : 1.0;
-    animate opacity { duration: Motion.fast; }
+    animate opacity, background { duration: Motion.fast; }
 
     accessible-role: button;
     accessible-label: label;
@@ -72,7 +85,7 @@ export component PlayButton inherits Rectangle {
         height: Size.icon;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        colorize: Palette.on-accent;
+        colorize: Palette.text-on-light;
     }
 
     touch := TouchArea {
@@ -82,22 +95,35 @@ export component PlayButton inherits Rectangle {
     }
 }
 
+// Labelled command. Primary reads as a parchment plate; secondary as a framed
+// window button.
 export component TextButton inherits Rectangle {
     in property <image> icon;
     in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    // Danger confirmation state (second click deletes).
+    in property <bool> warning;
     callback clicked();
 
-    height: Size.text-button-height;
-    border-radius: self.height / 2;
-    border-width: Size.border;
-    border-color: Palette.card-border;
-    background: touch.pressed ? Palette.pressed-overlay
+    height: Size.button-height;
+    horizontal-stretch: 0;
+    border-radius: Radius.small;
+    border-width: root.primary ? 0 : Size.border;
+    border-color: root.warning ? Palette.danger
+        : touch.has-hover && root.enabled ? Palette.button-border-hover
+        : Palette.button-border;
+    background: root.primary
+        ? (touch.has-hover && root.enabled ? Palette.button-primary-hover : Palette.button-primary)
+        : touch.pressed ? Palette.pressed-overlay
         : touch.has-hover ? Palette.hover-overlay
-        : Palette.input-background;
-    animate background { duration: Motion.fast; }
+        : transparent;
+    opacity: root.enabled ? 1.0 : Opacity.disabled;
+    animate background, border-color { duration: Motion.fast; }
 
     accessible-role: button;
     accessible-label: text;
+    accessible-enabled: enabled;
     accessible-action-default => { root.clicked(); }
 
     HorizontalLayout {
@@ -110,20 +136,25 @@ export component TextButton inherits Rectangle {
                 source: root.icon;
                 width: Size.icon-small;
                 height: Size.icon-small;
-                colorize: Palette.text-secondary;
+                colorize: root.primary ? Palette.text-on-light
+                    : root.warning ? Palette.danger
+                    : Palette.text-secondary;
             }
         }
         Text {
             text: root.text;
             vertical-alignment: center;
             font-size: Typography.body;
-            font-weight: Typography.medium;
-            color: Palette.text-primary;
+            font-weight: Typography.semibold;
+            color: root.primary ? Palette.text-on-light
+                : root.warning ? Palette.error-text
+                : Palette.text-primary;
         }
     }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
 }

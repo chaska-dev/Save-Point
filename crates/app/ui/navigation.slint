@@ -14,6 +14,12 @@ export enum View {
     settings,
 }
 
+// Window facts that deep components need without measuring themselves
+// (measuring inside a layout would loop).
+export global Screen {
+    in-out property <length> width;
+}
+
 export struct NavEntry {
     view: View,
     icon: image,
@@ -78,7 +84,36 @@ export global Navigation {
     };
 
     // Entries at the top of the sidebar, in display order.
-    out property <[NavEntry]> primary: [home, songs, albums, artists, favorites, playlists, queue, imports];
+    out property <[NavEntry]> primary: [home, playlists, albums, songs, artists, favorites, queue, imports];
+
+    // Position of a view in `primary`; -1 for settings.
+    public pure function index(view: View) -> int {
+        if view == View.home {
+            return 0;
+        }
+        if view == View.playlists {
+            return 1;
+        }
+        if view == View.albums {
+            return 2;
+        }
+        if view == View.songs {
+            return 3;
+        }
+        if view == View.artists {
+            return 4;
+        }
+        if view == View.favorites {
+            return 5;
+        }
+        if view == View.queue {
+            return 6;
+        }
+        if view == View.imports {
+            return 7;
+        }
+        return -1;
+    }
 
     // Finds the entry describing a view.
     public pure function entry(view: View) -> NavEntry {

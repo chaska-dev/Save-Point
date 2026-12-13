@@ -100,6 +100,11 @@ const MIGRATIONS: &[&str] = &[
         path     TEXT NOT NULL
     );
     "#,
+    // v4: cover picked by the user for a playlist (file name in the cover
+    // cache). The music files are never touched.
+    r#"
+    ALTER TABLE playlists ADD COLUMN custom_cover TEXT;
+    "#,
 ];
 
 /// Opens (creating if needed) and migrates the library database.

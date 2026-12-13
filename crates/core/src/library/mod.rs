@@ -90,8 +90,11 @@ pub struct PlaylistSummary {
     pub name: String,
     pub track_count: u32,
     pub duration_ms: u64,
-    /// Cover of the first song that has one.
+    /// The cover picked by the user, else the cover of the first song that
+    /// has one.
     pub cover: Option<String>,
+    /// `cover` was picked by the user.
+    pub custom_cover: bool,
 }
 
 /// Saved playback session, restored at the next start.
@@ -335,9 +338,11 @@ impl Library {
     pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, LibraryError> {
         let mut statement = self.connection.prepare_cached(
             "SELECT p.id, p.name, COUNT(t.id), COALESCE(SUM(t.duration_ms), 0), \
-             (SELECT t2.cover FROM playlist_tracks pt2 JOIN tracks t2 ON t2.path = pt2.path \
-              WHERE pt2.playlist_id = p.id AND t2.cover IS NOT NULL \
-              ORDER BY pt2.position LIMIT 1) \
+             COALESCE(p.custom_cover, \
+              (SELECT t2.cover FROM playlist_tracks pt2 JOIN tracks t2 ON t2.path = pt2.path \
+               WHERE pt2.playlist_id = p.id AND t2.cover IS NOT NULL \
+               ORDER BY pt2.position LIMIT 1)), \
+             p.custom_cover IS NOT NULL \
              FROM playlists p \
              LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id \
              LEFT JOIN tracks t ON t.path = pt.path \
@@ -350,9 +355,77 @@ impl Library {
                 track_count: row.get(2)?,
                 duration_ms: row.get::<_, i64>(3)?.max(0) as u64,
                 cover: row.get(4)?,
+                custom_cover: row.get(5)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Uses the image in `data` (PNG or JPEG) as the cover of a playlist. A
+    /// square thumbnail is stored in the cover cache; the songs keep their
+    /// own artwork.
+    pub fn set_playlist_cover(&self, id: i64, data: &[u8]) -> Result<(), LibraryError> {
+        // A new name each time, so cached decoded images never go stale.
+        let name = format!("playlist-{id}-{}.jpg", unix_now_millis());
+        let dest = self.cover_path(&name);
+        covers::write_thumbnail(data, &dest)?;
+        let previous = self.custom_cover(id)?;
+        let updated = self.connection.execute(
+            "UPDATE playlists SET custom_cover = ?2 WHERE id = ?1",
+            params![id, name],
+        )?;
+        let stale = if updated == 0 { Some(name) } else { previous };
+        if let Some(stale) = stale {
+            let _ = std::fs::remove_file(self.cover_path(&stale));
+        }
+        Ok(())
+    }
+
+    /// Goes back to the cover of the playlist's first song.
+    pub fn clear_playlist_cover(&self, id: i64) -> Result<(), LibraryError> {
+        let previous = self.custom_cover(id)?;
+        self.connection.execute(
+            "UPDATE playlists SET custom_cover = NULL WHERE id = ?1",
+            [id],
+        )?;
+        if let Some(previous) = previous {
+            let _ = std::fs::remove_file(self.cover_path(&previous));
+        }
+        Ok(())
+    }
+
+    fn custom_cover(&self, id: i64) -> Result<Option<String>, LibraryError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT custom_cover FROM playlists WHERE id = ?1",
+                [id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
+    /// A small named value kept with the session (e.g. the collection played
+    /// last).
+    pub fn session_value(&self, key: &str) -> Result<Option<String>, LibraryError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT value FROM session_values WHERE key = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_session_value(&self, key: &str, value: &str) -> Result<(), LibraryError> {
+        self.connection.execute(
+            "INSERT INTO session_values (key, value) VALUES (?1, ?2) \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
     }
 
     /// Indexed songs of a playlist in playlist order (repeats included).
@@ -369,8 +442,12 @@ impl Library {
 
     /// Deletes a playlist; its songs stay in the library.
     pub fn delete_playlist(&self, id: i64) -> Result<(), LibraryError> {
+        let custom = self.custom_cover(id)?;
         self.connection
             .execute("DELETE FROM playlists WHERE id = ?1", [id])?;
+        if let Some(custom) = custom {
+            let _ = std::fs::remove_file(self.cover_path(&custom));
+        }
         Ok(())
     }
 
@@ -771,6 +848,77 @@ pub(crate) mod tests {
         assert!(library.playlists().expect("playlists").is_empty());
         assert!(library.playlist_tracks(id).expect("tracks").is_empty());
         assert_eq!(library.track_count().expect("count"), 4);
+    }
+
+    #[test]
+    fn playlist_custom_cover_replaces_and_resets() {
+        let covers = std::env::temp_dir()
+            .join("music-core-tests")
+            .join(format!("playlist-cover-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&covers);
+        let mut library = Library::open_in_memory(covers.clone()).expect("open");
+        insert(&library, "Brisa", "Ana", "Olas", 1);
+        let path = library.tracks().expect("tracks")[0].path.clone();
+        let id = library
+            .save_imported_playlist("PL1", "Mix", &[path])
+            .expect("save");
+
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(40, 30))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("encode");
+
+        library.set_playlist_cover(id, &png).expect("set");
+        let first = library.playlists().expect("playlists")[0].clone();
+        assert!(first.custom_cover);
+        let first_name = first.cover.expect("cover");
+        assert!(covers.join(&first_name).is_file());
+
+        // A second pick replaces the file.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        library.set_playlist_cover(id, &png).expect("set again");
+        let second = library.playlists().expect("playlists")[0].clone();
+        let second_name = second.cover.expect("cover");
+        assert_ne!(first_name, second_name);
+        assert!(!covers.join(&first_name).exists());
+
+        // Bad data is rejected and keeps the current cover.
+        assert!(library.set_playlist_cover(id, b"not an image").is_err());
+        assert_eq!(
+            library.playlists().expect("playlists")[0].cover.as_deref(),
+            Some(second_name.as_str())
+        );
+
+        library.clear_playlist_cover(id).expect("clear");
+        let cleared = library.playlists().expect("playlists")[0].clone();
+        assert!(!cleared.custom_cover);
+        assert_eq!(cleared.cover, None);
+        assert!(!covers.join(&second_name).exists());
+
+        library.set_playlist_cover(id, &png).expect("set");
+        let name = library.playlists().expect("playlists")[0]
+            .cover
+            .clone()
+            .expect("cover");
+        library.delete_playlist(id).expect("delete");
+        assert!(!covers.join(name).exists());
+        let _ = std::fs::remove_dir_all(&covers);
+    }
+
+    #[test]
+    fn session_values_round_trip() {
+        let library = sample();
+        assert_eq!(library.session_value("last").expect("read"), None);
+        library
+            .set_session_value("last", "playlist:3")
+            .expect("set");
+        library
+            .set_session_value("last", "playlist:4")
+            .expect("set");
+        assert_eq!(
+            library.session_value("last").expect("read").as_deref(),
+            Some("playlist:4")
+        );
     }
 
     #[test]

@@ -6,6 +6,9 @@ import { Icons } from "../icons.slint";
 import { PlayerState, QueueRow } from "../player_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { EmptyState } from "../components/empty_state.slint";
+import { MenuWindow, Cursor } from "../components/menu_window.slint";
+import { TrackNumber } from "../components/song_list.slint";
+import { ScrollBar } from "../components/scroll_bar.slint";
 
 component QueueRowItem inherits Rectangle {
     in property <QueueRow> entry;
@@ -15,8 +18,9 @@ component QueueRowItem inherits Rectangle {
 
     height: Size.row-height;
     border-radius: Radius.small;
-    background: current ? Palette.row-current
-        : touch.has-hover ? Palette.row-hover
+    property <bool> hovered: touch.has-hover || up.has-hover || down.has-hover || remove.has-hover;
+    background: current ? Palette.gold-soft
+        : root.hovered ? Palette.row-hover
         : transparent;
     animate background { duration: Motion.fast; }
 
@@ -30,22 +34,31 @@ component QueueRowItem inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Space.md;
+        padding-left: Space.sm;
         padding-right: Space.sm;
-        spacing: Space.md;
+        spacing: Space.sm;
 
-        // Index or playing marker
         VerticalLayout {
             alignment: center;
-            width: Size.row-index-width;
+            width: Size.row-cursor-width;
+            Cursor {
+                active: root.hovered;
+            }
+        }
+
+        // Number or playing marker
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-number-width;
             if root.current: Image {
                 source: PlayerState.playing ? Icons.play : Icons.pause;
                 width: Size.icon-small;
                 height: Size.icon-small;
-                colorize: Palette.accent;
+                colorize: Palette.gold;
             }
             if !root.current: Text {
-                text: root.index + 1;
+                text: TrackNumber.format(root.index + 1);
+                font-family: Typography.number-family;
                 font-size: Typography.caption;
                 color: Palette.text-muted;
             }
@@ -59,7 +72,7 @@ component QueueRowItem inherits Rectangle {
                 text: root.entry.title;
                 font-size: Typography.body;
                 font-weight: root.current ? Typography.semibold : Typography.regular;
-                color: Palette.text-primary;
+                color: root.current ? Palette.gold : Palette.text-primary;
                 overflow: elide;
             }
             if root.entry.subtitle != "": Text {
@@ -73,7 +86,7 @@ component QueueRowItem inherits Rectangle {
         // Row actions, visible on hover
         HorizontalLayout {
             spacing: Space.xxs;
-            visible: touch.has-hover || up.has-hover || down.has-hover || remove.has-hover;
+            visible: root.hovered;
             VerticalLayout {
                 alignment: center;
                 up := IconButton {
@@ -108,8 +121,9 @@ component QueueRowItem inherits Rectangle {
         Text {
             width: Size.row-duration-width;
             text: root.entry.duration;
+            font-family: Typography.number-family;
             font-size: Typography.caption;
-            color: Palette.text-muted;
+            color: root.current ? Palette.gold : Palette.text-muted;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
@@ -147,13 +161,31 @@ export component QueueView inherits VerticalLayout {
         }
     }
 
-    if PlayerState.queue.length > 0: ListView {
+    if PlayerState.queue.length > 0: MenuWindow {
         vertical-stretch: 1;
-        for row[index] in PlayerState.queue: QueueRowItem {
-            entry: row;
-            index: index;
-            count: PlayerState.queue.length;
-            current: index == PlayerState.current-index;
+        inner-padding: Space.md;
+        inner-spacing: 0;
+        Rectangle {
+            vertical-stretch: 1;
+            queue-list := ListView {
+                x: 0;
+                width: parent.width - Size.scroll-gutter;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                for row[index] in PlayerState.queue: QueueRowItem {
+                    entry: row;
+                    index: index;
+                    count: PlayerState.queue.length;
+                    current: index == PlayerState.current-index;
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                content-y <=> queue-list.content-y;
+                content-height: queue-list.content-height;
+                visible-height: queue-list.visible-height;
+            }
         }
     }
 }

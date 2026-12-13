@@ -8,6 +8,8 @@ export component Slider inherits Rectangle {
     in property <float> value;
     in property <bool> enabled: true;
     in property <string> label;
+    // Gold for progress, parchment for levels such as volume.
+    in property <color> fill: Palette.gold;
     out property <bool> dragging: touch.pressed;
     // Value currently displayed (drag value while dragging).
     out property <float> shown: touch.pressed ? drag-value : max(0, min(1, value));
@@ -28,7 +30,6 @@ export component Slider inherits Rectangle {
     Rectangle {
         y: (parent.height - self.height) / 2;
         height: Size.slider-track;
-        border-radius: self.height / 2;
         background: Palette.slider-track;
     }
 
@@ -37,17 +38,18 @@ export component Slider inherits Rectangle {
         y: (parent.height - self.height) / 2;
         width: parent.width * root.shown;
         height: Size.slider-track;
-        border-radius: self.height / 2;
-        background: root.enabled ? Palette.slider-fill : Palette.slider-track;
+        background: root.enabled ? root.fill : Palette.slider-track;
     }
 
+    // Square knob, shown on hover and while dragging.
     Rectangle {
         width: Size.slider-knob;
         height: Size.slider-knob;
         x: parent.width * root.shown - self.width / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: self.width / 2;
         background: Palette.slider-knob;
+        border-width: Size.border;
+        border-color: root.fill;
         opacity: root.enabled && root.highlighted ? 1 : 0;
         animate opacity { duration: Motion.fast; }
     }

@@ -7,6 +7,8 @@ export struct SongRow {
     album: string,
     duration: string,
     favorite: bool,
+    // The song the player is on.
+    current: bool,
 }
 
 export struct AlbumCardData {
@@ -34,6 +36,17 @@ export enum SongListKind {
     search,
     detail,
     favorites,
+    // Rows of the Home feature window.
+    feature,
+}
+
+// Order of the Songs view.
+export enum SongSort {
+    title,
+    artist,
+    album,
+    added,
+    length,
 }
 
 export enum DetailKind {
@@ -49,17 +62,23 @@ export global LibraryState {
     in-out property <[ArtistRow]> artists;
     in-out property <[SongRow]> search-results;
     in-out property <int> track-count;
+    in-out property <SongSort> song-sort;
+    in-out property <bool> song-sort-descending;
     in-out property <[AlbumCardData]> playlists;
 
-    // Home
-    in-out property <[AlbumCardData]> recent-albums;
+    // Home: one shelf of collections (playlists, then recent albums).
+    in-out property <[AlbumCardData]> home-shelf;
     in-out property <[AlbumCardData]> favorite-cards;
     in-out property <[SongRow]> favorites;
-    in-out property <bool> has-featured;
-    in-out property <string> featured-title;
-    in-out property <string> featured-subtitle;
-    in-out property <image> featured-cover;
-    in-out property <bool> featured-has-cover;
+    // Home feature window: the collection played last (or a recent album).
+    in-out property <bool> has-feature;
+    in-out property <string> feature-title;
+    in-out property <string> feature-subtitle;
+    in-out property <image> feature-cover;
+    in-out property <bool> feature-has-cover;
+    // First songs of the collection, and how many it has in total.
+    in-out property <[SongRow]> feature-tracks;
+    in-out property <int> feature-track-count;
 
     // Album, artist or playlist page.
     in-out property <DetailKind> detail;
@@ -68,6 +87,8 @@ export global LibraryState {
     in-out property <image> detail-cover;
     in-out property <bool> detail-has-cover;
     in-out property <[SongRow]> detail-tracks;
+    // The playlist shown uses a cover picked by the user.
+    in-out property <bool> detail-custom-cover;
 
     // Scanning: progress 0..1, negative while the total is unknown.
     in-out property <bool> scanning;
@@ -83,17 +104,27 @@ export global LibraryState {
     callback enqueue(SongListKind, int, bool);
     callback open-album(int);
     callback play-album(int);
-    callback open-recent-album(int);
-    callback play-recent-album(int);
-    callback play-featured();
+    callback open-shelf(int);
+    callback play-shelf(int);
+    // Home feature window (rows play through `play-from`): shuffle it or
+    // open it as a page.
+    callback shuffle-feature();
+    callback open-feature();
     callback toggle-favorite(SongListKind, int);
     callback open-artist(int);
     callback open-playlist(int);
     callback play-playlist(int);
     // Deletes the playlist shown in the detail page (songs stay).
     callback delete-playlist();
+    // Picks an image as the cover of the playlist shown / goes back to the
+    // cover of its first song.
+    callback pick-playlist-cover();
+    callback reset-playlist-cover();
     callback close-detail();
     callback shuffle-detail();
+    // Songs view: reorder, or play everything shuffled.
+    callback sort-songs(SongSort, bool);
+    callback shuffle-all();
     callback add-folder();
     callback remove-folder(int);
     callback rescan();

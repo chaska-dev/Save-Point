@@ -1,47 +1,48 @@
-// Glass card shown while a view has no content yet.
+// Menu window shown while a view has nothing to list yet. Optional actions
+// go in as children, centered under the hint.
 
-import { Palette, Space, Radius, Typography, Size } from "../theme.slint";
+import { Palette, Space, Typography, Size } from "../theme.slint";
+import { MenuWindow } from "menu_window.slint";
 
-export component EmptyState inherits Rectangle {
+export component EmptyState inherits MenuWindow {
     in property <image> icon;
     in property <string> title;
     in property <string> hint;
 
     max-width: Size.empty-state-width;
-    border-radius: Radius.large;
-    border-width: Size.border;
-    border-color: Palette.card-border;
-    background: Palette.card-background;
+    inner-padding: Space.xxl;
+    inner-spacing: Space.md;
 
-    VerticalLayout {
-        padding: Space.xxl;
-        spacing: Space.md;
+    HorizontalLayout {
         alignment: center;
-
-        HorizontalLayout {
-            alignment: center;
-            Image {
-                source: root.icon;
-                width: Size.icon-hero;
-                height: Size.icon-hero;
-                colorize: Palette.text-muted;
-            }
+        Image {
+            source: root.icon;
+            width: Size.icon-hero;
+            height: Size.icon-hero;
+            colorize: Palette.icon-idle;
         }
+    }
 
-        Text {
-            text: root.title;
-            font-size: Typography.title;
-            font-weight: Typography.semibold;
-            color: Palette.text-primary;
-            horizontal-alignment: center;
-        }
+    Text {
+        text: root.title;
+        font-family: Typography.display-family;
+        font-size: Typography.title;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+        horizontal-alignment: center;
+    }
 
-        Text {
-            text: root.hint;
-            font-size: Typography.body;
-            color: Palette.text-secondary;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
+    Text {
+        text: root.hint;
+        font-size: Typography.body;
+        color: Palette.text-secondary;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        padding-top: Space.sm;
+        @children
     }
 }

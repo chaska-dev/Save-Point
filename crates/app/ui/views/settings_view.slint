@@ -6,25 +6,20 @@ import { Icons } from "../icons.slint";
 import { LibraryState, FolderRow } from "../library_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { Toggle } from "../components/toggle.slint";
+import { MenuWindow } from "../components/menu_window.slint";
+import { ScrollBar } from "../components/scroll_bar.slint";
 
-component Section inherits Rectangle {
+component Section inherits MenuWindow {
     in property <string> title;
-    border-radius: Radius.large;
-    border-width: Size.border;
-    border-color: Palette.card-border;
-    background: Palette.card-background;
 
-    VerticalLayout {
-        padding: Space.xl;
-        spacing: Space.md;
-        Text {
-            text: root.title;
-            font-size: Typography.subtitle;
-            font-weight: Typography.semibold;
-            color: Palette.text-primary;
-        }
-        @children
+    Text {
+        text: root.title;
+        font-family: Typography.display-family;
+        font-size: Typography.title;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
     }
+    @children
 }
 
 component FolderItem inherits Rectangle {
@@ -40,7 +35,7 @@ component FolderItem inherits Rectangle {
                 source: Icons.albums;
                 width: Size.icon-small;
                 height: Size.icon-small;
-                colorize: root.folder.available ? Palette.text-secondary : Palette.error-text;
+                colorize: root.folder.available ? Palette.icon-idle : Palette.danger;
             }
         }
         VerticalLayout {
@@ -70,112 +65,126 @@ component FolderItem inherits Rectangle {
     }
 }
 
-export component SettingsView inherits ScrollView {
-    VerticalLayout {
-        spacing: Space.xl;
-        alignment: start;
-        padding-right: Space.md;
+export component SettingsView inherits Rectangle {
+    scroll := ScrollView {
+        x: 0;
+        width: parent.width - Size.scroll-gutter;
+        height: parent.height;
+        vertical-scrollbar-policy: always-off;
 
-        Section {
-            title: @tr("Music folders");
+        VerticalLayout {
+            spacing: Space.xl;
+            alignment: start;
 
-            for folder[index] in LibraryState.folders: FolderItem {
-                folder: folder;
-                index: index;
-            }
-            if LibraryState.folders.length == 0: Text {
-                text: @tr("No folders yet. Add the folders where your music lives.");
-                font-size: Typography.body;
-                color: Palette.text-secondary;
-                wrap: word-wrap;
-            }
+            Section {
+                title: @tr("Music folders");
 
-            HorizontalLayout {
-                spacing: Space.sm;
-                alignment: start;
-                TextButton {
-                    icon: Icons.add;
-                    text: @tr("Add folder");
-                    clicked => { LibraryState.add-folder(); }
+                for folder[index] in LibraryState.folders: FolderItem {
+                    folder: folder;
+                    index: index;
                 }
-                TextButton {
-                    icon: Icons.repeat;
-                    text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan now");
-                    clicked => { LibraryState.rescan(); }
+                if LibraryState.folders.length == 0: Text {
+                    text: @tr("No folders yet. Add the folders where your music lives.");
+                    font-size: Typography.body;
+                    color: Palette.text-secondary;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    alignment: start;
+                    TextButton {
+                        primary: true;
+                        icon: Icons.add;
+                        text: @tr("Add folder");
+                        clicked => { LibraryState.add-folder(); }
+                    }
+                    TextButton {
+                        icon: Icons.repeat;
+                        text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan now");
+                        clicked => { LibraryState.rescan(); }
+                    }
+                }
+            }
+
+            Section {
+                title: @tr("Library");
+
+                HorizontalLayout {
+                    spacing: Space.md;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: @tr("Watch folders for changes");
+                            font-size: Typography.body;
+                            color: Palette.text-primary;
+                        }
+                        Text {
+                            text: @tr("New, changed and deleted files are picked up automatically.");
+                            font-size: Typography.caption;
+                            color: Palette.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            label: @tr("Watch folders for changes");
+                            checked: LibraryState.watch-folders;
+                            toggled(value) => { LibraryState.set-watch(value); }
+                        }
+                    }
+                }
+
+                Text {
+                    text: LibraryState.scan-status;
+                    font-size: Typography.caption;
+                    color: Palette.text-muted;
+                    wrap: word-wrap;
+                }
+            }
+
+            Section {
+                title: @tr("About");
+
+                HorizontalLayout {
+                    spacing: Space.xl;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: Space.xxs;
+                        Text {
+                            text: @tr("Music Player");
+                            font-size: Typography.body;
+                            font-weight: Typography.semibold;
+                            color: Palette.text-primary;
+                        }
+                        Text {
+                            text: @tr("Version {}", LibraryState.app-version);
+                            font-size: Typography.caption;
+                            color: Palette.text-secondary;
+                        }
+                        Text {
+                            text: @tr("To update, run the installer of a newer version. Your library, favorites and settings are kept.");
+                            font-size: Typography.caption;
+                            color: Palette.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                    // Attribution required by the Slint royalty-free license.
+                    AboutSlint {
+                        max-width: Size.scan-status-width;
+                    }
                 }
             }
         }
-
-        Section {
-            title: @tr("Library");
-
-            HorizontalLayout {
-                spacing: Space.md;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    Text {
-                        text: @tr("Watch folders for changes");
-                        font-size: Typography.body;
-                        color: Palette.text-primary;
-                    }
-                    Text {
-                        text: @tr("New, changed and deleted files are picked up automatically.");
-                        font-size: Typography.caption;
-                        color: Palette.text-secondary;
-                        wrap: word-wrap;
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Toggle {
-                        label: @tr("Watch folders for changes");
-                        checked: LibraryState.watch-folders;
-                        toggled(value) => { LibraryState.set-watch(value); }
-                    }
-                }
-            }
-
-            Text {
-                text: LibraryState.scan-status;
-                font-size: Typography.caption;
-                color: Palette.text-muted;
-                wrap: word-wrap;
-            }
-        }
-
-        Section {
-            title: @tr("About");
-
-            HorizontalLayout {
-                spacing: Space.xl;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: Space.xxs;
-                    Text {
-                        text: @tr("Music Player");
-                        font-size: Typography.body;
-                        font-weight: Typography.semibold;
-                        color: Palette.text-primary;
-                    }
-                    Text {
-                        text: @tr("Version {}", LibraryState.app-version);
-                        font-size: Typography.caption;
-                        color: Palette.text-secondary;
-                    }
-                    Text {
-                        text: @tr("To update, run the installer of a newer version. Your library, favorites and settings are kept.");
-                        font-size: Typography.caption;
-                        color: Palette.text-muted;
-                        wrap: word-wrap;
-                    }
-                }
-                // Attribution required by the Slint royalty-free license.
-                AboutSlint {
-                    max-width: Size.scan-status-width;
-                }
-            }
-        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> scroll.content-y;
+        content-height: scroll.content-height;
+        visible-height: scroll.visible-height;
     }
 }

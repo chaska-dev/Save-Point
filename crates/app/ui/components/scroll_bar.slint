@@ -1,0 +1,70 @@
+// Scroll bar in the menu world: a thin indigo rail with a parchment thumb
+// that widens under the mouse. Laid over a ScrollView/ListView whose own bar
+// is turned off; `content-y` is bound two-way to the view's.
+
+import { Palette, Size, Motion } from "../theme.slint";
+
+export component ScrollBar inherits Rectangle {
+    in-out property <length> content-y;
+    in property <length> content-height;
+    in property <length> visible-height;
+
+    property <length> range: max(0px, root.content-height - root.visible-height);
+    property <bool> active: track-touch.has-hover || thumb-touch.has-hover || thumb-touch.pressed;
+    property <length> thumb-height: root.range <= 0 ? root.height
+        : max(Size.scroll-thumb-min, root.height * root.visible-height / root.content-height);
+    property <length> thumb-y: root.range <= 0 ? 0
+        : (root.height - root.thumb-height) * (-root.content-y / root.range);
+    property <length> drag-start-y;
+
+    function scroll-to(y: length) {
+        root.content-y = -max(0px, min(root.range, y));
+    }
+
+    width: Size.scroll-hit-width;
+    visible: root.range > 0;
+
+    track-touch := TouchArea {
+        // Clicking the rail pages towards the click.
+        clicked => {
+            if self.mouse-y < root.thumb-y {
+                root.scroll-to(-root.content-y - root.visible-height);
+            } else if self.mouse-y > root.thumb-y + root.thumb-height {
+                root.scroll-to(-root.content-y + root.visible-height);
+            }
+        }
+    }
+
+    // Rail
+    Rectangle {
+        x: parent.width - self.width;
+        width: Size.scroll-rail;
+        background: Palette.scroll-rail;
+    }
+
+    // Thumb
+    Rectangle {
+        x: parent.width - self.width;
+        y: root.thumb-y;
+        width: root.active ? Size.scroll-thumb-wide : Size.scroll-rail;
+        height: root.thumb-height;
+        border-radius: self.width / 2;
+        background: root.active ? Palette.scroll-thumb-active : Palette.scroll-thumb;
+        animate width, background { duration: Motion.fast; }
+
+        thumb-touch := TouchArea {
+            mouse-cursor: default;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.drag-start-y = -root.content-y;
+                }
+            }
+            moved => {
+                if self.pressed && root.height > root.thumb-height {
+                    root.scroll-to(root.drag-start-y
+                        + (self.mouse-y - self.pressed-y) * root.range / (root.height - root.thumb-height));
+                }
+            }
+        }
+    }
+}

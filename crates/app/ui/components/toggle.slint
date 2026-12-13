@@ -1,6 +1,6 @@
-// On/off switch.
+// On/off switch: a framed slot with a square knob; parchment when on.
 
-import { Palette, Size, Motion } from "../theme.slint";
+import { Palette, Radius, Size, Motion } from "../theme.slint";
 
 export component Toggle inherits Rectangle {
     in property <bool> checked;
@@ -9,9 +9,11 @@ export component Toggle inherits Rectangle {
 
     width: Size.toggle-width;
     height: Size.toggle-height;
-    border-radius: self.height / 2;
-    background: checked ? Palette.accent : Palette.toggle-off;
-    animate background { duration: Motion.fast; }
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: checked ? Palette.button-primary : Palette.button-border;
+    background: checked ? Palette.button-primary : Palette.toggle-off;
+    animate background, border-color { duration: Motion.fast; }
 
     accessible-role: switch;
     accessible-label: label;
@@ -22,13 +24,13 @@ export component Toggle inherits Rectangle {
     Rectangle {
         width: Size.toggle-knob;
         height: Size.toggle-knob;
-        border-radius: self.width / 2;
-        background: Palette.toggle-knob;
+        border-radius: Radius.tiny;
+        background: root.checked ? Palette.text-on-light : Palette.toggle-knob;
         y: (parent.height - self.height) / 2;
         x: root.checked
             ? parent.width - self.width - (parent.height - self.height) / 2
             : (parent.height - self.height) / 2;
-        animate x { duration: Motion.normal; easing: ease-out; }
+        animate x { duration: Motion.normal; easing: ease-out-quart; }
     }
 
     TouchArea {
