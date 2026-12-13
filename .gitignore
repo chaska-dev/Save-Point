@@ -21,3 +21,10 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# Local design notes and maintainer scripts (kept out of the public repo)
+/.impeccable/
+/DESIGN.md
+/PRODUCT.md
+/scripts/
+/.gitattributes
