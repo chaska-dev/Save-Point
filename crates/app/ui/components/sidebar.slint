@@ -1,5 +1,5 @@
-// Icon rail on the left edge. The gold cursor glides to the entry under the
-// mouse and rests on the current section.
+// Icon rail on the left edge, under the app's logo. The gold cursor glides
+// to the entry under the mouse and rests on the current section.
 
 import { Palette, Space, Radius, Size, Motion } from "../theme.slint";
 import { Icons } from "../icons.slint";
@@ -9,11 +9,12 @@ import { Cursor } from "menu_window.slint";
 component RailButton inherits Rectangle {
     in property <NavEntry> entry;
     in property <bool> active;
+    in property <length> size: Size.rail-item;
     out property <bool> hovered: touch.has-hover;
     callback clicked();
 
-    width: Size.rail-item;
-    height: Size.rail-item;
+    width: root.size;
+    height: root.size;
     border-radius: Radius.medium;
     // The gold cursor alone marks the current entry.
     background: touch.pressed ? Palette.pressed-overlay : transparent;
@@ -48,8 +49,14 @@ export component Sidebar inherits Rectangle {
         : hover-index >= 0 ? Navigation.primary[hover-index].label
         : "";
     out property <length> hover-y: root.entry-y(hover-index);
+    // Entry size: smaller when the window is short, so nothing overlaps.
+    out property <length> item: root.tight ? Size.rail-item-tight : Size.rail-item;
 
-    property <length> step: Size.rail-item + Space.sm;
+    // Set by the window from its own height (the rail's height comes out
+    // of the layout, so it cannot decide this itself).
+    in property <bool> tight;
+    property <length> gap: root.tight ? Space.xxs : Space.sm;
+    property <length> step: root.item + root.gap;
     property <int> active-index: root.current-view == View.settings ? -2 : Navigation.index(root.current-view);
     property <int> pointed-index: root.hover-index != -1 ? root.hover-index : root.active-index;
 
@@ -72,36 +79,29 @@ export component Sidebar inherits Rectangle {
     }
 
     VerticalLayout {
-        padding-top: Space.xl;
+        padding-top: root.tight ? Space.md : Space.xl;
         padding-bottom: Space.lg;
         alignment: start;
-        spacing: Space.xl;
+        spacing: root.tight ? Space.md : Space.xl;
 
-        // App mark: a framed disc plate.
+        // The app's logo.
         HorizontalLayout {
             alignment: center;
-            Rectangle {
+            Image {
+                source: @image-url("../../assets/logo.svg");
                 width: Size.logo;
                 height: Size.logo;
-                border-radius: Radius.small;
-                border-width: Size.border;
-                border-color: Palette.menu-frame-outer;
-                Image {
-                    source: Icons.albums;
-                    width: Size.icon;
-                    height: Size.icon;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    colorize: Palette.text-primary;
-                }
+                accessible-role: image;
+                accessible-label: @tr("Save Point");
             }
         }
 
         nav := VerticalLayout {
-            spacing: Space.sm;
+            spacing: root.gap;
             for entry[index] in Navigation.primary: HorizontalLayout {
                 alignment: center;
                 RailButton {
+                    size: root.item;
                     entry: entry;
                     active: root.current-view == entry.view;
                     clicked => { root.current-view = entry.view; }
@@ -118,10 +118,11 @@ export component Sidebar inherits Rectangle {
     }
 
     settings := HorizontalLayout {
-        y: parent.height - self.height - Space.lg;
-        height: Size.rail-item;
+        y: parent.height - self.height - (root.tight ? Space.md : Space.lg);
+        height: root.item;
         alignment: center;
         RailButton {
+            size: root.item;
             entry: Navigation.settings;
             active: root.current-view == View.settings;
             clicked => { root.current-view = View.settings; }
@@ -138,7 +139,7 @@ export component Sidebar inherits Rectangle {
     // The gliding cursor, pointing at the entry.
     Cursor {
         x: 0;
-        y: root.entry-y(root.pointed-index) + (Size.rail-item - self.height) / 2;
+        y: root.entry-y(root.pointed-index) + (root.item - self.height) / 2;
         active: true;
         animate y { duration: Motion.cursor; easing: ease-out-quart; }
     }

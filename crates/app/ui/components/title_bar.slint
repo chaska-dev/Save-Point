@@ -1,5 +1,5 @@
-// The window has no native frame: this file draws its title bar (drag area
-// plus minimize, maximize and close in the app's colors) and the invisible
+// The window has no native frame: this file draws its title bar (the app's
+// name as a drag area plus minimize, maximize and close in the app's colors) and the invisible
 // band along the edges that resizes it. The window work itself is done in
 // Rust (window_chrome.rs).
 
@@ -90,17 +90,9 @@ export component TitleBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: (Size.rail-width - Size.titlebar-logo) / 2;
+        padding-left: Space.lg;
         spacing: Space.sm;
 
-        VerticalLayout {
-            alignment: center;
-            Image {
-                source: @image-url("../../assets/app-icon.png");
-                width: Size.titlebar-logo;
-                height: Size.titlebar-logo;
-            }
-        }
         Text {
             horizontal-stretch: 1;
             text: root.title;

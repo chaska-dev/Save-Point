@@ -31,9 +31,10 @@ use crate::covers::{CardItem, CardModel, CoverCache, load_cover};
 use crate::format::{
     UNKNOWN_ALBUM, UNKNOWN_ARTIST, count_label, format_duration_ms, initial, or_unknown,
 };
+use crate::i18n::{tr, trf};
 use crate::{
-    AppWindow, ArtistRow, DetailKind, FolderRow, LibraryState, PlayerState, SongListKind, SongRow,
-    SongSort,
+    AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, LibraryState, PlayerState,
+    SongListKind, SongRow, SongSort,
 };
 
 /// Pause after the last keystroke before searching.
@@ -503,6 +504,10 @@ impl LibraryBridge {
         state.on_rescan(move || call(&w, |b| b.request_scan()));
         let w = weak.clone();
         state.on_set_watch(move |enabled| call(&w, |b| b.set_watch(enabled)));
+        let w = weak.clone();
+        window
+            .global::<AppearanceState>()
+            .on_language_applied(move || call(&w, |b| b.relabel()));
 
         let w = weak.clone();
         window.on_search_edited(move |text| call(&w, |b| b.schedule_search(text.as_str())));
@@ -779,7 +784,7 @@ impl LibraryBridge {
             (Some(source), Some(view)) => {
                 let mut details = Vec::new();
                 if played_last {
-                    details.push("Played last".to_owned());
+                    details.push(tr("Played last").to_owned());
                 }
                 details.extend(view.details);
                 let image = view.cover.as_deref().and_then(load_cover);
@@ -851,8 +856,8 @@ impl LibraryBridge {
             return;
         };
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Choose a cover")
-            .add_filter("Images", &["png", "jpg", "jpeg"]);
+            .set_title(tr("Choose a cover"))
+            .add_filter(tr("Images"), &["png", "jpg", "jpeg"]);
         if let Some(window) = self.window.upgrade() {
             dialog = dialog.set_parent(&window.window().window_handle());
         }
@@ -867,7 +872,7 @@ impl LibraryBridge {
         });
         if let Err(e) = result {
             log::warn!("cannot use {} as a cover: {e}", file.display());
-            self.show_error(format!("That image can't be used as a cover: {e}"));
+            self.show_error(trf("That image can't be used as a cover: {}", &[&e]));
             return;
         }
         self.playlist_cover_changed(id);
@@ -1064,8 +1069,8 @@ impl LibraryBridge {
 
     fn pick_files(&self) {
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Add music")
-            .add_filter("Audio", SUPPORTED_EXTENSIONS);
+            .set_title(tr("Add music"))
+            .add_filter(tr("Audio"), SUPPORTED_EXTENSIONS);
         if let Some(window) = self.window.upgrade() {
             dialog = dialog.set_parent(&window.window().window_handle());
         }
@@ -1171,7 +1176,7 @@ impl LibraryBridge {
                     let state = window.global::<LibraryState>();
                     state.set_scanning(true);
                     state.set_scan_progress(-1.0);
-                    state.set_scan_status("Looking for music…".into());
+                    state.set_scan_status(tr("Looking for music…").into());
                 }
             }
             Err(e) => log::warn!("cannot start library scan: {e}"),
@@ -1186,7 +1191,7 @@ impl LibraryBridge {
         match progress.phase {
             ScanPhase::Discovering => {
                 state.set_scan_progress(-1.0);
-                state.set_scan_status("Looking for music…".into());
+                state.set_scan_status(tr("Looking for music…").into());
             }
             ScanPhase::Reading => {
                 let fraction = if progress.total == 0 {
@@ -1196,7 +1201,7 @@ impl LibraryBridge {
                 };
                 state.set_scan_progress(fraction);
                 state.set_scan_status(
-                    format!("Reading tags {} / {}", progress.done, progress.total).into(),
+                    trf("Reading tags {} / {}", &[&progress.done, &progress.total]).into(),
                 );
             }
         }
@@ -1223,18 +1228,22 @@ impl LibraryBridge {
             let state = window.global::<LibraryState>();
             state.set_scanning(false);
             let status = match &result {
-                Ok(report) if report.cancelled => "Scan cancelled".to_owned(),
-                Ok(_) => format!(
+                Ok(report) if report.cancelled => tr("Scan cancelled").to_owned(),
+                Ok(_) => trf(
                     "{} in your library",
-                    count_label(state.get_track_count().max(0) as u32, "song", "songs")
+                    &[&count_label(
+                        state.get_track_count().max(0) as u32,
+                        "song",
+                        "songs",
+                    )],
                 ),
-                Err(e) => format!("Scan failed: {e}"),
+                Err(e) => trf("Scan failed: {}", &[e]),
             };
             state.set_scan_status(status.into());
             if let Err(e) = &result {
                 window
                     .global::<PlayerState>()
-                    .set_error_message(format!("Library scan failed: {e}").into());
+                    .set_error_message(trf("Library scan failed: {}", &[e]).into());
             }
         }
         if self.rescan_pending.replace(false) {
@@ -1258,6 +1267,29 @@ impl LibraryBridge {
     }
 
     // ----- data refresh ----------------------------------------------------
+
+    /// Rebuilds the texts made in Rust (counts, "Unknown artist", status)
+    /// after the interface language changed.
+    fn relabel(&self) {
+        self.reload();
+        self.refresh_detail();
+        if let Some(window) = self.window.upgrade() {
+            let state = window.global::<LibraryState>();
+            if !state.get_scanning() {
+                state.set_scan_status(
+                    trf(
+                        "{} in your library",
+                        &[&count_label(
+                            state.get_track_count().max(0) as u32,
+                            "song",
+                            "songs",
+                        )],
+                    )
+                    .into(),
+                );
+            }
+        }
+    }
 
     fn reload(&self) {
         self.reload_favorites();
@@ -1346,7 +1378,7 @@ impl LibraryBridge {
                 if tracks.is_empty() {
                     return None;
                 }
-                details.push("Artist".to_owned());
+                details.push(tr("Artist").to_owned());
                 let cover = first_cover(&tracks);
                 (
                     DetailKind::Artist,
@@ -1360,7 +1392,7 @@ impl LibraryBridge {
                 let playlists = self.playlists.borrow();
                 let summary = playlists.iter().find(|p| p.id == *id)?;
                 let tracks = library.playlist_tracks(*id).unwrap_or_default();
-                details.push("Playlist".to_owned());
+                details.push(tr("Playlist").to_owned());
                 (
                     DetailKind::Playlist,
                     summary.name.clone(),
@@ -1625,7 +1657,7 @@ fn playlist_card(playlist: &PlaylistSummary) -> CardItem {
     CardItem {
         title: playlist.name.clone(),
         subtitle: count_label(playlist.track_count, "song", "songs"),
-        detail: "Playlist".to_owned(),
+        detail: tr("Playlist").to_owned(),
         cover: playlist.cover.clone(),
     }
 }

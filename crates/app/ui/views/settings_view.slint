@@ -4,7 +4,7 @@ import { AboutSlint, ScrollView } from "std-widgets.slint";
 import {
     Palette, Space, Radius, Size, Typography, Motion, Theme, AppScheme, AccentPresets, SchemePreview
 } from "../theme.slint";
-import { AppearanceState } from "../appearance_state.slint";
+import { AppearanceState, AppLanguage } from "../appearance_state.slint";
 import { Icons } from "../icons.slint";
 import { LibraryState, FolderRow } from "../library_state.slint";
 import { ObsState } from "../obs_state.slint";
@@ -356,6 +356,32 @@ export component SettingsView inherits Rectangle {
 
             Section {
                 title: @tr("Appearance");
+
+                SettingBlock {
+                    title: @tr("Language");
+                    help: @tr("Automatic follows the Windows display language.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        TextButton {
+                            text: @tr("Automatic");
+                            primary: AppearanceState.language == AppLanguage.automatic;
+                            clicked => { AppearanceState.set-language(AppLanguage.automatic); }
+                        }
+                        // Language names stay in their own language.
+                        TextButton {
+                            text: "English";
+                            primary: AppearanceState.language == AppLanguage.english;
+                            clicked => { AppearanceState.set-language(AppLanguage.english); }
+                        }
+                        TextButton {
+                            text: "Español";
+                            primary: AppearanceState.language == AppLanguage.spanish;
+                            clicked => { AppearanceState.set-language(AppLanguage.spanish); }
+                        }
+                    }
+                }
 
                 SettingBlock {
                     title: @tr("Color scheme");

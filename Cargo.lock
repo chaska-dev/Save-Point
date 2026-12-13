@@ -2856,6 +2856,7 @@ dependencies = [
  "slint",
  "slint-build",
  "souvlaki",
+ "sys-locale",
  "thiserror 2.0.21",
  "winresource",
 ]

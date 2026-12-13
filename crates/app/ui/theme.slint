@@ -234,8 +234,12 @@ export global Size {
     // Window
     out property <length> window-default-width: 1280px;
     out property <length> window-default-height: 800px;
-    out property <length> window-min-width: 760px;
-    out property <length> window-min-height: 560px;
+    // Smallest window: the mini player (an MP3-player-sized strip).
+    out property <length> window-min-width: 300px;
+    out property <length> window-min-height: 240px;
+    // Below either of these the window turns into the mini player.
+    out property <length> mini-width: 660px;
+    out property <length> mini-height: 500px;
     // Below this window width the layout turns compact.
     out property <length> compact-width: 1100px;
     // Below this window height too (so Home shows its shelf above the fold).
@@ -244,6 +248,10 @@ export global Size {
     // Rail
     out property <length> rail-width: 64px;
     out property <length> rail-item: 44px;
+    // Entries shrink to this when the window is short.
+    out property <length> rail-item-tight: 32px;
+    // Below this rail height the entries use the tight size.
+    out property <length> rail-tight-height: 560px;
     out property <length> logo: 32px;
 
     // Icons
@@ -265,7 +273,6 @@ export global Size {
     out property <length> titlebar-height: 32px;
     out property <length> titlebar-button-width: 46px;
     out property <length> titlebar-icon: 12px;
-    out property <length> titlebar-logo: 16px;
     out property <length> resize-border: 5px;
     out property <length> resize-corner: 12px;
 
@@ -292,6 +299,11 @@ export global Size {
     out property <length> transport-controls-min: 280px;
     out property <length> transport-controls-max: 620px;
     out property <length> volume-slider-width: 96px;
+    out property <length> volume-slider-compact: 56px;
+    // Volume change per mouse-wheel notch over the volume slider, and the
+    // scroll distance of one notch.
+    out property <float> volume-wheel-step: 0.05;
+    out property <length> wheel-notch: 60px;
     out property <length> time-label-width: 52px;
 
     // Scroll bars
@@ -380,6 +392,13 @@ export global Size {
     out property <length> hex-field-width: 120px;
     out property <length> scheme-card-width: 132px;
     out property <length> scheme-card-height: 72px;
+
+    // Mini player: the cover takes the room left, within these bounds, and
+    // disappears below the smaller one.
+    out property <length> mini-cover-min: 72px;
+    out property <length> mini-cover-max: 320px;
+    // Below this height the volume row is dropped.
+    out property <length> mini-volume-min-height: 330px;
 
     // Text box (track announcement) and notifications
     out property <length> textbox-width: 440px;

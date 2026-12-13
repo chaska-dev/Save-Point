@@ -241,8 +241,8 @@ impl UiBridge {
     }
 
     /// Loads the large cover of the song that is playing while the expanded
-    /// now playing is open (decoded on a worker thread), and frees it when
-    /// the view closes.
+    /// now playing or the mini player is shown (decoded on a worker
+    /// thread), and frees it when neither is.
     fn refresh_large_cover(&self) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -252,7 +252,7 @@ impl UiBridge {
         self.large_cover_request.set(request);
         state.set_has_large_cover(false);
         state.set_large_cover(Image::default());
-        if !state.get_expanded() {
+        if !(state.get_expanded() || state.get_mini()) {
             return;
         }
         let Some(path) = self.current_path.borrow().clone() else {
@@ -289,7 +289,7 @@ impl UiBridge {
         }
         if let Some(window) = self.window.upgrade() {
             let state = window.global::<PlayerState>();
-            if state.get_expanded() {
+            if state.get_expanded() || state.get_mini() {
                 state.set_large_cover(Image::from_rgb8(buffer));
                 state.set_has_large_cover(true);
             }

@@ -1,9 +1,18 @@
-// Appearance settings: color scheme, accent and controls color. The colors
-// themselves live in `Theme` (theme.slint); Rust applies and saves choices.
+// Appearance settings: language, color scheme, accent and controls color.
+// The colors themselves live in `Theme` (theme.slint); Rust applies and
+// saves choices.
 
 import { AppScheme } from "theme.slint";
 
+// Automatic follows the Windows display language.
+export enum AppLanguage { automatic, english, spanish }
+
 export global AppearanceState {
+    in-out property <AppLanguage> language;
+    callback set-language(AppLanguage);
+    // Fired once the language switched, so texts built in Rust are rebuilt.
+    callback language-applied();
+
     // Hex text of the current colors ("#rrggbb"), shown in the fields.
     in-out property <string> accent-hex;
     in-out property <string> controls-hex;

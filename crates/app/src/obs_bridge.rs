@@ -19,6 +19,7 @@ use music_core::now_playing::{self, NowPlaying, NowPlayingWriter, Timing, WIDGET
 use music_core::playback::PlaybackState;
 use slint::ComponentHandle;
 
+use crate::i18n::{tr, trf};
 use crate::{AppWindow, ObsState};
 
 /// How far (ms) the overlay's own clock may stray from the player before
@@ -113,7 +114,7 @@ fn run_worker(
                 failing = true;
                 post_status(
                     window,
-                    format!("Cannot write to {}: {e}", writer.folder().display()),
+                    trf("Cannot write to {}: {}", &[&writer.folder().display(), &e]),
                 );
             }
         }
@@ -337,7 +338,7 @@ impl ObsBridge {
 
     fn choose_folder(&self) {
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Folder for OBS files")
+            .set_title(tr("Folder for OBS files"))
             .set_directory(self.folder());
         if let Some(window) = self.window.upgrade() {
             dialog = dialog.set_parent(&window.window().window_handle());
@@ -364,7 +365,7 @@ impl ObsBridge {
         let folder = self.folder();
         if let Err(e) = std::fs::create_dir_all(&folder) {
             self.set_ui(|state| {
-                state.set_status(format!("Cannot create {}: {e}", folder.display()).into());
+                state.set_status(trf("Cannot create {}: {}", &[&folder.display(), &e]).into());
             });
             return;
         }
@@ -376,7 +377,7 @@ impl ObsBridge {
     fn restore_widget(&self) {
         if let Some(worker) = self.worker.borrow().as_ref() {
             worker.send(Job::InstallWidgets(true));
-            self.set_ui(|state| state.set_notice("Widgets restored.".into()));
+            self.set_ui(|state| state.set_notice(tr("Widgets restored.").into()));
         }
     }
 

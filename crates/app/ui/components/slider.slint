@@ -11,6 +11,9 @@ export component Slider inherits Rectangle {
     // Gold for progress, parchment for levels such as volume.
     in property <color> fill: Palette.gold;
     out property <bool> dragging: touch.pressed;
+    // When above 0, the mouse wheel over the slider moves it by this much
+    // per wheel notch (used for volume).
+    in property <float> wheel-step;
     // Value currently displayed (drag value while dragging).
     out property <float> shown: touch.pressed ? drag-value : max(0, min(1, value));
 
@@ -74,6 +77,17 @@ export component Slider inherits Rectangle {
                 root.drag-value = max(0, min(1, self.mouse-x / self.width));
                 root.moved(root.drag-value);
             }
+        }
+
+        scroll-event(event) => {
+            if root.wheel-step <= 0 || event.delta-y == 0 {
+                return reject;
+            }
+            // Proportional to the scroll, so touchpads move it smoothly.
+            let value = max(0, min(1, root.value + event.delta-y / Size.wheel-notch * root.wheel-step));
+            root.moved(value);
+            root.committed(value);
+            accept
         }
     }
 }
