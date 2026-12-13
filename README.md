@@ -1,118 +1,119 @@
 <p align="center">
-  <img src="crates/app/assets/app-icon.png" width="128" alt="Logo de Save Point: un cursor dorado apuntando a un disco">
+  <img src="crates/app/assets/app-icon.png" width="128" alt="Save Point logo: a gold menu cursor pointing at a record">
 </p>
 
 <h1 align="center">Save Point</h1>
 
-<p align="center">Tu música local, como la sala de música de un juego.</p>
+<p align="center">Your local music, like the music room of a game.</p>
 
-Save Point es un reproductor de música local para Windows, ligero y nativo. Está escrito en
-Rust con la interfaz en [Slint]: sin Electron, sin navegador embebido. Abre
-casi al instante, ocupa unos 16 MB y usa menos de 60 MB de RAM en reposo,
-incluso con bibliotecas de miles de canciones.
+Save Point is a lightweight, native music player for Windows. It is written
+in Rust with a [Slint] interface: no Electron, no embedded browser. It opens
+almost instantly, the program is about 16 MB, and it stays under 60 MB of
+RAM while idle, even with libraries of thousands of songs.
 
-Además de tu música, puede importar playlists de YouTube / YouTube Music como
-archivos locales, con la mejor calidad de audio, tags limpios y portada.
+Besides your own music, it can import YouTube / YouTube Music playlists as
+local files, with the best available audio, clean tags and a cover.
 
-**Esta es la rama `main-obs`:** el reproductor más un overlay "Now playing"
-para OBS que muestra en tu stream la canción que suena (ver
-[Overlay para OBS](#overlay-para-obs)).
+**This is the `main-obs` branch:** the player plus a "Now playing" overlay
+for OBS that shows the song that is playing on your stream (see
+[OBS overlay](#obs-overlay)).
 
 [Slint]: https://slint.dev
 
-## Instalar
+## Install
 
-1. Ve a la página de [**Releases**](../../releases/latest) del repositorio.
-2. Descarga `SavePoint-<versión>-obs-setup.exe` (con overlay para OBS) o
-   `SavePoint-<versión>-setup.exe` (solo el reproductor). Instala solo uno:
-   los dos usan la misma instalación y el último reemplaza al otro.
-3. Ábrelo y sigue el asistente. Se instala solo para tu usuario, así que no
-   pide permisos de administrador.
+1. Open the [**latest release**](../../releases/latest).
+2. Download `SavePoint-<version>-obs-setup.exe` (with the OBS overlay) or
+   `SavePoint-<version>-setup.exe` (the player only). Install just one: both
+   use the same installation and the last one replaces the other.
+3. Run it and follow the steps. It installs for your user only, so it does
+   not ask for administrator rights.
 
-> **Aviso de Windows SmartScreen.** El instalador no está firmado con un
-> certificado de pago, así que la primera vez Windows puede mostrar
-> "Windows protegió tu PC". Pulsa **Más información** y luego
-> **Ejecutar de todas formas**.
+> **Windows SmartScreen or antivirus warnings.** The installer is not code
+> signed yet, so Windows may show "Windows protected your PC" the first time:
+> click **More info**, then **Run anyway**. Some antivirus engines flag new,
+> unsigned programs by heuristics (for example `Wacatac.B!ml`); this is a
+> false positive. You can always build the app yourself from this source
+> code (see [Build from source](#build-from-source)).
 
-Para actualizar, ejecuta el instalador de una versión más nueva encima. Tu
-biblioteca, favoritos, playlists y ajustes se conservan.
+To update, run the installer of a newer version over the old one. Your
+library, favorites, playlists and settings are kept.
 
-Para desinstalar, usa **Configuración > Aplicaciones** de Windows. El
-desinstalador te pregunta si quieres borrar también tus datos.
+To uninstall, use **Settings > Apps** in Windows. The uninstaller asks
+whether to delete your data as well.
 
-**Requisitos:** Windows 10 u 11 de 64 bits.
+**Requirements:** 64-bit Windows 10 or 11.
 
-## Qué hace
+## Features
 
-- **Tu biblioteca local.** Elige tus carpetas de música en Ajustes; se
-  escanean y se vigilan, así que los archivos nuevos, cambiados o borrados
-  aparecen solos.
-- **Formatos:** MP3, FLAC, OGG Vorbis, Opus, WAV, AAC / M4A y ALAC.
-- **Secciones:** Inicio, Canciones, Álbumes, Artistas, Favoritos, Playlists,
-  Cola, Importar y Ajustes, con páginas de álbum, artista y playlist y una
-  búsqueda instantánea.
-- **Vista "Reproduciendo"** ampliada con la portada grande y la cola.
-- **Orden propio:** arrastra canciones para ordenar la lista a tu gusto.
-- **Playlists con portada personalizada.**
-- **Teclas multimedia** y el panel de medios de Windows (reproducir, pausar,
-  siguiente, anterior).
-- **Apariencia:** cuatro esquemas de color (Predeterminado, Claro, Oscuro y
-  Negro), color de acento y color de controles elegidos por ti (de una
-  paleta o con un código `#rrggbb`), y una barra de título propia con los
-  colores del tema.
-- La sesión (cola, canción, posición y volumen) se guarda y se restaura al
-  volver a abrir.
+- **Your local library.** Pick your music folders in Settings; they are
+  scanned and watched, so new, changed and deleted files show up on their
+  own.
+- **Formats:** MP3, FLAC, OGG Vorbis, Opus, WAV, AAC / M4A and ALAC.
+- **Sections:** Home, Songs, Albums, Artists, Favorites, Playlists, Queue,
+  Import and Settings, with album, artist and playlist pages and instant
+  search.
+- **Expanded "Now playing" view** with a large cover and the queue.
+- **Custom order:** drag songs to sort a list your way.
+- **Playlists with custom covers.**
+- **Media keys** and the Windows media overlay (play, pause, next,
+  previous).
+- **Appearance:** four color schemes (Default, Light, Dark and Black), an
+  accent color and a controls color of your choice (from a palette or as a
+  `#rrggbb` code), and a custom title bar in the theme's colors.
+- The session (queue, song, position and volume) is saved and restored the
+  next time you open the app.
 
-### Atajos de teclado
+### Keyboard shortcuts
 
-| Tecla | Acción |
+| Key | Action |
 | --- | --- |
-| `Espacio` | Reproducir / pausar |
-| `Ctrl` + `→` | Siguiente canción |
-| `Ctrl` + `←` | Canción anterior |
-| `Esc` | Cerrar la vista ampliada o la página abierta |
-| Doble clic en la barra de título | Maximizar / restaurar |
+| `Space` | Play / pause |
+| `Ctrl` + `→` | Next song |
+| `Ctrl` + `←` | Previous song |
+| `Esc` | Close the expanded view or the open page |
+| Double click on the title bar | Maximize / restore |
 
-## Overlay para OBS
+## OBS overlay
 
-Mientras está activado (lo está por defecto, en **Ajustes > Stream (OBS)**),
-la app escribe la canción actual en la carpeta `obs` junto a `savepoint.exe`:
+While it is on (the default, under **Settings > Stream (OBS)**), the app
+writes the current song to the `obs` folder next to `savepoint.exe`:
 
-| Archivo | Para qué |
+| File | Purpose |
 | --- | --- |
-| `widget.html` | Overlay estilo "Music Room", con los colores de la app. |
-| `widget-glass.html`, `widget-vinyl.html`, `widget-pixel.html` | Tres estilos más: vidrio, vinilo y pixel. |
-| `nowplaying.txt`, `title.txt`, `artist.txt`, `album.txt` | Texto plano para fuentes de Texto de OBS. |
-| `cover.png` | Portada de la canción. |
-| `nowplaying.json` | Los datos que leen los overlays. |
-| `AGENTS.md` | Guía para diseñar tu propio overlay. |
+| `widget.html` | "Music Room" overlay, in the app's colors. |
+| `widget-glass.html`, `widget-vinyl.html`, `widget-pixel.html` | Three more styles: glass, vinyl and pixel. |
+| `nowplaying.txt`, `title.txt`, `artist.txt`, `album.txt` | Plain text for OBS Text sources. |
+| `cover.png` | The song's cover. |
+| `nowplaying.json` | The data the overlays read. |
+| `AGENTS.md` | A guide to designing your own overlay. |
 
-Para ponerlo en OBS:
+To add it to OBS:
 
-1. En Ajustes de la app, pulsa **Copy path** en la sección Stream (OBS).
-2. En OBS, añade una fuente **Navegador** (Browser), marca
-   **Archivo local** y pega la ruta. Para otro estilo, cambia el nombre del
-   archivo por `widget-glass.html`, `widget-vinyl.html` o `widget-pixel.html`.
-3. Tamaño de la fuente: **600 x 200**.
+1. In the app's Settings, press **Copy path** in the Stream (OBS) section.
+2. In OBS, add a **Browser** source, tick **Local file** and paste the path.
+   For another style, change the file name to `widget-glass.html`,
+   `widget-vinyl.html` or `widget-pixel.html`.
+3. Source size: **600 x 200**.
 
-La barra de progreso avanza sola y se corrige tras saltar en la canción. Puedes
-ocultar el overlay mientras está en pausa y cambiar el formato del texto
-(por ejemplo `{title} — {artist}`). **Restore widgets** vuelve a poner los
-estilos incluidos y borra los cambios hechos en ellos; un archivo con otro
-nombre, como `widget-mio.html`, nunca se toca.
+The progress bar moves on its own and catches up after you seek. You can
+hide the overlay while paused and change the text format (for example
+`{title} — {artist}`). **Restore widgets** puts back the bundled styles and
+loses edits made to them; a file with another name, such as
+`widget-mine.html`, is never touched.
 
-No hace falta servidor ni puerto: OBS lee archivos locales y la app solo los
-escribe cuando cambia la canción, el estado o la posición.
+No server or port is needed: OBS reads local files, and the app only
+writes them when the song, the play state or the position changes.
 
-## Importar playlists de YouTube (opcional)
+## Importing YouTube playlists (optional)
 
-La sección **Importar** convierte una playlist de YouTube o YouTube Music en
-canciones locales: guarda el mejor audio disponible sin volver a
-codificarlo, limpia los títulos y tags, añade una portada cuadrada, mantiene
-el orden original y salta las canciones que ya tienes.
+The **Import** section turns a YouTube or YouTube Music playlist into local
+songs: it keeps the best available audio without re-encoding it, cleans up
+titles and tags, adds a square cover, keeps the original order and skips
+songs you already have.
 
-Para esto la app usa dos programas externos gratuitos, que no vienen
-incluidos. Instálalos una vez desde una terminal (PowerShell):
+This uses two free external programs that are not bundled. Install them
+once from a terminal (PowerShell):
 
 ```powershell
 winget install yt-dlp.yt-dlp
@@ -122,30 +123,30 @@ winget install yt-dlp.yt-dlp
 winget install Gyan.FFmpeg
 ```
 
-La app los encuentra sola. Si los tienes en una carpeta poco común, indica
-su ruta en `config.toml` (`ytdlp_path` y `ffmpeg_path`, sección `[import]`).
-Solo se ejecutan mientras importas. La app no reproduce
-nada en streaming: todo lo que suena son archivos en tu PC.
+The app finds them on its own. If they live in an unusual folder, set their
+paths in `config.toml` (`ytdlp_path` and `ffmpeg_path`, in the `[import]`
+section). They only run while you import. The app never streams anything:
+everything it plays is a file on your PC.
 
-Usa la importación solo con contenido que tengas derecho a descargar.
+Only import content you have the right to download.
 
-## Dónde guarda tus datos
+## Where your data lives
 
-| Qué | Dónde |
+| What | Where |
 | --- | --- |
-| Ajustes (`config.toml`) | `%APPDATA%\SavePoint` |
-| Biblioteca, favoritos, playlists, sesión y registro | `%LOCALAPPDATA%\SavePoint` |
-| Canciones importadas | `Música\Imports` (se puede cambiar en la sección Importar) |
+| Settings (`config.toml`) | `%APPDATA%\SavePoint` |
+| Library, favorites, playlists, session and log | `%LOCALAPPDATA%\SavePoint` |
+| Imported songs | `Music\Imports` (can be changed in the Import section) |
 
-Si usaste una versión anterior llamada "Music Player", la app mueve sola tus
-datos de las carpetas `MusicPlayer` a las nuevas la primera vez que abre.
+If you used an earlier version called "Music Player", the app moves your
+data from the old `MusicPlayer` folders the first time it starts.
 
-La app nunca modifica tus archivos de música, salvo para limpiar los tags de
-las canciones que ella misma importó.
+The app never modifies your music files, except to clean the tags of songs
+it imported itself.
 
-## Compilar desde el código
+## Build from source
 
-Necesitas [Rust](https://rustup.rs) 1.96 o más nuevo.
+You need [Rust](https://rustup.rs) 1.96 or newer.
 
 ```powershell
 git clone https://github.com/chaska-dev/music.git
@@ -159,46 +160,48 @@ cd music
 cargo run --release -p music-app
 ```
 
-Para generar el instalador hace falta [cargo-packager] y luego el script de
-release, que deja el instalador en `dist\`:
+To build the installer, install [cargo-packager] once, then run it from the
+app crate. The installer lands in `target\release\` and, on this branch,
+includes the `obs` folder with the overlays.
 
 ```powershell
 cargo install cargo-packager --locked
 ```
 
 ```powershell
-.\scripts\release.ps1
+cd crates\app
 ```
 
-Con `-Version 0.2.0` el script sube antes la versión del proyecto. En esta
-rama el instalador incluye la carpeta `obs` con los overlays.
+```powershell
+cargo packager --release
+```
+
+Run the tests with `cargo test --workspace`.
 
 [cargo-packager]: https://github.com/crabnebula-dev/cargo-packager
 
-### Estructura
+### Project layout
 
-| Carpeta | Contenido |
+| Folder | Contents |
 | --- | --- |
-| `crates/core` | Lógica sin interfaz: audio, biblioteca (SQLite), cola, importador, ajustes. |
-| `crates/app` | La app: interfaz Slint (`ui/`), puentes con el núcleo (`src/`), icono e instalador. |
-| `crates/app/ui/theme.slint` | Todos los colores, tamaños y tiempos de la interfaz. |
-| `scripts` | Script de release y de medición de tamaño y memoria. |
+| `crates/core` | Logic without UI: audio, library (SQLite), queue, importer, settings. |
+| `crates/app` | The app: Slint UI (`ui/`), bridges to the core (`src/`), icon and installer settings. |
+| `crates/app/ui/theme.slint` | Every color, size and timing of the interface. |
 
-Las pruebas se ejecutan con `cargo test --workspace`.
+## Branches
 
-## Ramas
+- `main`: the player.
+- `main-obs` (this branch): the player plus the "Now playing" overlay for
+  OBS.
 
-- `main`: el reproductor.
-- `main-obs` (esta): el reproductor más el overlay "Now playing" para OBS.
+## Credits
 
-## Créditos
+The logo is drawn in code by `crates/core/examples/make_icon.rs`. The
+interface is built with [Slint](https://slint.dev) under its royalty-free
+license (which is why Settings shows the "Made with Slint" badge). Audio
+decoding by [Symphonia](https://github.com/pdeljanov/Symphonia).
 
-Logo dibujado por código en `crates/core/examples/make_icon.rs`.
-Interfaz hecha con [Slint](https://slint.dev), bajo su licencia libre de
-regalías (por eso Ajustes muestra el distintivo "Made with Slint").
-Decodificación de audio con [Symphonia](https://github.com/pdeljanov/Symphonia).
+## License
 
-## Licencia
-
-[MIT](LICENSE): puedes usar, copiar, modificar y distribuir el código
-libremente, manteniendo el aviso de copyright.
+[MIT](LICENSE): you may use, copy, modify and distribute the code freely, as
+long as the copyright notice is kept.
