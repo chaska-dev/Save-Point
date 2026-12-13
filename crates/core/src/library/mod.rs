@@ -84,6 +84,16 @@ pub struct ArtistSummary {
     pub cover: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaylistSummary {
+    pub id: i64,
+    pub name: String,
+    pub track_count: u32,
+    pub duration_ms: u64,
+    /// Cover of the first song that has one.
+    pub cover: Option<String>,
+}
+
 /// Saved playback session, restored at the next start.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionState {
@@ -283,6 +293,120 @@ impl Library {
                 .execute("DELETE FROM favorites WHERE path = ?1", [text])?;
         }
         Ok(())
+    }
+
+    /// Creates or replaces the playlist imported from `source` (a YouTube
+    /// playlist ID). Its songs are stored by path in the given order; a path
+    /// may appear more than once. Returns the playlist ID.
+    pub fn save_imported_playlist(
+        &mut self,
+        source: &str,
+        name: &str,
+        paths: &[PathBuf],
+    ) -> Result<i64, LibraryError> {
+        let now = unix_now_millis();
+        let transaction = self.connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO playlists (name, source, created_at, updated_at) VALUES (?1, ?2, ?3, ?3) \
+             ON CONFLICT(source) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
+            params![name, source, now],
+        )?;
+        let id: i64 = transaction.query_row(
+            "SELECT id FROM playlists WHERE source = ?1",
+            [source],
+            |row| row.get(0),
+        )?;
+        transaction.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id])?;
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO playlist_tracks (playlist_id, position, path) VALUES (?1, ?2, ?3)",
+            )?;
+            let texts = paths.iter().filter_map(|path| path.to_str());
+            for (position, text) in texts.enumerate() {
+                insert.execute(params![id, position as i64, text])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    /// Playlists, most recently updated first. Counts, length and cover only
+    /// include songs that are indexed.
+    pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, LibraryError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT p.id, p.name, COUNT(t.id), COALESCE(SUM(t.duration_ms), 0), \
+             (SELECT t2.cover FROM playlist_tracks pt2 JOIN tracks t2 ON t2.path = pt2.path \
+              WHERE pt2.playlist_id = p.id AND t2.cover IS NOT NULL \
+              ORDER BY pt2.position LIMIT 1) \
+             FROM playlists p \
+             LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id \
+             LEFT JOIN tracks t ON t.path = pt.path \
+             GROUP BY p.id ORDER BY p.updated_at DESC, p.name COLLATE NOCASE",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(PlaylistSummary {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                track_count: row.get(2)?,
+                duration_ms: row.get::<_, i64>(3)?.max(0) as u64,
+                cover: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Indexed songs of a playlist in playlist order (repeats included).
+    pub fn playlist_tracks(&self, id: i64) -> Result<Vec<TrackRecord>, LibraryError> {
+        self.query_tracks(
+            &format!(
+                "SELECT {} FROM playlist_tracks pt JOIN tracks t ON t.path = pt.path \
+                 WHERE pt.playlist_id = ?1 ORDER BY pt.position",
+                prefixed_columns("t")
+            ),
+            [id],
+        )
+    }
+
+    /// Deletes a playlist; its songs stay in the library.
+    pub fn delete_playlist(&self, id: i64) -> Result<(), LibraryError> {
+        self.connection
+            .execute("DELETE FROM playlists WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Remembers the file each YouTube video was saved to.
+    pub fn remember_imported_videos(
+        &mut self,
+        videos: &[(String, PathBuf)],
+    ) -> Result<(), LibraryError> {
+        let transaction = self.connection.transaction()?;
+        {
+            let mut upsert = transaction.prepare(
+                "INSERT INTO imported_videos (video_id, path) VALUES (?1, ?2) \
+                 ON CONFLICT(video_id) DO UPDATE SET path = excluded.path",
+            )?;
+            for (id, path) in videos {
+                if let Some(text) = path.to_str() {
+                    upsert.execute(params![id, text])?;
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// YouTube video ID -> file it was saved to, for every import so far.
+    pub fn imported_videos(&self) -> Result<HashMap<String, PathBuf>, LibraryError> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT video_id, path FROM imported_videos")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                PathBuf::from(row.get::<_, String>(1)?),
+            ))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Saves the whole session. With `queue_changed == false` only the
@@ -608,6 +732,62 @@ pub(crate) mod tests {
 
         library.set_favorite(first, false).expect("remove");
         assert_eq!(library.favorite_tracks().expect("favorites").len(), 1);
+    }
+
+    #[test]
+    fn imported_playlists_keep_order_repeats_and_update_in_place() {
+        let mut library = sample();
+        let tracks = library.tracks().expect("tracks");
+        let (a, b) = (tracks[0].path.clone(), tracks[1].path.clone());
+        let missing = PathBuf::from("C:/m/not-indexed.opus");
+
+        let id = library
+            .save_imported_playlist("PL1", "Mix", &[b.clone(), a.clone(), missing, b.clone()])
+            .expect("save");
+        let paths: Vec<PathBuf> = library
+            .playlist_tracks(id)
+            .expect("tracks")
+            .into_iter()
+            .map(|t| t.path)
+            .collect();
+        assert_eq!(paths, [b.clone(), a.clone(), b.clone()]);
+        let summary = &library.playlists().expect("playlists")[0];
+        assert_eq!((summary.name.as_str(), summary.track_count), ("Mix", 3));
+        assert_eq!(summary.duration_ms, 3000);
+
+        // Importing the same playlist again replaces it.
+        let again = library
+            .save_imported_playlist("PL1", "Mix 2", std::slice::from_ref(&a))
+            .expect("save again");
+        assert_eq!(again, id);
+        let playlists = library.playlists().expect("playlists");
+        assert_eq!(playlists.len(), 1);
+        assert_eq!(
+            (playlists[0].name.as_str(), playlists[0].track_count),
+            ("Mix 2", 1)
+        );
+
+        library.delete_playlist(id).expect("delete");
+        assert!(library.playlists().expect("playlists").is_empty());
+        assert!(library.playlist_tracks(id).expect("tracks").is_empty());
+        assert_eq!(library.track_count().expect("count"), 4);
+    }
+
+    #[test]
+    fn imported_videos_round_trip() {
+        let mut library = sample();
+        library
+            .remember_imported_videos(&[
+                ("abc".into(), PathBuf::from("C:/m/a.opus")),
+                ("def".into(), PathBuf::from("C:/m/d.opus")),
+            ])
+            .expect("remember");
+        library
+            .remember_imported_videos(&[("abc".into(), PathBuf::from("C:/m/a2.opus"))])
+            .expect("update");
+        let videos = library.imported_videos().expect("videos");
+        assert_eq!(videos.len(), 2);
+        assert_eq!(videos["abc"], PathBuf::from("C:/m/a2.opus"));
     }
 
     #[test]

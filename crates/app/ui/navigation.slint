@@ -8,6 +8,7 @@ export enum View {
     albums,
     artists,
     favorites,
+    playlists,
     queue,
     imports,
     settings,
@@ -51,6 +52,12 @@ export global Navigation {
         label: @tr("Favorites"),
         empty-hint: @tr("Tap the heart on any song to keep it here."),
     };
+    out property <NavEntry> playlists: {
+        view: View.playlists,
+        icon: Icons.playlists,
+        label: @tr("Playlists"),
+        empty-hint: @tr("Playlists you import keep their original order here."),
+    };
     out property <NavEntry> queue: {
         view: View.queue,
         icon: Icons.queue,
@@ -71,7 +78,7 @@ export global Navigation {
     };
 
     // Entries at the top of the sidebar, in display order.
-    out property <[NavEntry]> primary: [home, songs, albums, artists, favorites, queue, imports];
+    out property <[NavEntry]> primary: [home, songs, albums, artists, favorites, playlists, queue, imports];
 
     // Finds the entry describing a view.
     public pure function entry(view: View) -> NavEntry {
@@ -89,6 +96,9 @@ export global Navigation {
         }
         if view == View.favorites {
             return favorites;
+        }
+        if view == View.playlists {
+            return playlists;
         }
         if view == View.queue {
             return queue;

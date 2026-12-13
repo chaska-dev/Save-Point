@@ -39,6 +39,7 @@ pub fn entry_template() -> String {
             "%(duration|)s",
             "%(playlist_index|)s",
             "%(playlist_title|)s",
+            "%(playlist_id|)s",
         ],
     )
 }
@@ -139,6 +140,7 @@ pub fn parse_line(raw: &str) -> Option<Line> {
                 .filter(|d| d.is_finite() && *d > 0.0),
             playlist_index: field(6).parse().ok(),
             playlist_title: text(7),
+            playlist_id: text(8),
         })),
         START_TAG => Some(Line::Started {
             id: field(0).to_string(),

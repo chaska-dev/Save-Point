@@ -40,6 +40,7 @@ export enum DetailKind {
     none,
     album,
     artist,
+    playlist,
 }
 
 export global LibraryState {
@@ -48,6 +49,7 @@ export global LibraryState {
     in-out property <[ArtistRow]> artists;
     in-out property <[SongRow]> search-results;
     in-out property <int> track-count;
+    in-out property <[AlbumCardData]> playlists;
 
     // Home
     in-out property <[AlbumCardData]> recent-albums;
@@ -59,7 +61,7 @@ export global LibraryState {
     in-out property <image> featured-cover;
     in-out property <bool> featured-has-cover;
 
-    // Album or artist page.
+    // Album, artist or playlist page.
     in-out property <DetailKind> detail;
     in-out property <string> detail-title;
     in-out property <string> detail-subtitle;
@@ -86,6 +88,10 @@ export global LibraryState {
     callback play-featured();
     callback toggle-favorite(SongListKind, int);
     callback open-artist(int);
+    callback open-playlist(int);
+    callback play-playlist(int);
+    // Deletes the playlist shown in the detail page (songs stay).
+    callback delete-playlist();
     callback close-detail();
     callback shuffle-detail();
     callback add-folder();

@@ -5,7 +5,9 @@
 //! playlist, skips what is already present, downloads the rest at the best
 //! audio quality without re-encoding (Opus stays Opus), embeds a square cover
 //! and then rewrites clean tags. Songs whose video is blocked are looked up
-//! on YouTube Music and saved from another copy when one matches. The thread
+//! on YouTube Music and saved from another copy when one matches. Every
+//! entry of the playlist, downloaded now or before, is then mapped to its
+//! file so the app can keep the playlist in its original order. The thread
 //! and the yt-dlp process end with the import, so an idle app pays nothing
 //! for this feature.
 
@@ -26,7 +28,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-pub use plan::{ImportPlan, KnownTrack, PlaylistEntry, SkipReason, SkippedEntry};
+pub use plan::{ImportPlan, KnownTrack, PlaylistEntry, SkipReason, SkippedEntry, Slot};
 
 pub use alternatives::Source;
 use protocol::{DownloadedFile, Line};
@@ -77,6 +79,8 @@ pub struct ImportRequest {
     /// yt-dlp download archive: IDs of every video imported so far.
     pub archive_file: PathBuf,
     pub library: Vec<KnownTrack>,
+    /// Video ID -> file saved by an earlier import.
+    pub known_videos: HashMap<String, PathBuf>,
 }
 
 /// Progress reported to the UI, in order.
@@ -130,6 +134,19 @@ pub struct FailedEntry {
     pub message: String,
 }
 
+/// A playlist as imported: its songs' files in the original order. Repeated
+/// entries repeat the file; entries without a file are left out.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ImportedPlaylist {
+    /// YouTube playlist ID (or the link when unknown); identifies the
+    /// playlist across imports.
+    pub source: String,
+    pub name: String,
+    pub tracks: Vec<PathBuf>,
+    /// Entries left out (deleted, private, failed or not found).
+    pub missing: usize,
+}
+
 /// Outcome of an import.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ImportSummary {
@@ -144,6 +161,11 @@ pub struct ImportSummary {
     pub hidden: usize,
     /// Folder the songs were saved in.
     pub folder: Option<PathBuf>,
+    /// Set for playlist links when the import was not cancelled.
+    pub playlist: Option<ImportedPlaylist>,
+    /// Video ID -> file for every song saved by this import (blocked videos
+    /// point to the copy that replaced them).
+    pub videos: Vec<(String, PathBuf)>,
     pub cancelled: bool,
     /// Set when the import could not run at all (bad link, no network...).
     pub error: Option<String>,
@@ -235,22 +257,56 @@ fn run_import(
     }
 
     let playlist = entries.iter().find_map(|e| e.playlist_title.clone());
+    let source = entries
+        .iter()
+        .find_map(|e| e.playlist_id.clone())
+        .unwrap_or_else(|| request.url.clone());
     let archived = read_archive(&request.archive_file);
-    let plan = plan::plan_import(entries, &archived, &request.library);
-    summary.skipped = plan.skipped;
+    let mut plan = plan::plan_import(entries, &archived, &request.library);
+    summary.skipped = std::mem::take(&mut plan.skipped);
     on_event(ImportEvent::Planned {
         playlist: playlist.clone(),
         to_download: plan.to_download.len(),
         skipped: summary.skipped.len(),
     });
-    if plan.to_download.is_empty() {
-        return summary;
+    let saved = if plan.to_download.is_empty() {
+        HashMap::new()
+    } else {
+        download(
+            request,
+            cancel,
+            on_event,
+            &plan,
+            playlist.as_deref(),
+            &mut summary,
+        )
+    };
+    if let Some(name) = playlist
+        && !summary.cancelled
+        && summary.error.is_none()
+    {
+        let (tracks, missing) = playlist_files(&plan.slots, &saved, &request.known_videos);
+        summary.playlist = Some(ImportedPlaylist {
+            source,
+            name,
+            tracks,
+            missing,
+        });
     }
+    summary
+}
 
-    let folder = playlist
-        .as_deref()
-        .map(folder_name)
-        .filter(|f| !f.is_empty());
+/// Downloads the planned songs (and copies of blocked ones). Returns the
+/// file saved for each playlist entry, by the entry's video ID.
+fn download(
+    request: &ImportRequest,
+    cancel: &AtomicBool,
+    on_event: &mut dyn FnMut(ImportEvent),
+    plan: &ImportPlan,
+    playlist: Option<&str>,
+    summary: &mut ImportSummary,
+) -> HashMap<String, PathBuf> {
+    let folder = playlist.map(folder_name).filter(|f| !f.is_empty());
     let folder = folder.unwrap_or_else(|| SINGLES_FOLDER.to_string());
     summary.folder = Some(request.dest_dir.join(&folder));
     if let Some(parent) = request.archive_file.parent()
@@ -262,14 +318,14 @@ fn run_import(
     let urls: Vec<&str> = plan.to_download.iter().map(entry_url).collect();
     if let Err(e) = std::fs::write(&batch_file, urls.join("\n")) {
         summary.error = Some(format!("cannot write {}: {e}", batch_file.display()));
-        return summary;
+        return HashMap::new();
     }
 
     let total = plan.to_download.len();
-    let mut downloads = Downloads::new(&plan.to_download);
+    let mut downloads = Downloads::new(&plan.to_download, request.dest_dir.join(&folder));
     let args = download_args(request, &batch_file, &folder, total);
     let download = run_process(&request.ytdlp, &args, cancel, |line| {
-        downloads.handle(line, None, &mut summary, on_event);
+        downloads.handle(line, None, summary, on_event);
     });
 
     let mut cancelled = false;
@@ -291,14 +347,14 @@ fn run_import(
                 &batch_file,
                 &folder,
                 &mut downloads,
-                &mut summary,
+                summary,
             );
         }
     }
     let _ = std::fs::remove_file(&batch_file);
 
     for (entry, message) in std::mem::take(&mut downloads.retry) {
-        fail(entry.title.clone(), message, &mut summary, on_event);
+        fail(entry.title.clone(), message, summary, on_event);
     }
     set_album_artists(&mut downloads.tagged, summary.folder.as_deref());
     if cancelled {
@@ -308,7 +364,50 @@ fn run_import(
             remove_partial_files(dir, &unfinished);
         }
     }
-    summary
+    summary.videos = std::mem::take(&mut downloads.videos);
+    downloads.paths
+}
+
+/// Files of the playlist's entries in order, and how many entries have none.
+fn playlist_files(
+    slots: &[Slot],
+    saved: &HashMap<String, PathBuf>,
+    known_videos: &HashMap<String, PathBuf>,
+) -> (Vec<PathBuf>, usize) {
+    // Files found so far by video ID, for entries repeated later.
+    let mut by_id: HashMap<&str, PathBuf> = HashMap::new();
+    let mut tracks = Vec::with_capacity(slots.len());
+    let mut missing = 0;
+    for slot in slots {
+        let file = match slot {
+            Slot::Download(id) => {
+                let file = saved.get(id).cloned();
+                if let Some(file) = &file {
+                    by_id.insert(id, file.clone());
+                }
+                file
+            }
+            Slot::Archived { id, fallback } => {
+                let file = saved
+                    .get(id)
+                    .or_else(|| known_videos.get(id).filter(|path| path.is_file()))
+                    .or(fallback.as_ref())
+                    .cloned();
+                if let Some(file) = &file {
+                    by_id.insert(id, file.clone());
+                }
+                file
+            }
+            Slot::SameAs(id) => by_id.get(id.as_str()).cloned(),
+            Slot::Library(path) => Some(path.clone()),
+            Slot::Unavailable => None,
+        };
+        match file {
+            Some(file) => tracks.push(file),
+            None => missing += 1,
+        }
+    }
+    (tracks, missing)
 }
 
 /// Bookkeeping shared by the main download and the alternative-copy retries.
@@ -325,10 +424,16 @@ struct Downloads<'a> {
     retry: Vec<(&'a PlaylistEntry, String)>,
     /// Last error of an alternative-copy run, reported if no copy works.
     alternative_error: Option<String>,
+    /// Folder the songs are saved in.
+    folder: PathBuf,
+    /// Playlist entry's video ID -> file saved for it.
+    paths: HashMap<String, PathBuf>,
+    /// Video ID -> file, to remember for later imports.
+    videos: Vec<(String, PathBuf)>,
 }
 
 impl<'a> Downloads<'a> {
-    fn new(entries: &'a [PlaylistEntry]) -> Self {
+    fn new(entries: &'a [PlaylistEntry], folder: PathBuf) -> Self {
         Self {
             total: entries.len(),
             by_id: entries
@@ -342,6 +447,18 @@ impl<'a> Downloads<'a> {
             tagged: Vec::new(),
             retry: Vec::new(),
             alternative_error: None,
+            folder,
+            paths: HashMap::new(),
+            videos: Vec::new(),
+        }
+    }
+
+    /// Records the file saved for a video and the entry it stands for.
+    fn record_file(&mut self, video_id: &str, entry_id: &str, path: &Path) {
+        self.paths.insert(entry_id.to_string(), path.to_path_buf());
+        self.videos.push((video_id.to_string(), path.to_path_buf()));
+        if video_id != entry_id {
+            self.videos.push((entry_id.to_string(), path.to_path_buf()));
         }
     }
 
@@ -403,6 +520,9 @@ impl<'a> Downloads<'a> {
                     _ => finish_file(&file, entry.map(|(_, e)| e)),
                 };
                 self.saved.insert(file.id.clone());
+                let entry_id = entry.map_or(file.id.as_str(), |(_, e)| e.id.as_str());
+                let path = library_path(&self.folder, &file.path);
+                self.record_file(&file.id, entry_id, &path);
                 summary.downloaded.push(tags.title.clone());
                 if alternative.is_some() {
                     summary.alternatives += 1;
@@ -557,9 +677,12 @@ fn try_source<'a>(
     }
 
     let archived = read_archive(&request.archive_file);
-    if candidates.iter().any(|c| archived.contains(&c.id)) {
+    if let Some(copy) = candidates.iter().find(|c| archived.contains(&c.id)) {
         // Another copy of this song was imported before.
         append_archive(&request.archive_file, &entry.id);
+        if let Some(path) = request.known_videos.get(&copy.id) {
+            downloads.record_file(&entry.id, &entry.id, path);
+        }
         summary.skipped.push(SkippedEntry {
             title: entry.title.clone(),
             reason: SkipReason::AlreadyDownloaded,
@@ -610,6 +733,17 @@ fn try_source<'a>(
             None => Alternative::Missing(format!("{where_} copies differ in length")),
         }
     }
+}
+
+/// The path the library scanner gives a saved file: yt-dlp may spell the
+/// folder differently (separators), so the folder the import created is used
+/// when the file is there.
+fn library_path(folder: &Path, reported: &Path) -> PathBuf {
+    reported
+        .file_name()
+        .map(|name| folder.join(name))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| reported.to_path_buf())
 }
 
 /// Records a video ID in the yt-dlp archive file.
@@ -1037,7 +1171,74 @@ mod tests {
             dest_dir: dir.join("Imports"),
             archive_file: dir.join("archive.txt"),
             library: Vec::new(),
+            known_videos: HashMap::new(),
         }
+    }
+
+    #[test]
+    fn playlist_files_follow_slots_in_order() {
+        let dir = std::env::temp_dir()
+            .join("music-core-tests")
+            .join(format!("playlist-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let known = dir.join("known.opus");
+        std::fs::write(&known, b"x").expect("write");
+        let p = |name: &str| PathBuf::from(format!("C:/m/{name}.opus"));
+
+        let slots = [
+            Slot::Download("new".into()),
+            Slot::Library(p("lib")),
+            Slot::Unavailable,
+            Slot::SameAs("new".into()),
+            Slot::Archived {
+                id: "old".into(),
+                fallback: Some(p("matched")),
+            },
+            Slot::Archived {
+                id: "gone".into(),
+                fallback: Some(p("matched2")),
+            },
+            Slot::Archived {
+                id: "lost".into(),
+                fallback: None,
+            },
+            Slot::Download("failed".into()),
+            Slot::SameAs("old".into()),
+        ];
+        let saved = HashMap::from([("new".to_string(), p("new"))]);
+        let known_videos = HashMap::from([
+            ("old".to_string(), known.clone()),
+            // Deleted since: the library match is used instead.
+            ("gone".to_string(), dir.join("deleted.opus")),
+        ]);
+        let (tracks, missing) = playlist_files(&slots, &saved, &known_videos);
+        assert_eq!(
+            tracks,
+            [
+                p("new"),
+                p("lib"),
+                p("new"),
+                known.clone(),
+                p("matched2"),
+                known
+            ]
+        );
+        assert_eq!(missing, 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saved_files_use_the_import_folder_spelling() {
+        let dir = std::env::temp_dir()
+            .join("music-core-tests")
+            .join(format!("library-path-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("song [x].opus"), b"x").expect("write");
+        let reported = PathBuf::from(format!("{}/song [x].opus", dir.display()));
+        assert_eq!(library_path(&dir, &reported), dir.join("song [x].opus"));
+        let missing = PathBuf::from("C:/elsewhere/other.opus");
+        assert_eq!(library_path(&dir, &missing), missing);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

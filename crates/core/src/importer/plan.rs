@@ -2,6 +2,7 @@
 //! duplicates, before anything is fetched.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use super::names::{artist_key, artists_match, clean_channel, parse_video_title, title_key};
 
@@ -26,11 +27,13 @@ pub struct PlaylistEntry {
     pub duration_secs: Option<f64>,
     pub playlist_index: Option<u32>,
     pub playlist_title: Option<String>,
+    pub playlist_id: Option<String>,
 }
 
 /// A song already in the library, as far as duplicate detection cares.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct KnownTrack {
+    pub path: PathBuf,
     pub title: String,
     pub artist: String,
     pub duration_secs: Option<f64>,
@@ -55,17 +58,41 @@ pub struct SkippedEntry {
     pub reason: SkipReason,
 }
 
+/// Where the song of one playlist entry comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Slot {
+    /// Downloaded by this import (video ID).
+    Download(String),
+    /// Same song as an earlier entry of this playlist (its video ID).
+    SameAs(String),
+    /// A song already in the library.
+    Library(PathBuf),
+    /// Saved by an earlier import (video ID). `fallback` is the library file
+    /// named after the video or, failing that, a library song that matches;
+    /// for imports made before video IDs were remembered.
+    Archived {
+        id: String,
+        fallback: Option<PathBuf>,
+    },
+    /// Deleted or private video.
+    Unavailable,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ImportPlan {
     pub to_download: Vec<PlaylistEntry>,
     pub skipped: Vec<SkippedEntry>,
+    /// One slot per playlist entry, in playlist order.
+    pub slots: Vec<Slot>,
 }
 
 /// Where an indexed song came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Origin {
-    Library,
-    Playlist,
+    /// A library file.
+    Library(PathBuf),
+    /// An earlier entry of this playlist (its video ID).
+    Playlist(String),
 }
 
 struct IndexedSong {
@@ -104,9 +131,15 @@ pub fn plan_import(
             title: track.title.clone(),
             artist_key: artist_key(&track.artist),
             duration_secs: track.duration_secs,
-            origin: Origin::Library,
+            origin: Origin::Library(track.path.clone()),
         });
     }
+
+    // Imported files are named "<title> [<video ID>].<ext>".
+    let by_video_id: HashMap<&str, &Path> = library
+        .iter()
+        .filter_map(|track| Some((video_id_in_name(&track.path)?, track.path.as_path())))
+        .collect();
 
     let mut plan = ImportPlan::default();
     let mut seen_ids = HashSet::new();
@@ -117,41 +150,71 @@ pub fn plan_import(
         };
         if entry.id.is_empty() || UNAVAILABLE_TITLES.contains(&entry.title.as_str()) {
             plan.skipped.push(skip(SkipReason::Unavailable));
+            plan.slots.push(Slot::Unavailable);
             continue;
         }
         if !seen_ids.insert(entry.id.clone()) {
             plan.skipped.push(skip(SkipReason::DuplicateInPlaylist));
+            plan.slots.push(Slot::SameAs(entry.id.clone()));
             continue;
         }
 
         let (guess, title) = guess_song(&entry);
         let key = title_key(&title);
-        if archived_ids.contains(&entry.id) {
-            // Still indexed: another video of the same song must be skipped too.
-            remember(&mut index, key, &guess, title, entry.duration_secs);
-            plan.skipped.push(skip(SkipReason::AlreadyDownloaded));
-            continue;
-        }
-        if let Some(found) = index.get(&key).and_then(|songs| {
+        let found = index.get(&key).and_then(|songs| {
             songs
                 .iter()
                 .find(|song| same_song(song, &guess, entry.duration_secs))
-        }) {
-            let reason = match found.origin {
-                Origin::Library => SkipReason::InLibrary {
-                    artist: found.artist.clone(),
-                    title: found.title.clone(),
-                },
-                Origin::Playlist => SkipReason::DuplicateInPlaylist,
+        });
+        if archived_ids.contains(&entry.id) {
+            let named = by_video_id.get(entry.id.as_str()).map(|p| p.to_path_buf());
+            let fallback = named.or_else(|| {
+                index.get(&key).and_then(|songs| {
+                    songs.iter().find_map(|song| match &song.origin {
+                        Origin::Library(path) if same_song(song, &guess, entry.duration_secs) => {
+                            Some(path.clone())
+                        }
+                        _ => None,
+                    })
+                })
+            });
+            // Still indexed: another video of the same song must be skipped too.
+            remember(&mut index, key, &guess, title, &entry);
+            plan.skipped.push(skip(SkipReason::AlreadyDownloaded));
+            plan.slots.push(Slot::Archived {
+                id: entry.id.clone(),
+                fallback,
+            });
+            continue;
+        }
+        if let Some(found) = found {
+            let (reason, slot) = match &found.origin {
+                Origin::Library(path) => (
+                    SkipReason::InLibrary {
+                        artist: found.artist.clone(),
+                        title: found.title.clone(),
+                    },
+                    Slot::Library(path.clone()),
+                ),
+                Origin::Playlist(id) => (SkipReason::DuplicateInPlaylist, Slot::SameAs(id.clone())),
             };
             plan.skipped.push(skip(reason));
+            plan.slots.push(slot);
             continue;
         }
 
-        remember(&mut index, key, &guess, title, entry.duration_secs);
+        remember(&mut index, key, &guess, title, &entry);
+        plan.slots.push(Slot::Download(entry.id.clone()));
         plan.to_download.push(entry);
     }
     plan
+}
+
+/// `Song [dQw4w9WgXcQ].opus` -> `dQw4w9WgXcQ`.
+fn video_id_in_name(path: &Path) -> Option<&str> {
+    let stem = path.file_stem()?.to_str()?.strip_suffix(']')?;
+    let id = &stem[stem.rfind('[')? + 1..];
+    (!id.is_empty() && !id.contains(' ')).then_some(id)
 }
 
 /// Indexes a song of this playlist so later entries can be compared to it.
@@ -160,7 +223,7 @@ fn remember(
     key: String,
     guess: &ArtistGuess,
     title: String,
-    duration_secs: Option<f64>,
+    entry: &PlaylistEntry,
 ) {
     if key.is_empty() {
         return;
@@ -173,8 +236,8 @@ fn remember(
         artist_key: artist_key(&artist),
         artist,
         title,
-        duration_secs,
-        origin: Origin::Playlist,
+        duration_secs: entry.duration_secs,
+        origin: Origin::Playlist(entry.id.clone()),
     });
 }
 
@@ -234,6 +297,7 @@ mod tests {
 
     fn known(artist: &str, title: &str, secs: f64) -> KnownTrack {
         KnownTrack {
+            path: PathBuf::from(format!("C:/m/{title}.opus")),
             title: title.into(),
             artist: artist.into(),
             duration_secs: Some(secs),
@@ -376,6 +440,58 @@ mod tests {
                 &SkipReason::DuplicateInPlaylist
             ]
         );
+    }
+
+    #[test]
+    fn every_entry_gets_a_slot_in_playlist_order() {
+        let archived = HashSet::from(["old".to_string()]);
+        let library = [known("Adele", "Hello", 295.0), known("Ana", "Brisa", 200.0)];
+        let plan = plan_import(
+            vec![
+                entry("new", "Eminem - Lose Yourself", "EminemVEVO", 326.0),
+                entry("lib", "Adele - Hello", "AdeleVEVO", 295.0),
+                entry("gone", "[Deleted video]", "", 0.0),
+                entry("new", "Eminem - Lose Yourself", "EminemVEVO", 326.0),
+                entry("old", "Ana - Brisa", "Ana", 200.5),
+                entry("audio", "Eminem - Lose Yourself (Audio)", "Eminem", 325.0),
+            ],
+            &archived,
+            &library,
+        );
+        assert_eq!(
+            plan.slots,
+            [
+                Slot::Download("new".into()),
+                Slot::Library(PathBuf::from("C:/m/Hello.opus")),
+                Slot::Unavailable,
+                Slot::SameAs("new".into()),
+                Slot::Archived {
+                    id: "old".into(),
+                    fallback: Some(PathBuf::from("C:/m/Brisa.opus")),
+                },
+                Slot::SameAs("new".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn archived_entries_find_files_named_after_the_video() {
+        let mut library = known("Someone Else", "Renamed", 10.0);
+        library.path = PathBuf::from("C:/m/Games/Wasteland [vid1].opus");
+        let plan = plan_import(
+            vec![entry("vid1", "Wasteland", "Label", 200.0)],
+            &HashSet::from(["vid1".to_string()]),
+            &[library],
+        );
+        assert_eq!(
+            plan.slots,
+            [Slot::Archived {
+                id: "vid1".into(),
+                fallback: Some(PathBuf::from("C:/m/Games/Wasteland [vid1].opus")),
+            }]
+        );
+        assert_eq!(video_id_in_name(Path::new("a [b c].opus")), None);
+        assert_eq!(video_id_in_name(Path::new("plain.opus")), None);
     }
 
     #[test]

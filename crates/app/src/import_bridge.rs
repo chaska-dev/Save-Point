@@ -16,6 +16,7 @@ use music_core::importer::{
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
+use crate::format::count_label;
 use crate::library_bridge::LibraryBridge;
 use crate::{AppWindow, ImportPhase, ImportRow, ImportRowKind, ImportState};
 
@@ -191,12 +192,12 @@ impl ImportBridge {
 
         // The folder joins the library first so the watcher picks songs up
         // as they arrive.
-        let known = match self.library.upgrade() {
+        let (known, known_videos) = match self.library.upgrade() {
             Some(library) => {
                 library.include_folder(&dest_dir);
-                library.known_tracks()
+                (library.known_tracks(), library.imported_videos())
             }
-            None => Vec::new(),
+            None => Default::default(),
         };
 
         let request = ImportRequest {
@@ -206,6 +207,7 @@ impl ImportBridge {
             dest_dir,
             archive_file: self.archive_file.clone(),
             library: known,
+            known_videos,
         };
         let started = start_import(request, |event| {
             let _ = slint::invoke_from_event_loop(move || with_import(|b| b.on_event(event)));
@@ -330,10 +332,13 @@ impl ImportBridge {
         if summary.error.is_none() && self.results.row_count() == 0 {
             state.set_status("Nothing to import.".into());
         }
-        if !summary.downloaded.is_empty()
-            && let (Some(library), Some(folder)) = (self.library.upgrade(), self.import_folder())
-        {
-            library.include_folder(&folder);
+        if let Some(library) = self.library.upgrade() {
+            library.save_import(summary.playlist.as_ref(), &summary.videos);
+            if !summary.downloaded.is_empty()
+                && let Some(folder) = self.import_folder()
+            {
+                library.include_folder(&folder);
+            }
         }
         // Keep the link after errors or a cancel so the import can resume.
         if summary.error.is_none() && !summary.cancelled {
@@ -426,6 +431,14 @@ fn finished_status(summary: &ImportSummary) -> String {
             summary.hidden
         ));
     }
+    if let Some(playlist) = &summary.playlist {
+        let songs = u32::try_from(playlist.tracks.len()).unwrap_or(u32::MAX);
+        counts.push_str(&format!(
+            ". Playlist \"{}\" has {}",
+            playlist.name,
+            count_label(songs, "song", "songs")
+        ));
+    }
     if summary.cancelled {
         format!("Cancelled. {counts}.")
     } else {
@@ -436,6 +449,7 @@ fn finished_status(summary: &ImportSummary) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use music_core::importer::ImportedPlaylist;
 
     #[test]
     fn overall_progress_spans_all_songs() {
@@ -475,6 +489,27 @@ mod tests {
             "From a YouTube upload"
         );
         assert_eq!(saved_detail(None, None), "");
+    }
+
+    #[test]
+    fn status_names_the_saved_playlist() {
+        let summary = ImportSummary {
+            skipped: vec![SkippedEntry {
+                title: "a".into(),
+                reason: SkipReason::AlreadyDownloaded,
+            }],
+            playlist: Some(ImportedPlaylist {
+                source: "PL1".into(),
+                name: "Games".into(),
+                tracks: vec![PathBuf::from("a.opus"), PathBuf::from("a.opus")],
+                missing: 0,
+            }),
+            ..ImportSummary::default()
+        };
+        assert_eq!(
+            finished_status(&summary),
+            "Done. 0 saved, 1 skipped, 0 failed. Playlist \"Games\" has 2 songs."
+        );
     }
 
     #[test]

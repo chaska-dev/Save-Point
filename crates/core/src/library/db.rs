@@ -78,6 +78,28 @@ const MIGRATIONS: &[&str] = &[
         added_at INTEGER NOT NULL
     );
     "#,
+    // v3: playlists (songs by path, in order; a path may repeat) and the
+    // file each imported YouTube video was saved to.
+    r#"
+    CREATE TABLE playlists (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT    NOT NULL,
+        -- YouTube playlist ID (or link) an imported playlist came from.
+        source     TEXT    UNIQUE,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE playlist_tracks (
+        playlist_id INTEGER NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
+        position    INTEGER NOT NULL,
+        path        TEXT    NOT NULL,
+        PRIMARY KEY (playlist_id, position)
+    );
+    CREATE TABLE imported_videos (
+        video_id TEXT PRIMARY KEY,
+        path     TEXT NOT NULL
+    );
+    "#,
 ];
 
 /// Opens (creating if needed) and migrates the library database.

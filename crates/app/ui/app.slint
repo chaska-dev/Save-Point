@@ -13,7 +13,9 @@ import { EmptyState } from "components/empty_state.slint";
 import { TransportBar } from "components/transport_bar.slint";
 import { ErrorToast } from "components/toast.slint";
 import { QueueView } from "views/queue_view.slint";
-import { SongsView, AlbumsView, ArtistsView, DetailView, SearchView, FavoritesView } from "views/library_views.slint";
+import {
+    SongsView, AlbumsView, ArtistsView, DetailView, SearchView, FavoritesView, PlaylistsView
+} from "views/library_views.slint";
 import { HomeView } from "views/home_view.slint";
 import { NowPlayingCard } from "components/now_playing_card.slint";
 import { SettingsView } from "views/settings_view.slint";
@@ -181,6 +183,10 @@ export component AppWindow inherits Window {
                         }
                         if root.current-view == View.favorites: FavoritesView {
                             vertical-stretch: 1;
+                        }
+                        if root.current-view == View.playlists: PlaylistsView {
+                            vertical-stretch: 1;
+                            open-imports => { root.current-view = View.imports; }
                         }
                         if root.current-view == View.queue: QueueView {
                             vertical-stretch: 1;

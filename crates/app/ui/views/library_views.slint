@@ -1,9 +1,9 @@
-// Songs, albums, artists, album/artist detail and search results.
+// Songs, albums, artists, playlists, detail pages and search results.
 
 import { ListView } from "std-widgets.slint";
 import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { LibraryState, SongListKind, DetailKind, ArtistRow } from "../library_state.slint";
+import { LibraryState, SongListKind, DetailKind, ArtistRow, AlbumCardData } from "../library_state.slint";
 import { SongList } from "../components/song_list.slint";
 import { AlbumCard, CoverImage } from "../components/album_card.slint";
 import { EmptyState } from "../components/empty_state.slint";
@@ -39,23 +39,38 @@ export component SongsView inherits VerticalLayout {
     }
 }
 
-export component AlbumsView inherits Rectangle {
+// Scrolling grid of cards that fills the available width.
+component CardGrid inherits Rectangle {
+    in property <[AlbumCardData]> cards;
+    callback clicked(int);
+    callback play(int);
+
     property <int> columns: max(1, floor((self.width + Space.xl) / (Size.album-card + Space.xl)));
-    property <int> count: LibraryState.albums.length;
+    property <int> count: root.cards.length;
     property <int> rows: ceil(count / columns);
 
-    if root.count > 0: ListView {
+    ListView {
         for row in root.rows: HorizontalLayout {
             spacing: Space.xl;
             padding-bottom: Space.xl;
             alignment: start;
             for column in root.columns: AlbumCard {
                 visible: row * root.columns + column < root.count;
-                data: LibraryState.albums[row * root.columns + column];
-                clicked => { LibraryState.open-album(row * root.columns + column); }
-                play => { LibraryState.play-album(row * root.columns + column); }
+                data: root.cards[row * root.columns + column];
+                clicked => { root.clicked(row * root.columns + column); }
+                play => { root.play(row * root.columns + column); }
             }
         }
+    }
+}
+
+export component AlbumsView inherits Rectangle {
+    property <int> count: LibraryState.albums.length;
+
+    if root.count > 0: CardGrid {
+        cards: LibraryState.albums;
+        clicked(index) => { LibraryState.open-album(index); }
+        play(index) => { LibraryState.play-album(index); }
     }
     if root.count == 0: LibraryEmpty {
         icon: Icons.albums;
@@ -137,14 +152,48 @@ export component ArtistsView inherits VerticalLayout {
     }
 }
 
-// Album or artist page: header card with actions, then the track list.
+export component PlaylistsView inherits Rectangle {
+    callback open-imports();
+
+    if LibraryState.playlists.length > 0: CardGrid {
+        cards: LibraryState.playlists;
+        clicked(index) => { LibraryState.open-playlist(index); }
+        play(index) => { LibraryState.play-playlist(index); }
+    }
+    if LibraryState.playlists.length == 0: HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.lg;
+            EmptyState {
+                icon: Icons.playlists;
+                title: @tr("No playlists yet");
+                hint: @tr("Import a YouTube playlist and it shows up here in its original order.");
+            }
+            HorizontalLayout {
+                alignment: center;
+                TextButton {
+                    icon: Icons.download;
+                    text: @tr("Import a playlist");
+                    clicked => { root.open-imports(); }
+                }
+            }
+        }
+    }
+}
+
+// Album, artist or playlist page: header card with actions, then the
+// track list.
 export component DetailView inherits VerticalLayout {
+    // Deleting a playlist takes a second click.
+    property <bool> confirm-delete;
+
     spacing: Space.xl;
 
     HorizontalLayout {
         spacing: Space.xl;
 
-        if LibraryState.detail == DetailKind.album: CoverImage {
+        if LibraryState.detail == DetailKind.album || LibraryState.detail == DetailKind.playlist: CoverImage {
             width: Size.detail-cover;
             height: Size.detail-cover;
             source: LibraryState.detail-cover;
@@ -196,6 +245,20 @@ export component DetailView inherits VerticalLayout {
                         clicked => { LibraryState.shuffle-detail(); }
                     }
                 }
+                if LibraryState.detail == DetailKind.playlist: VerticalLayout {
+                    alignment: center;
+                    TextButton {
+                        icon: Icons.trash;
+                        text: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
+                        clicked => {
+                            if root.confirm-delete {
+                                LibraryState.delete-playlist();
+                            } else {
+                                root.confirm-delete = true;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -204,7 +267,7 @@ export component DetailView inherits VerticalLayout {
         vertical-stretch: 1;
         songs: LibraryState.detail-tracks;
         kind: SongListKind.detail;
-        show-album: LibraryState.detail == DetailKind.artist;
+        show-album: LibraryState.detail != DetailKind.album;
     }
 }
 
