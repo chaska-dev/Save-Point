@@ -160,3 +160,8 @@ Logo dibujado por código en `crates/core/examples/make_icon.rs`.
 Interfaz hecha con [Slint](https://slint.dev), bajo su licencia libre de
 regalías (por eso Ajustes muestra el distintivo "Made with Slint").
 Decodificación de audio con [Symphonia](https://github.com/pdeljanov/Symphonia).
+
+## Licencia
+
+[MIT](LICENSE): puedes usar, copiar, modificar y distribuir el código
+libremente, manteniendo el aviso de copyright.
