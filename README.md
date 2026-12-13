@@ -149,11 +149,11 @@ it imported itself.
 You need [Rust](https://rustup.rs) 1.96 or newer.
 
 ```powershell
-git clone https://github.com/chaska-dev/music.git
+git clone https://github.com/chaska-dev/Save-Point.git
 ```
 
 ```powershell
-cd music
+cd Save-Point
 ```
 
 ```powershell
