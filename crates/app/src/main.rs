@@ -7,6 +7,7 @@ mod appearance_bridge;
 mod bridge;
 mod covers;
 mod format;
+mod i18n;
 mod import_bridge;
 mod library_bridge;
 mod logging;

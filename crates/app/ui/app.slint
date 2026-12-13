@@ -14,6 +14,7 @@ import { ErrorToast } from "components/toast.slint";
 import { TrackTextBox } from "components/text_box.slint";
 import { WindowFrame } from "components/menu_window.slint";
 import { TitleBar, ResizeFrame, WindowChrome, ResizeEdge } from "components/title_bar.slint";
+import { MiniPlayer } from "components/mini_player.slint";
 import { QueueView } from "views/queue_view.slint";
 import {
     SongsView, AlbumsView, ArtistsView, DetailView, SearchView, FavoritesView, PlaylistsView
@@ -23,7 +24,7 @@ import { SettingsView } from "views/settings_view.slint";
 import { ImportView } from "views/import_view.slint";
 import { NowPlayingView } from "views/now_playing_view.slint";
 import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "import_state.slint";
-import { AppearanceState } from "appearance_state.slint";
+import { AppearanceState, AppLanguage } from "appearance_state.slint";
 import { Theme, AppScheme, AccentPresets } from "theme.slint";
 import { Palette as StdPalette } from "std-widgets.slint";
 
@@ -31,7 +32,7 @@ export {
     View, PlayerState, RepeatMode, QueueRow,
     LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind, SongSort,
     ImportState, ImportPhase, ImportRow, ImportRowKind,
-    WindowChrome, ResizeEdge, AppearanceState, Theme, AppScheme, AccentPresets
+    WindowChrome, ResizeEdge, AppearanceState, AppLanguage, Theme, AppScheme, AccentPresets
 }
 
 // Thin progress line with a status label, shown while scanning. Shrinks
@@ -113,10 +114,14 @@ export component AppWindow inherits Window {
     // Narrow windows trade secondary controls and cover size for room.
     property <bool> narrow: root.width < Size.compact-width;
     property <bool> compact: root.narrow || root.height < Size.compact-height;
+    // A very small window becomes the mini player.
+    property <bool> mini: root.width < Size.mini-width || root.height < Size.mini-height;
+    changed mini => { PlayerState.set-mini(self.mini); }
 
     init => {
         Screen.width = self.width;
         root.sync-widget-scheme();
+        PlayerState.set-mini(self.mini);
     }
     changed width => { Screen.width = self.width; }
 
@@ -178,6 +183,8 @@ export component AppWindow inherits Window {
 
                 rail := Sidebar {
                     current-view <=> root.current-view;
+                    tight: root.height - Size.titlebar-height - Size.transport-height
+                        < Size.rail-tight-height;
                 }
 
                 VerticalLayout {
@@ -266,11 +273,26 @@ export component AppWindow inherits Window {
                 compact: root.narrow;
             }
         }
+
+        // Laid over the full layout, under the title bar, so the library
+        // views keep their state while the window is small.
+        if root.mini: Rectangle {
+            x: 0;
+            y: Size.titlebar-height;
+            width: parent.width;
+            height: parent.height - Size.titlebar-height;
+            // Keeps the mouse off the layout underneath.
+            TouchArea { }
+            MiniPlayer {
+                width: parent.width;
+                height: parent.height;
+            }
+        }
     }
 
     // Expanded now playing, laid over the section (the rail and the
     // transport strip stay), so closing it returns to the same place.
-    if PlayerState.expanded: Rectangle {
+    if PlayerState.expanded && !root.mini: Rectangle {
         property <bool> entered;
         property <length> pad: root.compact ? Space.xl : Space.xxl;
         init => { self.entered = true; }
@@ -295,21 +317,22 @@ export component AppWindow inherits Window {
         }
     }
 
-    if rail.hover-label != "": RailLabel {
+    if rail.hover-label != "" && !root.mini: RailLabel {
         x: Size.rail-width + Space.xs;
-        y: Size.titlebar-height + rail.hover-y + (Size.rail-item - self.height) / 2;
+        y: Size.titlebar-height + rail.hover-y + (rail.item - self.height) / 2;
         text: rail.hover-label;
     }
 
-    TrackTextBox {
+    if !root.mini: TrackTextBox {
         width: min(Size.textbox-width, root.width / 2);
         x: root.width - self.width - Space.xl;
         y: root.height - Size.transport-height - self.height - Space.lg;
     }
 
     if PlayerState.error-message != "": ErrorToast {
-        x: root.width - self.width - Space.xl;
-        y: root.height - Size.transport-height - self.height - Space.lg;
+        width: min(Size.toast-width, root.width - 2 * Space.lg);
+        x: root.width - self.width - (root.mini ? Space.lg : Space.xl);
+        y: root.height - (root.mini ? 0 : Size.transport-height) - self.height - Space.lg;
         message: PlayerState.error-message;
         dismissed => { PlayerState.dismiss-error(); }
     }

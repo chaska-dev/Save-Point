@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="crates/app/assets/app-icon.png" width="128" alt="Save Point logo: a gold menu cursor pointing at a record">
+  <img src="crates/app/assets/logo.svg" width="128" alt="Save Point logo: a floppy disk in front of a vinyl record">
 </p>
 
 <h1 align="center">Save Point</h1>
@@ -15,6 +15,34 @@ Besides your own music, it can import YouTube / YouTube Music playlists as
 local files, with the best available audio, clean tags and a cover.
 
 [Slint]: https://slint.dev
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="880" alt="Save Point home: the last album played, its songs, and the album shelf">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/now-playing.png" alt="Expanded now playing view with a large cover and the queue"></td>
+    <td width="50%"><img src="docs/screenshots/album.png" alt="Album page with its track list"></td>
+  </tr>
+  <tr>
+    <td align="center">Now playing, with the queue</td>
+    <td align="center">Album page</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/albums.png" alt="Albums grid with covers"></td>
+    <td width="50%"><img src="docs/screenshots/settings-light.png" alt="Settings in the light scheme: language, color scheme, accent and controls colors"></td>
+  </tr>
+  <tr>
+    <td align="center">Albums</td>
+    <td align="center">Settings, light scheme</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/mini.png" width="240" alt="Mini player: cover, song, progress and controls in a small window"><br>
+  Shrink the window and it turns into a pocket-sized mini player.
+</p>
 
 ## Install
 
@@ -52,6 +80,10 @@ whether to delete your data as well.
 - **Playlists with custom covers.**
 - **Media keys** and the Windows media overlay (play, pause, next,
   previous).
+- **Mini player:** make the window small (down to 300 x 240) and it becomes
+  a compact player with the cover, the song, progress and controls.
+- **English and Spanish:** pick the language in Settings, or let it follow
+  Windows.
 - **Appearance:** four color schemes (Default, Light, Dark and Black), an
   accent color and a controls color of your choice (from a palette or as a
   `#rrggbb` code), and a custom title bar in the theme's colors.
@@ -147,7 +179,8 @@ Run the tests with `cargo test --workspace`.
 | Folder | Contents |
 | --- | --- |
 | `crates/core` | Logic without UI: audio, library (SQLite), queue, importer, settings. |
-| `crates/app` | The app: Slint UI (`ui/`), bridges to the core (`src/`), icon and installer settings. |
+| `crates/app` | The app: Slint UI (`ui/`), bridges to the core (`src/`), translations (`lang/`), icon and installer settings. |
+| `docs/screenshots` | The pictures in this README. |
 | `crates/app/ui/theme.slint` | Every color, size and timing of the interface. |
 
 ## Branches
@@ -158,8 +191,8 @@ Run the tests with `cargo test --workspace`.
 
 ## Credits
 
-The logo is drawn in code by `crates/core/examples/make_icon.rs`. The
-interface is built with [Slint](https://slint.dev) under its royalty-free
+The logo is `crates/app/assets/logo.svg`; the PNG and ICO icons are
+exported from it. The interface is built with [Slint](https://slint.dev) under its royalty-free
 license (which is why Settings shows the "Made with Slint" badge). Audio
 decoding by [Symphonia](https://github.com/pdeljanov/Symphonia).
 

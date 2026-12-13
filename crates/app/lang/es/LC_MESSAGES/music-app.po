@@ -1,0 +1,424 @@
+# Spanish translation of Save Point.
+# Source texts are the @tr() strings in crates/app/ui.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Save Point"
+msgstr "Save Point"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Nothing playing"
+msgstr "Nada sonando"
+
+msgid "Make the window bigger to browse your library."
+msgstr "Agranda la ventana para ver tu biblioteca."
+
+msgid "Shuffle"
+msgstr "Aleatorio"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Play"
+msgstr "Reproducir"
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "Repeat: off"
+msgstr "Repetir: no"
+
+msgid "Repeat: this song"
+msgstr "Repetir: esta canción"
+
+msgid "Repeat: all"
+msgstr "Repetir: todo"
+
+msgid "Seek"
+msgstr "Posición"
+
+msgid "Unmute"
+msgstr "Activar sonido"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Volume"
+msgstr "Volumen"
+
+msgid "Remove from favorites"
+msgstr "Quitar de favoritos"
+
+msgid "Add to favorites"
+msgstr "Añadir a favoritos"
+
+msgid "Search songs, albums, artists"
+msgstr "Buscar canciones, álbumes, artistas"
+
+msgid "Play next"
+msgstr "Reproducir después"
+
+msgid "Add to queue"
+msgstr "Añadir a la cola"
+
+msgid "No."
+msgstr "N.º"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Album"
+msgstr "Álbum"
+
+msgid "Time"
+msgstr "Duración"
+
+msgid "Minimize"
+msgstr "Minimizar"
+
+msgid "Restore"
+msgstr "Restaurar"
+
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Dismiss"
+msgstr "Descartar"
+
+msgid "Close now playing"
+msgstr "Cerrar reproducción actual"
+
+msgid "Open now playing"
+msgstr "Abrir reproducción actual"
+
+msgid "Home"
+msgstr "Inicio"
+
+msgid "Your recent albums and favorites will show up here."
+msgstr "Tus álbumes recientes y favoritos aparecerán aquí."
+
+msgid "Songs"
+msgstr "Canciones"
+
+msgid "Add a music folder in Settings to fill your library."
+msgstr "Añade una carpeta de música en Ajustes para llenar tu biblioteca."
+
+msgid "Albums"
+msgstr "Álbumes"
+
+msgid "Albums appear once your library is scanned."
+msgstr "Los álbumes aparecen cuando se escanea tu biblioteca."
+
+msgid "Artists"
+msgstr "Artistas"
+
+msgid "Artists appear once your library is scanned."
+msgstr "Los artistas aparecen cuando se escanea tu biblioteca."
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Tap the heart on any song to keep it here."
+msgstr "Toca el corazón de cualquier canción para guardarla aquí."
+
+msgid "Playlists"
+msgstr "Playlists"
+
+msgid "Playlists you import keep their original order here."
+msgstr "Las playlists que importes conservan aquí su orden original."
+
+msgid "Queue"
+msgstr "Cola"
+
+msgid "Songs you queue up will be listed here."
+msgstr "Las canciones que pongas en cola aparecerán aquí."
+
+msgid "Import"
+msgstr "Importar"
+
+msgid "Download your YouTube playlists into the library."
+msgstr "Descarga tus playlists de YouTube a la biblioteca."
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Music folders, volume and theme."
+msgstr "Carpetas de música, volumen y tema."
+
+msgid "Play {}"
+msgstr "Reproducir {}"
+
+msgid "No.{}"
+msgstr "N.º {}"
+
+msgid "…and 1 more song"
+msgstr "…y 1 canción más"
+
+msgid "…and {} more songs"
+msgstr "…y {} canciones más"
+
+msgid "All songs"
+msgstr "Todas las canciones"
+
+msgid "Reading your music…"
+msgstr "Leyendo tu música…"
+
+msgid "No music yet"
+msgstr "Aún no hay música"
+
+msgid "Add the folders where your music lives, or import a YouTube playlist. Nothing leaves this computer."
+msgstr "Añade las carpetas donde está tu música o importa una playlist de YouTube. Nada sale de este equipo."
+
+msgid "Add music folder"
+msgstr "Añadir carpeta de música"
+
+msgid "Import a playlist"
+msgstr "Importar una playlist"
+
+msgid "Collections"
+msgstr "Colecciones"
+
+msgid "All playlists"
+msgstr "Todas las playlists"
+
+msgid "All albums"
+msgstr "Todos los álbumes"
+
+msgid "See all"
+msgstr "Ver todo"
+
+msgid "Playlist or video link"
+msgstr "Enlace de playlist o video"
+
+msgid "Paste a YouTube or YouTube Music playlist link"
+msgstr "Pega el enlace de una playlist de YouTube o YouTube Music"
+
+msgid "Import from YouTube"
+msgstr "Importar desde YouTube"
+
+msgid "Downloads at the best audio quality, with title, artist, album and cover. Songs you already have are skipped."
+msgstr "Descarga con la mejor calidad de audio, con título, artista, álbum y portada. Las canciones que ya tienes se omiten."
+
+msgid "Download"
+msgstr "Descargar"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Saving to {}"
+msgstr "Guardando en {}"
+
+msgid "Change folder"
+msgstr "Cambiar carpeta"
+
+msgid "Missing: {}. Install it, then check again."
+msgstr "Falta: {}. Instálalo y vuelve a comprobar."
+
+msgid "Check again"
+msgstr "Comprobar de nuevo"
+
+msgid "Only download music you have the right to keep."
+msgstr "Descarga solo música que tengas derecho a conservar."
+
+msgid "saved"
+msgstr "guardada"
+
+msgid "skipped"
+msgstr "omitida"
+
+msgid "failed"
+msgstr "falló"
+
+msgid "Artist"
+msgstr "Artista"
+
+msgid "Date added"
+msgstr "Fecha de alta"
+
+msgid "Length"
+msgstr "Duración"
+
+msgid "Custom"
+msgstr "Personalizado"
+
+msgid "Sort: {}"
+msgstr "Orden: {}"
+
+msgid "Descending order"
+msgstr "Orden descendente"
+
+msgid "Ascending order"
+msgstr "Orden ascendente"
+
+msgid "Play all"
+msgstr "Reproducir todo"
+
+msgid "1 song"
+msgstr "1 canción"
+
+msgid "{} songs"
+msgstr "{} canciones"
+
+msgid "No songs yet"
+msgstr "Aún no hay canciones"
+
+msgid "No albums yet"
+msgstr "Aún no hay álbumes"
+
+msgid "No artists yet"
+msgstr "Aún no hay artistas"
+
+msgid "No playlists yet"
+msgstr "Aún no hay playlists"
+
+msgid "Import a YouTube playlist and it shows up here in its original order."
+msgstr "Importa una playlist de YouTube y aparecerá aquí en su orden original."
+
+msgid "Change cover"
+msgstr "Cambiar portada"
+
+msgid "Cover"
+msgstr "Portada"
+
+msgid "Back"
+msgstr "Volver"
+
+msgid "Use the first song's cover"
+msgstr "Usar la portada de la primera canción"
+
+msgid "Click again to delete"
+msgstr "Haz clic otra vez para borrar"
+
+msgid "Delete playlist"
+msgstr "Borrar playlist"
+
+msgid "No favorites yet"
+msgstr "Aún no hay favoritos"
+
+msgid "Press the heart on any song to keep it here."
+msgstr "Pulsa el corazón de cualquier canción para guardarla aquí."
+
+msgid "No matches"
+msgstr "Sin resultados"
+
+msgid "Try fewer or different words."
+msgstr "Prueba con menos palabras o con otras."
+
+msgid "Now playing"
+msgstr "Reproduciendo"
+
+msgid "Remove from queue"
+msgstr "Quitar de la cola"
+
+msgid "Add files"
+msgstr "Añadir archivos"
+
+msgid "Clear queue"
+msgstr "Vaciar cola"
+
+msgid "Queue is empty"
+msgstr "La cola está vacía"
+
+msgid "Add files, or open them with Save Point from the file explorer."
+msgstr "Añade archivos o ábrelos con Save Point desde el explorador de archivos."
+
+msgid "Not available right now"
+msgstr "No disponible ahora"
+
+msgid "Remove folder"
+msgstr "Quitar carpeta"
+
+msgid "Appearance"
+msgstr "Apariencia"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Automatic follows the Windows display language."
+msgstr "Automático sigue el idioma de Windows."
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Color scheme"
+msgstr "Esquema de color"
+
+msgid "Default is the indigo music room; light, dark and black are calmer grounds."
+msgstr "Predeterminado es la sala de música índigo; claro, oscuro y negro son fondos más sobrios."
+
+msgid "Default"
+msgstr "Predeterminado"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "Black"
+msgstr "Negro"
+
+msgid "Accent color"
+msgstr "Color de acento"
+
+msgid "The cursor, the song that is playing, progress and selections."
+msgstr "El cursor, la canción que suena, el progreso y las selecciones."
+
+msgid "Accent color (hex)"
+msgstr "Color de acento (hex)"
+
+msgid "Reset"
+msgstr "Restablecer"
+
+msgid "Controls color"
+msgstr "Color de controles"
+
+msgid "Main buttons, the play key, sliders and switches. Automatic follows the scheme."
+msgstr "Botones principales, la tecla de reproducir, deslizadores e interruptores. Automático sigue al esquema."
+
+msgid "Controls color (hex)"
+msgstr "Color de controles (hex)"
+
+msgid "Music folders"
+msgstr "Carpetas de música"
+
+msgid "No folders yet. Add the folders where your music lives."
+msgstr "Aún no hay carpetas. Añade las carpetas donde está tu música."
+
+msgid "Add folder"
+msgstr "Añadir carpeta"
+
+msgid "Scanning…"
+msgstr "Escaneando…"
+
+msgid "Rescan now"
+msgstr "Volver a escanear"
+
+msgid "Library"
+msgstr "Biblioteca"
+
+msgid "Watch folders for changes"
+msgstr "Vigilar cambios en las carpetas"
+
+msgid "New, changed and deleted files are picked up automatically."
+msgstr "Los archivos nuevos, cambiados y borrados se detectan solos."
+
+msgid "About"
+msgstr "Acerca de"
+
+msgid "Version {}"
+msgstr "Versión {}"
+
+msgid "To update, run the installer of a newer version. Your library, favorites and settings are kept."
+msgstr "Para actualizar, ejecuta el instalador de una versión más nueva. Se conservan tu biblioteca, favoritos y ajustes."

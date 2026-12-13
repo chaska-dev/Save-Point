@@ -17,6 +17,7 @@ use music_core::importer::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::format::count_label;
+use crate::i18n::{tr, trf};
 use crate::library_bridge::LibraryBridge;
 use crate::{AppWindow, ImportPhase, ImportRow, ImportRowKind, ImportState};
 
@@ -171,7 +172,8 @@ impl ImportBridge {
             self.results.set_vec(Vec::new());
             state.set_phase(ImportPhase::Finished);
             state.set_status(
-                "That does not look like a link. Copy the playlist address from YouTube.".into(),
+                tr("That does not look like a link. Copy the playlist address from YouTube.")
+                    .into(),
             );
             return;
         }
@@ -181,12 +183,12 @@ impl ImportBridge {
         };
         let Some(dest_dir) = self.import_folder() else {
             state.set_phase(ImportPhase::Finished);
-            state.set_status("No folder to save imported music. Choose one first.".into());
+            state.set_status(tr("No folder to save imported music. Choose one first.").into());
             return;
         };
         if let Err(e) = std::fs::create_dir_all(&dest_dir) {
             state.set_phase(ImportPhase::Finished);
-            state.set_status(format!("Cannot create {}: {e}", dest_dir.display()).into());
+            state.set_status(trf("Cannot create {}: {}", &[&dest_dir.display(), &e]).into());
             return;
         }
 
@@ -221,11 +223,11 @@ impl ImportBridge {
                 state.set_failed_count(0);
                 state.set_progress(-1.0);
                 state.set_phase(ImportPhase::Listing);
-                state.set_status("Reading the playlist…".into());
+                state.set_status(tr("Reading the playlist…").into());
             }
             Err(e) => {
                 state.set_phase(ImportPhase::Finished);
-                state.set_status(format!("Cannot start the import: {e}").into());
+                state.set_status(trf("Cannot start the import: {}", &[&e]).into());
             }
         }
     }
@@ -236,7 +238,7 @@ impl ImportBridge {
             if let Some(window) = self.window.upgrade() {
                 window
                     .global::<ImportState>()
-                    .set_status("Cancelling…".into());
+                    .set_status(tr("Cancelling…").into());
             }
         }
     }
@@ -249,7 +251,7 @@ impl ImportBridge {
         match event {
             ImportEvent::Listing => {
                 state.set_phase(ImportPhase::Listing);
-                state.set_status("Reading the playlist…".into());
+                state.set_status(tr("Reading the playlist…").into());
             }
             ImportEvent::Planned {
                 playlist,
@@ -259,9 +261,13 @@ impl ImportBridge {
                 state.set_skipped_count(count(skipped));
                 state.set_progress(0.0);
                 state.set_phase(ImportPhase::Downloading);
-                let name = playlist.unwrap_or_else(|| "Link".into());
+                let name = playlist.unwrap_or_else(|| tr("Link").into());
                 state.set_status(
-                    format!("{name}: {to_download} to download, {skipped} already here").into(),
+                    trf(
+                        "{}: {} to download, {} already here",
+                        &[&name, &to_download, &skipped],
+                    )
+                    .into(),
                 );
             }
             ImportEvent::Started {
@@ -270,7 +276,7 @@ impl ImportBridge {
                 title,
             } => {
                 state.set_progress(overall(index, total, 0.0));
-                state.set_status(format!("Downloading {index} of {total}: {title}").into());
+                state.set_status(trf("Downloading {} of {}: {}", &[&index, &total, &title]).into());
             }
             ImportEvent::Progress {
                 index,
@@ -298,13 +304,14 @@ impl ImportBridge {
                 title,
             } => {
                 state.set_progress(overall(index, total, 0.0));
-                state
-                    .set_status(format!("Blocked video, looking for another copy: {title}").into());
+                state.set_status(
+                    trf("Blocked video, looking for another copy: {}", &[&title]).into(),
+                );
             }
             ImportEvent::Failed { title, message } => {
                 state.set_failed_count(state.get_failed_count() + 1);
                 let title = if title.is_empty() {
-                    "Download failed".to_string()
+                    tr("Download failed").to_string()
                 } else {
                     title
                 };
@@ -330,7 +337,7 @@ impl ImportBridge {
         state.set_phase(ImportPhase::Finished);
         state.set_status(finished_status(&summary).into());
         if summary.error.is_none() && self.results.row_count() == 0 {
-            state.set_status("Nothing to import.".into());
+            state.set_status(tr("Nothing to import.").into());
         }
         if let Some(library) = self.library.upgrade() {
             library.save_import(summary.playlist.as_ref(), &summary.videos);
@@ -382,10 +389,10 @@ fn saved_detail(artist: Option<String>, alternative: Option<Source>) -> String {
     let (origin, capitalized) = match alternative {
         None => return artist.unwrap_or_default(),
         Some(Source::Music) => (
-            "from another copy on YouTube Music",
-            "From another copy on YouTube Music",
+            tr("from another copy on YouTube Music"),
+            tr("From another copy on YouTube Music"),
         ),
-        Some(Source::Videos) => ("from a YouTube upload", "From a YouTube upload"),
+        Some(Source::Videos) => (tr("from a YouTube upload"), tr("From a YouTube upload")),
     };
     match artist {
         Some(artist) => format!("{artist} · {origin}"),
@@ -395,15 +402,16 @@ fn saved_detail(artist: Option<String>, alternative: Option<Source>) -> String {
 
 fn skipped_row(skipped: &SkippedEntry) -> ImportRow {
     let detail = match &skipped.reason {
-        SkipReason::AlreadyDownloaded => "Skipped: imported before".to_string(),
-        SkipReason::DuplicateInPlaylist => "Skipped: repeated in this playlist".to_string(),
+        SkipReason::AlreadyDownloaded => tr("Skipped: imported before").to_string(),
+        SkipReason::DuplicateInPlaylist => tr("Skipped: repeated in this playlist").to_string(),
         SkipReason::InLibrary { artist, title } if artist.is_empty() => {
-            format!("Skipped: already in your library as \"{title}\"")
+            trf("Skipped: already in your library as \"{}\"", &[title])
         }
-        SkipReason::InLibrary { artist, title } => {
-            format!("Skipped: already in your library as \"{title}\" by {artist}")
-        }
-        SkipReason::Unavailable => "Skipped: video deleted or private".to_string(),
+        SkipReason::InLibrary { artist, title } => trf(
+            "Skipped: already in your library as \"{}\" by {}",
+            &[title, artist],
+        ),
+        SkipReason::Unavailable => tr("Skipped: video deleted or private").to_string(),
     };
     ImportRow {
         title: skipped.title.clone().into(),
@@ -414,35 +422,36 @@ fn skipped_row(skipped: &SkippedEntry) -> ImportRow {
 
 fn finished_status(summary: &ImportSummary) -> String {
     if let Some(error) = &summary.error {
-        return format!("Could not import: {}", shorten(error));
+        return trf("Could not import: {}", &[&shorten(error)]);
     }
-    let mut counts = format!(
+    let mut counts = trf(
         "{} saved, {} skipped, {} failed",
-        summary.downloaded.len(),
-        summary.skipped.len(),
-        summary.failed.len()
+        &[
+            &summary.downloaded.len(),
+            &summary.skipped.len(),
+            &summary.failed.len(),
+        ],
     );
     if summary.alternatives > 0 {
-        counts.push_str(&format!(" ({} from another copy)", summary.alternatives));
+        counts.push_str(&trf(" ({} from another copy)", &[&summary.alternatives]));
     }
     if summary.hidden > 0 {
-        counts.push_str(&format!(
+        counts.push_str(&trf(
             ". YouTube hides {} deleted or private videos",
-            summary.hidden
+            &[&summary.hidden],
         ));
     }
     if let Some(playlist) = &summary.playlist {
         let songs = u32::try_from(playlist.tracks.len()).unwrap_or(u32::MAX);
-        counts.push_str(&format!(
+        counts.push_str(&trf(
             ". Playlist \"{}\" has {}",
-            playlist.name,
-            count_label(songs, "song", "songs")
+            &[&playlist.name, &count_label(songs, "song", "songs")],
         ));
     }
     if summary.cancelled {
-        format!("Cancelled. {counts}.")
+        trf("Cancelled. {}.", &[&counts])
     } else {
-        format!("Done. {counts}.")
+        trf("Done. {}.", &[&counts])
     }
 }
 

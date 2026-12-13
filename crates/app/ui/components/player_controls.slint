@@ -94,7 +94,8 @@ export component ProgressRow inherits HorizontalLayout {
 }
 
 export component VolumeControl inherits HorizontalLayout {
-    // Only the mute key when space is short.
+    // A shorter slider when space is short (never only the mute key, so the
+    // volume can always be changed).
     in property <bool> compact;
     spacing: Space.xs;
 
@@ -107,11 +108,12 @@ export component VolumeControl inherits HorizontalLayout {
             clicked => { PlayerState.toggle-mute(); }
         }
     }
-    if !root.compact: VerticalLayout {
+    VerticalLayout {
         alignment: center;
         Slider {
-            width: Size.volume-slider-width;
+            width: root.compact ? Size.volume-slider-compact : Size.volume-slider-width;
             label: @tr("Volume");
+            wheel-step: Size.volume-wheel-step;
             fill: Palette.slider-level;
             value: PlayerState.muted ? 0 : PlayerState.volume;
             moved(value) => { PlayerState.set-volume(value); }

@@ -2,7 +2,9 @@
 
 use music_core::model::TrackInfo;
 
-/// Shown when a track has no album tag.
+use crate::i18n::tr;
+
+/// Shown when a track has no album tag (English key, see [`or_unknown`]).
 pub const UNKNOWN_ALBUM: &str = "Unknown album";
 
 /// Shown when a track has no artist tag.
@@ -39,17 +41,17 @@ pub fn subtitle(track: &TrackInfo) -> String {
     }
 }
 
-/// The text itself, or `fallback` when empty.
-pub fn or_unknown<'a>(text: &'a str, fallback: &'a str) -> &'a str {
-    if text.is_empty() { fallback } else { text }
+/// The text itself, or `fallback` (translated) when empty.
+pub fn or_unknown<'a>(text: &'a str, fallback: &'static str) -> &'a str {
+    if text.is_empty() { tr(fallback) } else { text }
 }
 
-/// "1 song" / "12 songs".
-pub fn count_label(count: u32, singular: &str, plural: &str) -> String {
+/// "1 song" / "12 songs", with the word translated.
+pub fn count_label(count: u32, singular: &'static str, plural: &'static str) -> String {
     if count == 1 {
-        format!("1 {singular}")
+        format!("1 {}", tr(singular))
     } else {
-        format!("{count} {plural}")
+        format!("{count} {}", tr(plural))
     }
 }
 

@@ -71,6 +71,20 @@ pub struct AppearanceConfig {
     /// Color of primary buttons, sliders and switches as `#rrggbb`. Empty:
     /// follows the scheme's text color.
     pub controls: Option<String>,
+    /// Interface language.
+    pub language: Language,
+}
+
+/// Interface language. Automatic follows the Windows display language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "auto")]
+    Automatic,
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "es")]
+    Spanish,
 }
 
 /// Available color schemes.
@@ -389,6 +403,18 @@ mod tests {
             let back = Config::from_toml_str(&text, Path::new("config.toml")).expect("parse");
             assert_eq!(back.appearance.theme, theme);
         }
+    }
+
+    #[test]
+    fn language_defaults_to_automatic_and_round_trips() {
+        assert_eq!(Config::default().appearance.language, Language::Automatic);
+        let text = "[appearance]\nlanguage = \"es\"\n";
+        let config = Config::from_toml_str(text, Path::new("config.toml")).expect("parse");
+        assert_eq!(config.appearance.language, Language::Spanish);
+        let back =
+            Config::from_toml_str(&config.to_toml_string().expect("serialize"), Path::new("c"))
+                .expect("parse");
+        assert_eq!(back.appearance.language, Language::Spanish);
     }
 
     #[test]

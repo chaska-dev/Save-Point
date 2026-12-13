@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use music_core::Config;
-use music_core::config::{ThemeMode, format_hex_color, parse_hex_color};
+use music_core::config::{Language, ThemeMode, format_hex_color, parse_hex_color};
 use slint::{Color, ComponentHandle};
 
-use crate::{AccentPresets, AppScheme, AppWindow, AppearanceState, Theme};
+use crate::{AccentPresets, AppLanguage, AppScheme, AppWindow, AppearanceState, Theme, i18n};
 
 /// Text/icon colors used on top of a custom controls color.
 const DARK_INK: Color = Color::from_rgb_u8(0x14, 0x12, 0x10);
@@ -22,6 +22,34 @@ const LIGHT_LUMINANCE: f32 = 0.42;
 pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: PathBuf) {
     apply(window, &config.borrow());
     let state = window.global::<AppearanceState>();
+    let language = config.borrow().appearance.language;
+    i18n::apply(language);
+    state.set_language(app_language(language));
+
+    {
+        let weak = window.as_weak();
+        let config = config.clone();
+        let config_file = config_file.clone();
+        state.on_set_language(move |choice| {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let language = config_language(choice);
+            let mut config = config.borrow_mut();
+            if config.appearance.language == language {
+                return;
+            }
+            config.appearance.language = language;
+            if let Err(e) = config.save(&config_file) {
+                log::warn!("cannot save config: {e}");
+            }
+            drop(config);
+            i18n::apply(language);
+            let state = window.global::<AppearanceState>();
+            state.set_language(choice);
+            state.invoke_language_applied();
+        });
+    }
 
     let change = Rc::new({
         let weak = window.as_weak();
@@ -114,6 +142,22 @@ fn scheme(mode: ThemeMode) -> AppScheme {
         ThemeMode::Light => AppScheme::Light,
         ThemeMode::Dark => AppScheme::Dark,
         ThemeMode::Black => AppScheme::Black,
+    }
+}
+
+fn app_language(language: Language) -> AppLanguage {
+    match language {
+        Language::Automatic => AppLanguage::Automatic,
+        Language::English => AppLanguage::English,
+        Language::Spanish => AppLanguage::Spanish,
+    }
+}
+
+fn config_language(language: AppLanguage) -> Language {
+    match language {
+        AppLanguage::Automatic => Language::Automatic,
+        AppLanguage::English => Language::English,
+        AppLanguage::Spanish => Language::Spanish,
     }
 }
 
