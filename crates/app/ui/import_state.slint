@@ -1,0 +1,43 @@
+// Playlist import (yt-dlp) state shared between Rust and the UI.
+
+export enum ImportPhase {
+    idle,
+    listing,
+    downloading,
+    finished,
+}
+
+export enum ImportRowKind {
+    saved,
+    skipped,
+    failed,
+}
+
+export struct ImportRow {
+    title: string,
+    detail: string,
+    kind: ImportRowKind,
+}
+
+export global ImportState {
+    in-out property <string> url;
+    in-out property <ImportPhase> phase;
+    // Both yt-dlp and ffmpeg were found.
+    in-out property <bool> tools-ready;
+    // Missing programs and the commands that install them.
+    in-out property <string> missing-tools;
+    in-out property <string> install-commands;
+    in-out property <string> folder;
+    in-out property <string> status;
+    // Overall progress 0..1, negative while unknown.
+    in-out property <float> progress;
+    in-out property <int> saved-count;
+    in-out property <int> skipped-count;
+    in-out property <int> failed-count;
+    in-out property <[ImportRow]> results;
+
+    callback start(string);
+    callback cancel();
+    callback choose-folder();
+    callback check-tools();
+}

@@ -1,0 +1,510 @@
+// Virtualized, numbered song list. The gold cursor follows the mouse and the
+// arrow keys; Enter, a double click or the play key that replaces the number
+// under the mouse plays. The song that is playing is set in gold. Lists that
+// allow it can be reordered by dragging rows (or Alt+Up / Alt+Down).
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion, Columns, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
+import { LibraryState, SongRow, SongListKind } from "../library_state.slint";
+import { Screen } from "../navigation.slint";
+import { IconButton } from "buttons.slint";
+import { Cursor } from "menu_window.slint";
+import { ScrollBar, ScrollFade } from "scroll_bar.slint";
+
+// "007" style track number.
+export global TrackNumber {
+    public pure function format(number: int) -> string {
+        return (number < 10 ? "00" : number < 100 ? "0" : "") + number;
+    }
+}
+
+export component SongRowItem inherits Rectangle {
+    in property <SongRow> song;
+    in property <int> index;
+    in property <SongListKind> kind;
+    in property <bool> show-album;
+    in property <bool> selected;
+    // Rows can be dragged; this one is being dragged.
+    in property <bool> draggable;
+    in property <bool> dragged;
+    out property <bool> hovered: touch.has-hover || play.has-hover || next.has-hover || add.has-hover || heart.has-hover;
+    // The mouse entered the row.
+    callback pointed();
+    // The row was clicked.
+    callback picked();
+    // A press moved past the drag threshold, the pointer moved (y inside
+    // the row), the button was released / the drag was cancelled.
+    callback drag-started();
+    callback drag-moved(length);
+    callback drag-ended();
+    callback drag-cancelled();
+
+    // This row's press turned into a drag (the row keeps the mouse).
+    property <bool> dragging;
+    // The release that ended a drag is not a click.
+    property <bool> swallow-click;
+
+    changed hovered => {
+        if self.hovered {
+            root.pointed();
+        }
+    }
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    opacity: root.dragged ? Opacity.dragged : 1;
+    background: root.song.current ? Palette.gold-soft
+        : root.hovered || root.selected ? Palette.row-hover
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: root.song.title + ", " + root.song.artist;
+    accessible-action-default => { LibraryState.play-from(root.kind, root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: root.dragging ? MouseCursor.grabbing : MouseCursor.pointer;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                root.swallow-click = false;
+            } else if event.kind == PointerEventKind.up && root.dragging {
+                root.dragging = false;
+                root.swallow-click = true;
+                root.drag-ended();
+            } else if event.kind == PointerEventKind.cancel && root.dragging {
+                root.dragging = false;
+                root.drag-cancelled();
+            }
+        }
+        moved => {
+            if !self.pressed || !root.draggable {
+                return;
+            }
+            if !root.dragging && abs(self.mouse-y - self.pressed-y) > Size.drag-threshold {
+                root.dragging = true;
+                root.drag-started();
+            }
+            if root.dragging {
+                root.drag-moved(self.mouse-y);
+            }
+        }
+        clicked => {
+            if !root.swallow-click {
+                root.picked();
+            }
+        }
+        double-clicked => {
+            if !root.swallow-click {
+                LibraryState.play-from(root.kind, root.index);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: Space.sm;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-cursor-width;
+            Cursor {
+                active: root.selected;
+            }
+        }
+
+        // Number, or the playing marker; a play key under the mouse.
+        Rectangle {
+            width: Size.row-number-width;
+            if root.song.current && !root.hovered: Image {
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                source: PlayerState.playing ? Icons.play : Icons.pause;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.gold;
+            }
+            if !root.song.current && !root.hovered: Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: TrackNumber.format(root.index + 1);
+                font-family: Typography.number-family;
+                font-size: Typography.caption;
+                color: root.selected ? Palette.text-primary : Palette.text-muted;
+                vertical-alignment: center;
+            }
+            play := IconButton {
+                x: (Size.icon-small - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                visible: root.hovered;
+                icon: root.song.current && PlayerState.playing ? Icons.pause : Icons.play;
+                label: root.song.current && PlayerState.playing ? @tr("Pause") : @tr("Play");
+                active: root.song.current;
+                active-color: Palette.gold;
+                icon-size: Size.icon-small;
+                clicked => {
+                    if root.song.current {
+                        PlayerState.toggle-play();
+                    } else {
+                        LibraryState.play-from(root.kind, root.index);
+                    }
+                }
+            }
+        }
+
+        // Columns size by stretch only, so every row lines up.
+        VerticalLayout {
+            horizontal-stretch: Columns.song-title;
+            preferred-width: 0;
+            alignment: center;
+            spacing: Space.xxs;
+            Text {
+                text: root.song.title;
+                font-size: Typography.body;
+                font-weight: root.song.current ? Typography.semibold : Typography.regular;
+                color: root.song.current ? Palette.gold : Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.song.artist;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        if root.show-album: Rectangle {
+            horizontal-stretch: Columns.song-album;
+            preferred-width: 0;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.song.album;
+                horizontal-alignment: left;
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // Actions on hover, favorite marker otherwise; fixed width so every
+        // row and the header line up.
+        Rectangle {
+            width: Size.row-actions-width;
+        HorizontalLayout {
+            alignment: end;
+            spacing: Space.xxs;
+            visible: root.hovered;
+            VerticalLayout {
+                alignment: center;
+                next := IconButton {
+                    icon: Icons.queue;
+                    label: @tr("Play next");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.enqueue(root.kind, root.index, true); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                heart := IconButton {
+                    icon: root.song.favorite ? Icons.favorite-filled : Icons.favorites;
+                    label: root.song.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+                    active: root.song.favorite;
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.toggle-favorite(root.kind, root.index); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                add := IconButton {
+                    icon: Icons.add;
+                    label: @tr("Add to queue");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.enqueue(root.kind, root.index, false); }
+                }
+            }
+        }
+
+        // Favorite marker while the row is not hovered.
+        Image {
+            visible: root.song.favorite && !root.hovered;
+            x: parent.width - self.width - Space.sm;
+            y: (parent.height - self.height) / 2;
+            source: Icons.favorite-filled;
+            width: Size.icon-small;
+            height: Size.icon-small;
+            colorize: Palette.text-secondary;
+        }
+        }
+
+        Text {
+            width: Size.row-duration-width;
+            text: root.song.duration;
+            font-family: Typography.number-family;
+            font-size: Typography.caption;
+            color: root.song.current ? Palette.gold : Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SongList inherits VerticalLayout {
+    in property <[SongRow]> songs;
+    in property <SongListKind> kind;
+    in property <bool> show-album: true;
+    // Fade the edges into the window ground (off inside menu windows).
+    in property <bool> fade-edges: true;
+    // Rows can be dragged into a new order (and moved with Alt+Up/Down).
+    in property <bool> draggable;
+    // Row under the gold cursor.
+    in-out property <int> cursor: -1;
+    // A row was dragged from the first index so it lands at the second.
+    callback reorder(int, int);
+
+    // Row being dragged (-1: none) and the pointer, in list coordinates.
+    property <int> drag-from: -1;
+    property <length> drag-y;
+    // Row the dragged one would land on.
+    property <int> drag-to: root.drag-from < 0 ? -1
+        : max(0, min(root.songs.length - 1, floor((root.drag-y - list.content-y) / Size.row-height)));
+    // Auto-scroll while the pointer sits in the band near an edge.
+    property <length> drag-scroll: root.drag-from < 0 ? 0
+        : root.drag-y < Size.drag-edge ? -Size.drag-scroll-step
+        : root.drag-y > list.visible-height - Size.drag-edge ? Size.drag-scroll-step
+        : 0;
+
+    property <bool> album-column: root.show-album && Screen.width >= Size.album-column-window-min;
+
+    spacing: Space.xs;
+
+    // Keeps the cursor row on screen after a key press.
+    function reveal() {
+        let top = root.cursor * Size.row-height;
+        if top < -list.content-y {
+            list.content-y = -top;
+        } else if top + Size.row-height > -list.content-y + list.visible-height {
+            list.content-y = -(top + Size.row-height - list.visible-height);
+        }
+    }
+
+    function move-cursor(step: int) {
+        if root.songs.length == 0 {
+            return;
+        }
+        root.cursor = max(0, min(root.songs.length - 1, (root.cursor < 0 ? 0 : root.cursor + step)));
+        root.reveal();
+    }
+
+    // Alt+Up / Alt+Down: moves the cursor row one place.
+    function move-row(step: int) {
+        let to = root.cursor + step;
+        if !root.draggable || root.cursor < 0 || to < 0 || to >= root.songs.length {
+            return;
+        }
+        root.reorder(root.cursor, to);
+        root.cursor = to;
+        root.reveal();
+    }
+
+    function finish-drag() {
+        if root.drag-to >= 0 && root.drag-to != root.drag-from {
+            root.reorder(root.drag-from, root.drag-to);
+            root.cursor = root.drag-to;
+        }
+        root.drag-from = -1;
+    }
+
+    // Column header
+    HorizontalLayout {
+        height: Size.column-header-height;
+        padding-left: Space.sm;
+        padding-right: Space.sm + Size.scroll-gutter;
+        spacing: Space.sm;
+        Rectangle { width: Size.row-cursor-width; }
+        Text {
+            width: Size.row-number-width;
+            text: @tr("No.");
+            font-family: Typography.number-family;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: Columns.song-title;
+            preferred-width: 0;
+            text: @tr("Title");
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            vertical-alignment: center;
+        }
+        if root.album-column: Rectangle {
+            horizontal-stretch: Columns.song-album;
+            preferred-width: 0;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: @tr("Album");
+                horizontal-alignment: left;
+                font-size: Typography.caption;
+                color: Palette.text-muted;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { width: Size.row-actions-width; }
+        Text {
+            width: Size.row-duration-width;
+            text: @tr("Time");
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        height: Size.border;
+        background: Palette.rule;
+    }
+
+    keys := FocusScope {
+        vertical-stretch: 1;
+        key-pressed(event) => {
+            if event.text == Key.DownArrow && event.modifiers.alt {
+                root.move-row(1);
+                return accept;
+            }
+            if event.text == Key.UpArrow && event.modifiers.alt {
+                root.move-row(-1);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.move-cursor(1);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.move-cursor(-1);
+                return accept;
+            }
+            if event.text == Key.PageDown {
+                root.move-cursor(Size.page-rows);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.move-cursor(-Size.page-rows);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.cursor = 0;
+                root.reveal();
+                return accept;
+            }
+            if event.text == Key.End {
+                root.cursor = root.songs.length - 1;
+                root.reveal();
+                return accept;
+            }
+            if event.text == Key.Return && root.cursor >= 0 && root.cursor < root.songs.length {
+                LibraryState.play-from(root.kind, root.cursor);
+                return accept;
+            }
+            reject
+        }
+
+        list := ListView {
+            x: 0;
+            width: parent.width - Size.scroll-gutter;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            for song[index] in root.songs: SongRowItem {
+                song: song;
+                index: index;
+                kind: root.kind;
+                show-album: root.album-column;
+                selected: index == root.cursor;
+                draggable: root.draggable;
+                dragged: index == root.drag-from;
+                pointed => {
+                    if root.drag-from < 0 {
+                        root.cursor = index;
+                    }
+                }
+                picked => {
+                    root.cursor = index;
+                    keys.focus();
+                }
+                drag-started => {
+                    root.drag-from = index;
+                    keys.focus();
+                }
+                drag-moved(y) => {
+                    root.drag-y = index * Size.row-height + y + list.content-y;
+                }
+                drag-ended => { root.finish-drag(); }
+                drag-cancelled => { root.drag-from = -1; }
+            }
+        }
+
+        // Where the dragged row will land: a gold line above or below the
+        // row it is over.
+        if root.drag-to >= 0 && root.drag-to != root.drag-from: Rectangle {
+            x: 0;
+            width: list.width;
+            y: (root.drag-to > root.drag-from ? root.drag-to + 1 : root.drag-to) * Size.row-height
+                + list.content-y - self.height / 2;
+            height: Size.drop-line;
+            background: Palette.gold;
+        }
+
+        // While a row is dragged this layer follows the pointer, so the drag
+        // survives the dragged row scrolling out of view (the list recycles
+        // that row and the press is lost with it).
+        if root.drag-from >= 0: TouchArea {
+            x: 0;
+            width: list.width;
+            height: parent.height;
+            mouse-cursor: MouseCursor.grabbing;
+            changed mouse-y => {
+                if self.has-hover {
+                    root.drag-y = self.mouse-y;
+                }
+            }
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                    root.finish-drag();
+                }
+            }
+        }
+
+        Timer {
+            interval: Motion.drag-scroll-tick;
+            running: root.drag-scroll != 0;
+            triggered => {
+                list.content-y = min(0px, max(list.visible-height - list.content-height,
+                    list.content-y - root.drag-scroll));
+            }
+        }
+        if root.fade-edges: ScrollFade {
+            x: 0;
+            width: list.width;
+            height: parent.height;
+            content-y: list.content-y;
+            content-height: list.content-height;
+            visible-height: list.visible-height;
+        }
+        ScrollBar {
+            x: parent.width - self.width;
+            height: parent.height;
+            content-y <=> list.content-y;
+            content-height: list.content-height;
+            visible-height: list.visible-height;
+        }
+    }
+}

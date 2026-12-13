@@ -1,0 +1,114 @@
+// Expanded now playing: the song that is playing with a large cover, and the
+// queue beside it. Opened from the transport strip; closed with the same
+// strip, the close key or Esc. The transport keys stay in the strip below.
+
+import { Palette, Space, Size, Typography } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
+import { Screen } from "../navigation.slint";
+import { CoverImage } from "../components/album_card.slint";
+import { IconButton } from "../components/buttons.slint";
+import { FavoriteButton } from "../components/player_controls.slint";
+import { QueueList } from "queue_view.slint";
+
+export component NowPlayingView inherits VerticalLayout {
+    in property <bool> compact;
+
+    property <bool> show-queue: Screen.width >= Size.now-playing-queue-window-min && PlayerState.queue.length > 0;
+    // Width and height left for the cover (sizes come from the view, not
+    // from its content, so the layout never feeds back into itself).
+    property <length> cover-room-width: root.width
+        - (root.show-queue ? Size.now-playing-queue-width + Space.xxl : 0);
+    property <length> cover-room-height: root.height - Size.header-height - Space.xl
+        - Size.now-playing-info-room;
+    property <length> cover-size: max(Size.now-playing-cover-min,
+        min(Size.now-playing-cover, min(root.cover-room-width, root.cover-room-height)));
+
+    spacing: Space.xl;
+
+    // Header: section name and the close key.
+    HorizontalLayout {
+        height: Size.header-height;
+        spacing: Space.lg;
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0;
+            text: @tr("Now playing");
+            font-family: Typography.display-family;
+            font-size: root.compact ? Typography.headline : Typography.display;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.chevron-down;
+                label: @tr("Close now playing");
+                clicked => { PlayerState.set-expanded(false); }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: Space.xxl;
+
+        // The song
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0;
+            alignment: center;
+            spacing: Space.md;
+
+            HorizontalLayout {
+                alignment: center;
+                CoverImage {
+                    width: root.cover-size;
+                    height: root.cover-size;
+                    source: PlayerState.has-large-cover ? PlayerState.large-cover : PlayerState.cover;
+                    has-cover: PlayerState.has-large-cover || PlayerState.has-cover;
+                }
+            }
+            Rectangle { height: Space.sm; }
+            Text {
+                text: PlayerState.has-track ? PlayerState.title : @tr("Nothing playing");
+                font-family: Typography.display-family;
+                font-size: root.compact ? Typography.title : Typography.headline;
+                font-weight: Typography.semibold;
+                color: PlayerState.has-track ? Palette.text-primary : Palette.text-muted;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            if PlayerState.has-track && PlayerState.subtitle != "": Text {
+                text: PlayerState.subtitle;
+                font-size: Typography.subtitle;
+                color: Palette.text-secondary;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: center;
+                FavoriteButton { }
+            }
+        }
+
+        // The queue
+        if root.show-queue: VerticalLayout {
+            width: Size.now-playing-queue-width;
+            spacing: Space.md;
+            Text {
+                text: @tr("Queue");
+                font-family: Typography.display-family;
+                font-size: Typography.subtitle;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+            }
+            queue := QueueList {
+                vertical-stretch: 1;
+                init => { self.reveal-current(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,79 @@
+// Thin horizontal slider. While dragging it shows the drag value instead of
+// the external one, so position updates never fight the user's hand.
+
+import { Palette, Size, Motion } from "../theme.slint";
+
+export component Slider inherits Rectangle {
+    // External value, 0..1.
+    in property <float> value;
+    in property <bool> enabled: true;
+    in property <string> label;
+    // Gold for progress, parchment for levels such as volume.
+    in property <color> fill: Palette.gold;
+    out property <bool> dragging: touch.pressed;
+    // Value currently displayed (drag value while dragging).
+    out property <float> shown: touch.pressed ? drag-value : max(0, min(1, value));
+
+    // Fired continuously while dragging.
+    callback moved(float);
+    // Fired once when the drag ends.
+    callback committed(float);
+
+    property <float> drag-value;
+    property <bool> highlighted: touch.has-hover || touch.pressed;
+
+    height: Size.slider-hit-height;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(shown * 100) + "%";
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: Size.slider-track;
+        background: Palette.slider-track;
+    }
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: parent.width * root.shown;
+        height: Size.slider-track;
+        background: root.enabled ? root.fill : Palette.slider-track;
+    }
+
+    // Square knob, shown on hover and while dragging.
+    Rectangle {
+        width: Size.slider-knob;
+        height: Size.slider-knob;
+        x: parent.width * root.shown - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        background: Palette.slider-knob;
+        border-width: Size.border;
+        border-color: root.fill;
+        opacity: root.enabled && root.highlighted ? 1 : 0;
+        animate opacity { duration: Motion.fast; }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    root.drag-value = max(0, min(1, self.mouse-x / self.width));
+                    root.moved(root.drag-value);
+                } else if event.kind == PointerEventKind.up {
+                    root.committed(root.drag-value);
+                }
+            }
+        }
+
+        moved => {
+            if self.pressed {
+                root.drag-value = max(0, min(1, self.mouse-x / self.width));
+                root.moved(root.drag-value);
+            }
+        }
+    }
+}

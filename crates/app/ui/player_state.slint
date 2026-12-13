@@ -1,0 +1,77 @@
+// Player state shared between Rust and the UI. Rust writes the properties
+// and implements the callbacks.
+
+export enum RepeatMode {
+    off,
+    all,
+    one,
+}
+
+export struct QueueRow {
+    title: string,
+    subtitle: string,
+    duration: string,
+}
+
+export global PlayerState {
+    // Now playing
+    in-out property <bool> has-track;
+    in-out property <bool> playing;
+    in-out property <string> title;
+    in-out property <string> subtitle;
+    in-out property <image> cover;
+    in-out property <bool> has-cover;
+    in-out property <bool> is-favorite;
+
+    // Seconds; duration 0 means unknown.
+    in-out property <float> position;
+    in-out property <float> duration;
+
+    // Linear volume 0..1.
+    in-out property <float> volume: 0.8;
+    in-out property <bool> muted;
+
+    in-out property <bool> shuffle;
+    in-out property <RepeatMode> repeat;
+
+    // Queue
+    in-out property <[QueueRow]> queue;
+    in-out property <int> current-index: -1;
+
+    // Last non-fatal error; empty when none is shown.
+    in-out property <string> error-message;
+
+    // Expanded now-playing view: open or not, and its large cover (Rust
+    // loads it only while the view is open; `cover` stands in meanwhile).
+    in-out property <bool> expanded;
+    in-out property <image> large-cover;
+    in-out property <bool> has-large-cover;
+
+    callback toggle-play();
+    callback next();
+    callback previous();
+    callback seek(float);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback play-index(int);
+    callback remove-index(int);
+    callback move-item(int, int);
+    callback clear-queue();
+    callback add-files();
+    callback dismiss-error();
+    callback toggle-favorite-current();
+    // The expanded now-playing view opened or closed.
+    callback expanded-changed();
+
+    public function set-expanded(open: bool) {
+        if self.expanded != open {
+            self.expanded = open;
+            self.expanded-changed();
+        }
+    }
+
+    // "m:ss" / "h:mm:ss" formatting, implemented in Rust.
+    pure callback format-time(float) -> string;
+}

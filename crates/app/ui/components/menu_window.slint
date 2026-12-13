@@ -1,0 +1,65 @@
+// Menu windows (the frame every panel lives in) and the gold selection
+// cursor.
+
+import { Palette, Space, Radius, Size, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+
+// Double hairline frame drawn over a window's fill.
+export component WindowFrame inherits Rectangle {
+    border-radius: Radius.window;
+    border-width: Size.border;
+    border-color: Palette.menu-frame-outer;
+
+    Rectangle {
+        x: Size.frame-gap;
+        y: Size.frame-gap;
+        width: parent.width - 2 * Size.frame-gap;
+        height: parent.height - 2 * Size.frame-gap;
+        border-radius: Radius.medium;
+        border-width: Size.border;
+        border-color: Palette.menu-frame-inner;
+    }
+}
+
+// Panel with a top-lit fill, the double frame and a soft drop shadow.
+// Children are laid out vertically inside the padding.
+export component MenuWindow inherits Rectangle {
+    in property <length> inner-padding: Space.xl;
+    in property <length> inner-spacing: Space.md;
+
+    border-radius: Radius.window;
+    background: Palette.menu-fill;
+    drop-shadow-offset-y: Size.shadow-offset;
+    drop-shadow-blur: Size.shadow-blur;
+    drop-shadow-color: Palette.menu-shadow;
+
+    WindowFrame {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    VerticalLayout {
+        padding: root.inner-padding;
+        spacing: root.inner-spacing;
+        @children
+    }
+}
+
+// The gold pointer. Slides in from the left when it becomes active.
+export component Cursor inherits Rectangle {
+    in property <bool> active;
+    in property <length> size: Size.cursor;
+
+    width: size;
+    height: size;
+
+    Image {
+        source: Icons.cursor;
+        width: root.size;
+        height: root.size;
+        x: root.active ? 0 : -root.size / 2;
+        opacity: root.active ? 1 : 0;
+        colorize: Palette.gold;
+        animate x, opacity { duration: Motion.cursor; easing: ease-out-quart; }
+    }
+}

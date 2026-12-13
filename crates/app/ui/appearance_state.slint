@@ -1,0 +1,20 @@
+// Appearance settings: color scheme, accent and controls color. The colors
+// themselves live in `Theme` (theme.slint); Rust applies and saves choices.
+
+import { AppScheme } from "theme.slint";
+
+export global AppearanceState {
+    // Hex text of the current colors ("#rrggbb"), shown in the fields.
+    in-out property <string> accent-hex;
+    in-out property <string> controls-hex;
+
+    callback set-scheme(AppScheme);
+    callback set-accent(color);
+    // Typed hex value; returns false when it is not a valid color.
+    callback set-accent-hex(string) -> bool;
+    callback reset-accent();
+    callback set-controls(color);
+    callback set-controls-hex(string) -> bool;
+    // Back to following the scheme's text color.
+    callback reset-controls();
+}

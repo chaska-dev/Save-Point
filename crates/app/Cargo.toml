@@ -1,0 +1,70 @@
+[package]
+name = "music-app"
+description = "Lightweight native local music player."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "savepoint"
+path = "src/main.rs"
+
+[dependencies]
+music-core.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+# Software renderer only: the OpenGL (femtovg) renderer measured ~150 MB idle
+# RAM because of the GPU driver, versus ~27 MB for the software renderer,
+# which redraws only dirty regions.
+slint = { workspace = true, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "accessibility",
+    "raw-window-handle-06",
+    # Window moves, edge resizes and the Windows shadow for the app's own
+    # title bar (the window has no native frame).
+    "unstable-winit-030",
+] }
+rfd.workspace = true
+raw-window-handle.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+souvlaki = { workspace = true, features = ["use_zbus"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+souvlaki.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+# Embeds the icon and version info into savepoint.exe.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
+# Windows installer (NSIS) built with `cargo packager --release`.
+# Keep `identifier` and `product-name` stable across versions: the installer
+# uses them to find and upgrade an existing installation in place.
+[package.metadata.packager]
+product-name = "Save Point"
+identifier = "dev.chaska.savepoint"
+publisher = "Save Point"
+category = "Music"
+icons = ["assets/app-icon.png", "assets/app-icon.ico"]
+formats = ["nsis"]
+before-packaging-command = "cargo build --release -p music-app"
+
+[package.metadata.packager.nsis]
+# Per-user install under %LOCALAPPDATA%: no administrator rights needed,
+# and updates do not prompt for elevation either.
+installer-mode = "currentUser"
+installer-icon = "assets/app-icon.ico"
+compression = "lzma"
+languages = ["English", "Spanish"]
+# Offered (unchecked by default) for removal when uninstalling; never
+# touched by upgrades.
+appdata-paths = ["$APPDATA/SavePoint", "$LOCALAPPDATA/SavePoint"]

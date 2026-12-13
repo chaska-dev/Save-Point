@@ -1,0 +1,470 @@
+// Music folders, folder watching and library maintenance.
+
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import {
+    Palette, Space, Radius, Size, Typography, Motion, Theme, AppScheme, AccentPresets, SchemePreview
+} from "../theme.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { Icons } from "../icons.slint";
+import { LibraryState, FolderRow } from "../library_state.slint";
+import { IconButton, TextButton } from "../components/buttons.slint";
+import { Toggle } from "../components/toggle.slint";
+import { MenuWindow } from "../components/menu_window.slint";
+import { ScrollBar } from "../components/scroll_bar.slint";
+
+component Section inherits MenuWindow {
+    in property <string> title;
+
+    Text {
+        text: root.title;
+        font-family: Typography.display-family;
+        font-size: Typography.title;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+    }
+    @children
+}
+
+component FolderItem inherits Rectangle {
+    in property <FolderRow> folder;
+    in property <int> index;
+    height: Size.folder-row-height;
+
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.albums;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: root.folder.available ? Palette.icon-idle : Palette.danger;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.folder.path;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            if !root.folder.available: Text {
+                text: @tr("Not available right now");
+                font-size: Typography.caption;
+                color: Palette.error-text;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.close;
+                label: @tr("Remove folder");
+                icon-size: Size.icon-small;
+                clicked => { LibraryState.remove-folder(root.index); }
+            }
+        }
+    }
+}
+
+// Miniature of a color scheme: rail, ground and a framed menu window with
+// two text lines and an accent bar. Selected cards carry a ring.
+component SchemeCard inherits VerticalLayout {
+    in property <AppScheme> scheme;
+    in property <int> index;
+    in property <string> label;
+    property <bool> selected: Theme.scheme == root.scheme;
+
+    spacing: Space.xs;
+    alignment: start;
+
+    Rectangle {
+        width: Size.scheme-card-width;
+        height: Size.scheme-card-height;
+        border-radius: Radius.window;
+        border-width: root.selected ? Size.swatch-ring : Size.border;
+        border-color: root.selected ? Palette.swatch-ring
+            : touch.has-hover ? Palette.button-border-hover
+            : Palette.button-border;
+        background: SchemePreview.ground[root.index];
+        clip: true;
+        animate border-color { duration: Motion.fast; }
+
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-checkable: true;
+        accessible-checked: root.selected;
+        accessible-action-default => { AppearanceState.set-scheme(root.scheme); }
+
+        // Rail
+        Rectangle {
+            x: Size.swatch-ring;
+            y: Size.swatch-ring;
+            width: Space.lg;
+            height: parent.height - 2 * Size.swatch-ring;
+            background: SchemePreview.rail[root.index];
+        }
+        // Menu window
+        Rectangle {
+            x: Space.lg + Space.md;
+            y: Space.md;
+            width: parent.width - Space.lg - 2 * Space.md;
+            height: parent.height - 2 * Space.md;
+            border-radius: Radius.small;
+            border-width: Size.border;
+            border-color: SchemePreview.frame[root.index];
+            background: SchemePreview.menu[root.index];
+
+            Rectangle {
+                x: Space.sm;
+                y: Space.sm;
+                width: parent.width * 0.55;
+                height: Space.xs;
+                background: SchemePreview.text[root.index];
+            }
+            Rectangle {
+                x: Space.sm;
+                y: Space.sm + Space.sm;
+                width: parent.width * 0.35;
+                height: Space.xs;
+                background: SchemePreview.text[root.index].with-alpha(0.5);
+            }
+            Rectangle {
+                x: Space.sm;
+                y: parent.height - Space.sm - self.height;
+                width: parent.width - 2 * Space.sm;
+                height: Space.xs;
+                background: Theme.accent;
+            }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { AppearanceState.set-scheme(root.scheme); }
+        }
+    }
+    Text {
+        text: root.label;
+        font-size: Typography.caption;
+        font-weight: root.selected ? Typography.semibold : Typography.regular;
+        color: root.selected ? Palette.text-primary : Palette.text-secondary;
+        horizontal-alignment: center;
+    }
+}
+
+// Round color sample; a ring marks the chosen one.
+component Swatch inherits Rectangle {
+    in property <color> value;
+    in property <bool> selected;
+    in property <string> label;
+    callback clicked();
+
+    width: Size.swatch;
+    height: Size.swatch;
+    border-radius: self.width / 2;
+    border-width: root.selected ? Size.swatch-ring : 0;
+    border-color: Palette.swatch-ring;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        property <length> inset: root.selected ? 2 * Size.swatch-ring : 0;
+        x: self.inset;
+        y: self.inset;
+        width: parent.width - 2 * self.inset;
+        height: parent.height - 2 * self.inset;
+        border-radius: self.width / 2;
+        border-width: Size.border;
+        border-color: Palette.swatch-border;
+        background: root.value;
+        animate x, y, width, height { duration: Motion.fast; }
+    }
+    @children
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// "#rrggbb" field: applies on Enter or when it loses focus; an invalid
+// value is shown in the danger color until corrected.
+component HexField inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    callback submitted(string) -> bool;
+    property <bool> invalid;
+
+    width: Size.hex-field-width;
+    height: Size.button-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: root.invalid ? Palette.danger
+        : input.has-focus ? Palette.input-focus
+        : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    input := TextInput {
+        accessible-label: root.label;
+        x: Space.md;
+        width: parent.width - 2 * Space.md;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        text: root.value;
+        font-family: Typography.number-family;
+        font-size: Typography.body;
+        color: root.invalid ? Palette.error-text : Palette.text-primary;
+        selection-background-color: Palette.selection;
+        edited => { root.invalid = false; }
+        accepted => { root.invalid = !root.submitted(self.text); }
+        changed has-focus => {
+            if !self.has-focus && self.text != root.value {
+                root.invalid = !root.submitted(self.text);
+            }
+        }
+    }
+}
+
+// Label and help text on the left, the control on the right.
+component SettingRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> help;
+    spacing: Space.sm;
+
+    VerticalLayout {
+        spacing: Space.xxs;
+        Text {
+            text: root.title;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+        }
+        Text {
+            text: root.help;
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+    @children
+}
+
+export component SettingsView inherits Rectangle {
+    scroll := ScrollView {
+        x: 0;
+        width: parent.width - Size.scroll-gutter;
+        height: parent.height;
+        vertical-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            spacing: Space.xl;
+            alignment: start;
+
+            Section {
+                title: @tr("Appearance");
+
+                SettingRow {
+                    title: @tr("Color scheme");
+                    help: @tr("Default is the indigo music room; light, dark and black are calmer grounds.");
+
+                    HorizontalLayout {
+                        spacing: Space.lg;
+                        alignment: start;
+                        SchemeCard { scheme: AppScheme.indigo; index: 0; label: @tr("Default"); }
+                        SchemeCard { scheme: AppScheme.light; index: 1; label: @tr("Light"); }
+                        SchemeCard { scheme: AppScheme.dark; index: 2; label: @tr("Dark"); }
+                        SchemeCard { scheme: AppScheme.black; index: 3; label: @tr("Black"); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Accent color");
+                    help: @tr("The cursor, the song that is playing, progress and selections.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        for value in AccentPresets.accents: VerticalLayout {
+                            alignment: center;
+                            Swatch {
+                                value: value;
+                                label: @tr("Accent color");
+                                selected: Theme.accent == value;
+                                clicked => { AppearanceState.set-accent(value); }
+                            }
+                        }
+                        Rectangle { width: Space.sm; }
+                        HexField {
+                            value: AppearanceState.accent-hex;
+                            label: @tr("Accent color (hex)");
+                            submitted(text) => { return AppearanceState.set-accent-hex(text); }
+                        }
+                        TextButton {
+                            text: @tr("Reset");
+                            enabled: Theme.accent != AccentPresets.default-accent;
+                            clicked => { AppearanceState.reset-accent(); }
+                        }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Controls color");
+                    help: @tr("Main buttons, the play key, sliders and switches. Automatic follows the scheme.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Swatch {
+                                value: Palette.text-primary;
+                                label: @tr("Automatic");
+                                selected: !Theme.custom-controls;
+                                clicked => { AppearanceState.reset-controls(); }
+                                Text {
+                                    text: "A";
+                                    font-size: Typography.caption;
+                                    font-weight: Typography.bold;
+                                    color: Palette.window-background;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        for value in AccentPresets.controls: VerticalLayout {
+                            alignment: center;
+                            Swatch {
+                                value: value;
+                                label: @tr("Controls color");
+                                selected: Theme.custom-controls && Theme.controls == value;
+                                clicked => { AppearanceState.set-controls(value); }
+                            }
+                        }
+                        Rectangle { width: Space.sm; }
+                        HexField {
+                            value: AppearanceState.controls-hex;
+                            label: @tr("Controls color (hex)");
+                            submitted(text) => { return AppearanceState.set-controls-hex(text); }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                title: @tr("Music folders");
+
+                for folder[index] in LibraryState.folders: FolderItem {
+                    folder: folder;
+                    index: index;
+                }
+                if LibraryState.folders.length == 0: Text {
+                    text: @tr("No folders yet. Add the folders where your music lives.");
+                    font-size: Typography.body;
+                    color: Palette.text-secondary;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    alignment: start;
+                    TextButton {
+                        primary: true;
+                        icon: Icons.add;
+                        text: @tr("Add folder");
+                        clicked => { LibraryState.add-folder(); }
+                    }
+                    TextButton {
+                        icon: Icons.repeat;
+                        text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan now");
+                        clicked => { LibraryState.rescan(); }
+                    }
+                }
+            }
+
+            Section {
+                title: @tr("Library");
+
+                HorizontalLayout {
+                    spacing: Space.md;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: @tr("Watch folders for changes");
+                            font-size: Typography.body;
+                            color: Palette.text-primary;
+                        }
+                        Text {
+                            text: @tr("New, changed and deleted files are picked up automatically.");
+                            font-size: Typography.caption;
+                            color: Palette.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            label: @tr("Watch folders for changes");
+                            checked: LibraryState.watch-folders;
+                            toggled(value) => { LibraryState.set-watch(value); }
+                        }
+                    }
+                }
+
+                Text {
+                    text: LibraryState.scan-status;
+                    font-size: Typography.caption;
+                    color: Palette.text-muted;
+                    wrap: word-wrap;
+                }
+            }
+
+            Section {
+                title: @tr("About");
+
+                HorizontalLayout {
+                    spacing: Space.xl;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: Space.xxs;
+                        Text {
+                            text: @tr("Save Point");
+                            font-size: Typography.body;
+                            font-weight: Typography.semibold;
+                            color: Palette.text-primary;
+                        }
+                        Text {
+                            text: @tr("Version {}", LibraryState.app-version);
+                            font-size: Typography.caption;
+                            color: Palette.text-secondary;
+                        }
+                        Text {
+                            text: @tr("To update, run the installer of a newer version. Your library, favorites and settings are kept.");
+                            font-size: Typography.caption;
+                            color: Palette.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                    // Attribution required by the Slint royalty-free license.
+                    AboutSlint {
+                        max-width: Size.scan-status-width;
+                    }
+                }
+            }
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> scroll.content-y;
+        content-height: scroll.content-height;
+        visible-height: scroll.visible-height;
+    }
+}

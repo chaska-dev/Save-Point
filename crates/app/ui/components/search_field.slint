@@ -1,0 +1,74 @@
+// Search input with a leading icon and placeholder. Shrinks with the window.
+
+import { Palette, Space, Radius, Typography, Size, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+
+export component SearchField inherits Rectangle {
+    in property <string> placeholder: @tr("Search songs, albums, artists");
+    in-out property <string> text <=> input.text;
+    callback edited(string);
+    // Escape pressed: the owner should move focus elsewhere.
+    callback dismissed();
+
+    min-width: Size.search-min-width;
+    preferred-width: Size.search-width;
+    max-width: Size.search-width;
+    horizontal-stretch: 1;
+    height: Size.header-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.search;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: input.has-focus ? Palette.icon-hover : Palette.icon-idle;
+            }
+        }
+
+        // Escape clears the search and hands focus back to the owner.
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    input.text = "";
+                    root.edited("");
+                    root.dismissed();
+                    return accept;
+                }
+                reject
+            }
+
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                vertical-alignment: center;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                selection-background-color: Palette.selection;
+                single-line: true;
+                edited => { root.edited(self.text); }
+            }
+
+            Text {
+                visible: input.text == "";
+                width: 100%;
+                height: 100%;
+                text: root.placeholder;
+                vertical-alignment: center;
+                font-size: Typography.body;
+                color: Palette.text-muted;
+                overflow: elide;
+            }
+        }
+    }
+}

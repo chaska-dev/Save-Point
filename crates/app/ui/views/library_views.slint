@@ -1,0 +1,608 @@
+// Songs, albums, artists, playlists, detail pages and search results.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { LibraryState, SongListKind, DetailKind, ArtistRow, AlbumCardData, SongSort } from "../library_state.slint";
+import { SongList } from "../components/song_list.slint";
+import { AlbumCard, CoverImage } from "../components/album_card.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { MenuWindow, Cursor } from "../components/menu_window.slint";
+import { IconButton, TextButton } from "../components/buttons.slint";
+import { ScrollBar, ScrollFade } from "../components/scroll_bar.slint";
+
+// Centered empty state; actions go in as children.
+export component LibraryEmpty inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> hint;
+    alignment: center;
+    VerticalLayout {
+        alignment: center;
+        EmptyState {
+            icon: root.icon;
+            title: root.title;
+            hint: root.hint;
+            @children
+        }
+    }
+}
+
+// One choice of the sort menu.
+component SortOption inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback picked();
+
+    height: Size.button-height;
+    border-radius: Radius.small;
+    background: touch.has-hover ? Palette.row-hover : transparent;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.picked(); }
+
+    HorizontalLayout {
+        padding-left: Space.xs;
+        padding-right: Space.md;
+        spacing: Space.xs;
+        VerticalLayout {
+            alignment: center;
+            Cursor {
+                active: touch.has-hover;
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: Typography.body;
+            font-weight: root.current ? Typography.semibold : Typography.regular;
+            color: root.current ? Palette.text-primary : Palette.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+// "Sort: Title" button with its menu window, and the direction key.
+component SortControl inherits HorizontalLayout {
+    property <SongSort> sort: LibraryState.song-sort;
+    property <bool> descending: LibraryState.song-sort-descending;
+
+    horizontal-stretch: 0;
+
+    pure function label(sort: SongSort) -> string {
+        if sort == SongSort.artist {
+            return @tr("Artist");
+        }
+        if sort == SongSort.album {
+            return @tr("Album");
+        }
+        if sort == SongSort.added {
+            return @tr("Date added");
+        }
+        if sort == SongSort.length {
+            return @tr("Length");
+        }
+        if sort == SongSort.custom {
+            return @tr("Custom");
+        }
+        return @tr("Title");
+    }
+
+    // Newest and longest first read naturally; names go A to Z.
+    function pick(sort: SongSort) {
+        menu.close();
+        LibraryState.sort-songs(sort, sort == SongSort.added || sort == SongSort.length);
+    }
+
+    spacing: Space.xs;
+
+    menu-button := TextButton {
+        icon: Icons.chevron-down;
+        text: @tr("Sort: {}", root.label(root.sort));
+        clicked => { menu.show(); }
+    }
+    // The user's own order has no direction.
+    if root.sort != SongSort.custom: VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: root.descending ? Icons.chevron-down : Icons.chevron-up;
+            label: root.descending ? @tr("Descending order") : @tr("Ascending order");
+            icon-size: Size.icon-small;
+            clicked => { LibraryState.sort-songs(root.sort, !root.descending); }
+        }
+    }
+
+    menu := PopupWindow {
+        x: menu-button.x;
+        y: menu-button.y + menu-button.height + Space.xs;
+        width: Size.sort-menu-width;
+
+        MenuWindow {
+            inner-padding: Space.sm;
+            inner-spacing: 0;
+            SortOption {
+                text: root.label(SongSort.title);
+                current: root.sort == SongSort.title;
+                picked => { root.pick(SongSort.title); }
+            }
+            SortOption {
+                text: root.label(SongSort.artist);
+                current: root.sort == SongSort.artist;
+                picked => { root.pick(SongSort.artist); }
+            }
+            SortOption {
+                text: root.label(SongSort.album);
+                current: root.sort == SongSort.album;
+                picked => { root.pick(SongSort.album); }
+            }
+            SortOption {
+                text: root.label(SongSort.added);
+                current: root.sort == SongSort.added;
+                picked => { root.pick(SongSort.added); }
+            }
+            SortOption {
+                text: root.label(SongSort.length);
+                current: root.sort == SongSort.length;
+                picked => { root.pick(SongSort.length); }
+            }
+            SortOption {
+                text: root.label(SongSort.custom);
+                current: root.sort == SongSort.custom;
+                picked => { root.pick(SongSort.custom); }
+            }
+        }
+    }
+}
+
+export component SongsView inherits VerticalLayout {
+    spacing: Space.lg;
+
+    if LibraryState.track-count > 0: HorizontalLayout {
+        spacing: Space.sm;
+        TextButton {
+            primary: true;
+            icon: Icons.play;
+            text: @tr("Play all");
+            clicked => { LibraryState.play-from(SongListKind.all, 0); }
+        }
+        TextButton {
+            icon: Icons.shuffle;
+            text: @tr("Shuffle");
+            clicked => { LibraryState.shuffle-all(); }
+        }
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0;
+            text: LibraryState.track-count == 1 ? @tr("1 song") : @tr("{} songs", LibraryState.track-count);
+            font-size: Typography.body;
+            color: Palette.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        SortControl { }
+    }
+
+    if LibraryState.track-count > 0: SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.songs;
+        kind: SongListKind.all;
+        draggable: true;
+        reorder(from, to) => { LibraryState.move-song(from, to); }
+    }
+    if LibraryState.track-count == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.songs;
+        title: LibraryState.scanning ? @tr("Reading your music…") : @tr("No songs yet");
+        hint: @tr("Add a music folder in Settings to fill your library.");
+    }
+}
+
+// Scrolling grid of covers. Columns follow the width and the covers stretch
+// so the rows always reach the right edge.
+component CardGrid inherits Rectangle {
+    in property <[AlbumCardData]> cards;
+    callback clicked(int);
+
+    // Room kept for the scroll bar.
+    property <length> usable: self.width - Size.scroll-gutter;
+    property <int> columns: max(1, floor((self.usable + Space.xl) / (Size.card-target + Space.xl)));
+    property <length> card: (self.usable - (self.columns - 1) * Space.xl) / self.columns;
+    property <int> count: root.cards.length;
+    property <int> rows: ceil(count / columns);
+
+    grid := ListView {
+        x: 0;
+        width: root.usable;
+        height: parent.height;
+        vertical-scrollbar-policy: always-off;
+        for row in root.rows: HorizontalLayout {
+            spacing: Space.xl;
+            padding-bottom: Space.xl;
+            alignment: start;
+            for column in root.columns: AlbumCard {
+                size: root.card;
+                visible: row * root.columns + column < root.count;
+                data: root.cards[row * root.columns + column];
+                clicked => { root.clicked(row * root.columns + column); }
+            }
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> grid.content-y;
+        content-height: grid.content-height;
+        visible-height: grid.visible-height;
+    }
+}
+
+export component AlbumsView inherits Rectangle {
+    property <int> count: LibraryState.albums.length;
+
+    if root.count > 0: CardGrid {
+        cards: LibraryState.albums;
+        clicked(index) => { LibraryState.open-album(index); }
+    }
+    if root.count == 0: LibraryEmpty {
+        icon: Icons.albums;
+        title: LibraryState.scanning ? @tr("Reading your music…") : @tr("No albums yet");
+        hint: @tr("Albums appear once your library is scanned.");
+    }
+}
+
+component ArtistItem inherits Rectangle {
+    in property <ArtistRow> artist;
+    in property <int> index;
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    background: touch.has-hover ? Palette.row-hover : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: artist.name;
+    accessible-action-default => { LibraryState.open-artist(root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { LibraryState.open-artist(root.index); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: Space.md;
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-cursor-width;
+            Cursor {
+                active: touch.has-hover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Size.avatar;
+                height: Size.avatar;
+                border-radius: Radius.small;
+                border-width: Size.border;
+                border-color: Palette.cover-frame;
+                background: Palette.avatar-background;
+                Text {
+                    text: root.artist.initial;
+                    font-family: Typography.display-family;
+                    font-size: Typography.subtitle;
+                    font-weight: Typography.semibold;
+                    color: Palette.text-primary;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.xxs;
+            Text {
+                text: root.artist.name;
+                font-size: Typography.body;
+                font-weight: Typography.medium;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.artist.detail;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component ArtistsView inherits VerticalLayout {
+    if LibraryState.artists.length > 0: Rectangle {
+        vertical-stretch: 1;
+        artist-list := ListView {
+            x: 0;
+            width: parent.width - Size.scroll-gutter;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            for artist[index] in LibraryState.artists: ArtistItem {
+                artist: artist;
+                index: index;
+            }
+        }
+        ScrollFade {
+            x: 0;
+            width: artist-list.width;
+            height: parent.height;
+            content-y: artist-list.content-y;
+            content-height: artist-list.content-height;
+            visible-height: artist-list.visible-height;
+        }
+        ScrollBar {
+            x: parent.width - self.width;
+            height: parent.height;
+            content-y <=> artist-list.content-y;
+            content-height: artist-list.content-height;
+            visible-height: artist-list.visible-height;
+        }
+    }
+    if LibraryState.artists.length == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.artists;
+        title: LibraryState.scanning ? @tr("Reading your music…") : @tr("No artists yet");
+        hint: @tr("Artists appear once your library is scanned.");
+    }
+}
+
+export component PlaylistsView inherits Rectangle {
+    callback open-imports();
+
+    if LibraryState.playlists.length > 0: CardGrid {
+        cards: LibraryState.playlists;
+        clicked(index) => { LibraryState.open-playlist(index); }
+    }
+    if LibraryState.playlists.length == 0: LibraryEmpty {
+        icon: Icons.playlists;
+        title: @tr("No playlists yet");
+        hint: @tr("Import a YouTube playlist and it shows up here in its original order.");
+        TextButton {
+            primary: true;
+            icon: Icons.download;
+            text: @tr("Import a playlist");
+            clicked => { root.open-imports(); }
+        }
+    }
+}
+
+// Cover of the detail page. On a playlist it is a button that picks a new
+// image.
+component DetailCover inherits Rectangle {
+    in property <length> size;
+    in property <bool> editable;
+
+    width: size;
+    height: size;
+
+    accessible-role: button;
+    accessible-enabled: root.editable;
+    accessible-label: root.editable ? @tr("Change cover") : @tr("Cover");
+    accessible-action-default => {
+        if root.editable {
+            LibraryState.pick-playlist-cover();
+        }
+    }
+
+    CoverImage {
+        width: root.size;
+        height: root.size;
+        source: LibraryState.detail-cover;
+        has-cover: LibraryState.detail-has-cover;
+
+        // Hover plate: "Change cover".
+        Rectangle {
+            visible: root.editable;
+            opacity: touch.has-hover ? 1 : 0;
+            animate opacity { duration: Motion.normal; }
+            background: Palette.cover-shade;
+            VerticalLayout {
+                alignment: center;
+                spacing: Space.sm;
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: Icons.image;
+                        width: Size.icon;
+                        height: Size.icon;
+                        colorize: Palette.text-primary;
+                    }
+                }
+                Text {
+                    text: @tr("Change cover");
+                    font-size: Typography.caption;
+                    font-weight: Typography.semibold;
+                    color: Palette.text-primary;
+                    horizontal-alignment: center;
+                }
+            }
+            // Cursor frame
+            Rectangle {
+                border-width: Size.cursor-frame;
+                border-color: Palette.gold;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.editable;
+        mouse-cursor: root.editable ? pointer : default;
+        clicked => { LibraryState.pick-playlist-cover(); }
+    }
+}
+
+// Album, artist or playlist page: one window with the header (cover, title,
+// actions) above its numbered track list.
+export component DetailView inherits VerticalLayout {
+    in property <bool> compact;
+
+    // Deleting a playlist takes a second click.
+    property <bool> confirm-delete;
+    property <bool> is-playlist: LibraryState.detail == DetailKind.playlist;
+    property <bool> has-cover: LibraryState.detail == DetailKind.album || root.is-playlist;
+
+    spacing: Space.lg;
+
+    HorizontalLayout {
+        alignment: start;
+        TextButton {
+            icon: Icons.chevron-left;
+            text: @tr("Back");
+            clicked => { LibraryState.close-detail(); }
+        }
+    }
+
+    MenuWindow {
+        vertical-stretch: 1;
+        inner-padding: Space.xl;
+        inner-spacing: Space.lg;
+
+        HorizontalLayout {
+            spacing: Space.xl;
+
+            if root.has-cover: DetailCover {
+                size: root.compact ? Size.detail-cover-compact : Size.detail-cover;
+                editable: root.is-playlist;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                spacing: Space.xs;
+                Text {
+                    text: LibraryState.detail-title;
+                    font-family: Typography.display-family;
+                    font-size: root.compact ? Typography.title : Typography.headline;
+                    font-weight: Typography.semibold;
+                    color: Palette.text-primary;
+                    overflow: elide;
+                }
+                Text {
+                    text: LibraryState.detail-subtitle;
+                    font-size: Typography.body;
+                    color: Palette.text-secondary;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    padding-top: Space.md;
+                    alignment: start;
+                    TextButton {
+                        primary: true;
+                        icon: Icons.play;
+                        text: @tr("Play");
+                        enabled: LibraryState.detail-tracks.length > 0;
+                        clicked => { LibraryState.play-from(SongListKind.detail, 0); }
+                    }
+                    TextButton {
+                        icon: Icons.shuffle;
+                        text: @tr("Shuffle");
+                        enabled: LibraryState.detail-tracks.length > 0;
+                        clicked => { LibraryState.shuffle-detail(); }
+                    }
+                    if root.is-playlist && !root.compact: TextButton {
+                        icon: Icons.image;
+                        text: @tr("Change cover");
+                        clicked => { LibraryState.pick-playlist-cover(); }
+                    }
+                    if root.is-playlist && root.compact: VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.image;
+                            label: @tr("Change cover");
+                            icon-size: Size.icon-small;
+                            clicked => { LibraryState.pick-playlist-cover(); }
+                        }
+                    }
+                    if root.is-playlist && LibraryState.detail-custom-cover: VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.close;
+                            label: @tr("Use the first song's cover");
+                            icon-size: Size.icon-small;
+                            clicked => { LibraryState.reset-playlist-cover(); }
+                        }
+                    }
+                    if root.is-playlist && !root.compact: TextButton {
+                        icon: Icons.trash;
+                        text: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
+                        warning: root.confirm-delete;
+                        clicked => {
+                            if root.confirm-delete {
+                                LibraryState.delete-playlist();
+                            } else {
+                                root.confirm-delete = true;
+                            }
+                        }
+                    }
+                    if root.is-playlist && root.compact: VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.trash;
+                            label: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
+                            active: root.confirm-delete;
+                            active-color: Palette.danger;
+                            icon-size: Size.icon-small;
+                            clicked => {
+                                if root.confirm-delete {
+                                    LibraryState.delete-playlist();
+                                } else {
+                                    root.confirm-delete = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        SongList {
+            vertical-stretch: 1;
+            songs: LibraryState.detail-tracks;
+            kind: SongListKind.detail;
+            fade-edges: false;
+            show-album: LibraryState.detail != DetailKind.album;
+        }
+    }
+}
+
+export component FavoritesView inherits VerticalLayout {
+    if LibraryState.favorites.length > 0: SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.favorites;
+        kind: SongListKind.favorites;
+    }
+    if LibraryState.favorites.length == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.favorites;
+        title: @tr("No favorites yet");
+        hint: @tr("Press the heart on any song to keep it here.");
+    }
+}
+
+export component SearchView inherits VerticalLayout {
+    if LibraryState.search-results.length > 0: SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.search-results;
+        kind: SongListKind.search;
+    }
+    if LibraryState.search-results.length == 0: LibraryEmpty {
+        vertical-stretch: 1;
+        icon: Icons.search;
+        title: @tr("No matches");
+        hint: @tr("Try fewer or different words.");
+    }
+}

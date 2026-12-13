@@ -1,0 +1,198 @@
+// The window has no native frame: this file draws its title bar (drag area
+// plus minimize, maximize and close in the app's colors) and the invisible
+// band along the edges that resizes it. The window work itself is done in
+// Rust (window_chrome.rs).
+
+import { Palette, Space, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+
+// Edge or corner grabbed to resize the window.
+export enum ResizeEdge {
+    north, south, east, west, north-east, north-west, south-east, south-west
+}
+
+export global WindowChrome {
+    // Kept in sync by Rust when the window is maximized or restored, also
+    // through Windows shortcuts and snapping.
+    in-out property <bool> maximized;
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback resize(ResizeEdge);
+}
+
+component CaptionButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> danger;
+    callback clicked();
+
+    width: Size.titlebar-button-width;
+    height: Size.titlebar-height;
+    background: touch.pressed
+        ? (root.danger ? Palette.titlebar-close-hover.darker(0.15) : Palette.pressed-overlay)
+        : touch.has-hover
+        ? (root.danger ? Palette.titlebar-close-hover : Palette.hover-overlay)
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: root.icon;
+        width: Size.titlebar-icon;
+        height: Size.titlebar-icon;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: root.danger && touch.has-hover ? Palette.titlebar-close-icon
+            : touch.has-hover ? Palette.icon-hover
+            : Palette.icon-idle;
+        animate colorize { duration: Motion.fast; }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <string> title;
+
+    height: Size.titlebar-height;
+    background: Palette.titlebar-background;
+
+    // Divider along the bottom edge, matching the rail's.
+    Rectangle {
+        y: parent.height - self.height;
+        height: Size.border;
+        background: Palette.rail-border;
+    }
+
+    // Drag area: a press that moves starts a native window move (so Windows
+    // snapping works); a double click maximizes or restores.
+    drag-area := TouchArea {
+        property <bool> moving;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.moving = false;
+            }
+        }
+        moved => {
+            if self.pressed && !self.moving {
+                self.moving = true;
+                WindowChrome.drag();
+            }
+        }
+        double-clicked => { WindowChrome.toggle-maximize(); }
+    }
+
+    HorizontalLayout {
+        padding-left: (Size.rail-width - Size.titlebar-logo) / 2;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../assets/app-icon.png");
+                width: Size.titlebar-logo;
+                height: Size.titlebar-logo;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        CaptionButton {
+            icon: Icons.window-minimize;
+            label: @tr("Minimize");
+            clicked => { WindowChrome.minimize(); }
+        }
+        CaptionButton {
+            icon: WindowChrome.maximized ? Icons.window-restore : Icons.window-maximize;
+            label: WindowChrome.maximized ? @tr("Restore") : @tr("Maximize");
+            clicked => { WindowChrome.toggle-maximize(); }
+        }
+        CaptionButton {
+            icon: Icons.close;
+            label: @tr("Close");
+            danger: true;
+            clicked => { WindowChrome.close(); }
+        }
+    }
+}
+
+component ResizeHandle inherits TouchArea {
+    in property <ResizeEdge> edge;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+            WindowChrome.resize(root.edge);
+        }
+    }
+}
+
+// Invisible band along the window's edges. Laid over everything; hidden
+// while maximized.
+export component ResizeFrame inherits Rectangle {
+    property <length> b: Size.resize-border;
+    property <length> c: Size.resize-corner;
+
+    if !WindowChrome.maximized: Rectangle {
+        ResizeHandle {
+            x: root.c; y: 0; width: root.width - 2 * root.c; height: root.b;
+            edge: ResizeEdge.north; mouse-cursor: ns-resize;
+        }
+        ResizeHandle {
+            x: root.c; y: root.height - root.b; width: root.width - 2 * root.c; height: root.b;
+            edge: ResizeEdge.south; mouse-cursor: ns-resize;
+        }
+        ResizeHandle {
+            x: 0; y: root.c; width: root.b; height: root.height - 2 * root.c;
+            edge: ResizeEdge.west; mouse-cursor: ew-resize;
+        }
+        ResizeHandle {
+            x: root.width - root.b; y: root.c; width: root.b; height: root.height - 2 * root.c;
+            edge: ResizeEdge.east; mouse-cursor: ew-resize;
+        }
+        // Corners: an L of `c` along each side, `b` thick.
+        ResizeHandle {
+            x: 0; y: 0; width: root.c; height: root.b;
+            edge: ResizeEdge.north-west; mouse-cursor: nwse-resize;
+        }
+        ResizeHandle {
+            x: 0; y: 0; width: root.b; height: root.c;
+            edge: ResizeEdge.north-west; mouse-cursor: nwse-resize;
+        }
+        ResizeHandle {
+            x: root.width - root.c; y: 0; width: root.c; height: root.b;
+            edge: ResizeEdge.north-east; mouse-cursor: nesw-resize;
+        }
+        ResizeHandle {
+            x: root.width - root.b; y: 0; width: root.b; height: root.c;
+            edge: ResizeEdge.north-east; mouse-cursor: nesw-resize;
+        }
+        ResizeHandle {
+            x: 0; y: root.height - root.b; width: root.c; height: root.b;
+            edge: ResizeEdge.south-west; mouse-cursor: nesw-resize;
+        }
+        ResizeHandle {
+            x: 0; y: root.height - root.c; width: root.b; height: root.c;
+            edge: ResizeEdge.south-west; mouse-cursor: nesw-resize;
+        }
+        ResizeHandle {
+            x: root.width - root.c; y: root.height - root.b; width: root.c; height: root.b;
+            edge: ResizeEdge.south-east; mouse-cursor: nwse-resize;
+        }
+        ResizeHandle {
+            x: root.width - root.b; y: root.height - root.c; width: root.b; height: root.c;
+            edge: ResizeEdge.south-east; mouse-cursor: nwse-resize;
+        }
+    }
+}

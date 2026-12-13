@@ -1,0 +1,145 @@
+// Icon rail on the left edge. The gold cursor glides to the entry under the
+// mouse and rests on the current section.
+
+import { Palette, Space, Radius, Size, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { View, NavEntry, Navigation } from "../navigation.slint";
+import { Cursor } from "menu_window.slint";
+
+component RailButton inherits Rectangle {
+    in property <NavEntry> entry;
+    in property <bool> active;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    width: Size.rail-item;
+    height: Size.rail-item;
+    border-radius: Radius.medium;
+    // The gold cursor alone marks the current entry.
+    background: touch.pressed ? Palette.pressed-overlay : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: entry.label;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: entry.icon;
+        width: Size.icon;
+        height: Size.icon;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: active ? Palette.icon-active : touch.has-hover ? Palette.icon-hover : Palette.icon-idle;
+        animate colorize { duration: Motion.fast; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <View> current-view;
+    // Entry under the mouse (index in `Navigation.primary`, -2 = settings,
+    // -1 = none) and where its label should appear.
+    out property <int> hover-index: -1;
+    out property <string> hover-label: hover-index == -2 ? Navigation.settings.label
+        : hover-index >= 0 ? Navigation.primary[hover-index].label
+        : "";
+    out property <length> hover-y: root.entry-y(hover-index);
+
+    property <length> step: Size.rail-item + Space.sm;
+    property <int> active-index: root.current-view == View.settings ? -2 : Navigation.index(root.current-view);
+    property <int> pointed-index: root.hover-index != -1 ? root.hover-index : root.active-index;
+
+    // Top of an entry inside the rail.
+    pure function entry-y(index: int) -> length {
+        if index == -2 {
+            return settings.y;
+        }
+        return nav.y + index * root.step;
+    }
+
+    width: Size.rail-width;
+    background: Palette.rail-background;
+
+    // Divider on the right edge.
+    Rectangle {
+        x: parent.width - self.width;
+        width: Size.border;
+        background: Palette.rail-border;
+    }
+
+    VerticalLayout {
+        padding-top: Space.xl;
+        padding-bottom: Space.lg;
+        alignment: start;
+        spacing: Space.xl;
+
+        // App mark: a framed disc plate.
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: Size.logo;
+                height: Size.logo;
+                border-radius: Radius.small;
+                border-width: Size.border;
+                border-color: Palette.menu-frame-outer;
+                Image {
+                    source: Icons.albums;
+                    width: Size.icon;
+                    height: Size.icon;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Palette.text-primary;
+                }
+            }
+        }
+
+        nav := VerticalLayout {
+            spacing: Space.sm;
+            for entry[index] in Navigation.primary: HorizontalLayout {
+                alignment: center;
+                RailButton {
+                    entry: entry;
+                    active: root.current-view == entry.view;
+                    clicked => { root.current-view = entry.view; }
+                    changed hovered => {
+                        if self.hovered {
+                            root.hover-index = index;
+                        } else if root.hover-index == index {
+                            root.hover-index = -1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    settings := HorizontalLayout {
+        y: parent.height - self.height - Space.lg;
+        height: Size.rail-item;
+        alignment: center;
+        RailButton {
+            entry: Navigation.settings;
+            active: root.current-view == View.settings;
+            clicked => { root.current-view = View.settings; }
+            changed hovered => {
+                if self.hovered {
+                    root.hover-index = -2;
+                } else if root.hover-index == -2 {
+                    root.hover-index = -1;
+                }
+            }
+        }
+    }
+
+    // The gliding cursor, pointing at the entry.
+    Cursor {
+        x: 0;
+        y: root.entry-y(root.pointed-index) + (Size.rail-item - self.height) / 2;
+        active: true;
+        animate y { duration: Motion.cursor; easing: ease-out-quart; }
+    }
+}

@@ -1,0 +1,115 @@
+// Framed cover art and the cover tile used on shelves and grids.
+
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { AlbumCardData } from "../library_state.slint";
+import { Cursor } from "menu_window.slint";
+
+// Cover art inside a hairline frame; an indigo plate with a disc when the
+// collection has no art.
+export component CoverImage inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-cover;
+    in property <length> placeholder-size: Size.icon-hero;
+
+    border-radius: Radius.tiny;
+    clip: true;
+    background: Palette.cover-placeholder;
+
+    if !root.has-cover: Image {
+        source: Icons.albums;
+        width: root.placeholder-size;
+        height: root.placeholder-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: Palette.icon-idle;
+    }
+    if root.has-cover: Image {
+        source: root.source;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+
+    @children
+
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-width: Size.border;
+        border-color: Palette.cover-frame;
+    }
+}
+
+// Cover with title and subtitle. On hover the gold cursor frames the cover
+// and points at the title. Opening it leads to its page (and Play).
+export component AlbumCard inherits Rectangle {
+    in property <AlbumCardData> data;
+    in property <length> size: Size.card-target;
+    // Drawn with the cursor (keyboard or hover elsewhere).
+    in property <bool> selected;
+    callback clicked();
+
+    property <bool> hovered: touch.has-hover;
+    property <bool> pointed: root.hovered || root.selected;
+
+    width: size;
+    height: layout.preferred-height;
+
+    accessible-role: button;
+    accessible-label: data.artist == "" ? data.title : data.title + ", " + data.artist;
+    accessible-action-default => { root.clicked(); }
+
+    layout := VerticalLayout {
+        spacing: Space.sm;
+        CoverImage {
+            width: root.size;
+            height: root.size;
+            source: root.data.cover;
+            has-cover: root.data.has-cover;
+            opacity: touch.pressed ? Opacity.pressed : 1.0;
+
+            // Cursor frame
+            Rectangle {
+                border-radius: Radius.tiny;
+                border-width: Size.cursor-frame;
+                border-color: Palette.gold;
+                opacity: root.pointed ? 1 : 0;
+                animate opacity { duration: Motion.cursor; }
+            }
+        }
+
+        // Title with the cursor gliding in from the left.
+        Rectangle {
+            height: title.preferred-height;
+            Cursor {
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                active: root.pointed;
+            }
+            title := Text {
+                x: root.pointed ? Size.cursor + Space.xs : 0;
+                width: parent.width - self.x;
+                text: root.data.title;
+                font-size: Typography.body;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+                overflow: elide;
+                animate x { duration: Motion.cursor; easing: ease-out-quart; }
+            }
+        }
+        Text {
+            text: root.data.year == "" ? root.data.artist
+                : root.data.artist == "" ? root.data.year
+                : root.data.artist + " · " + root.data.year;
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+}

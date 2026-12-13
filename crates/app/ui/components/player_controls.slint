@@ -1,0 +1,130 @@
+// Playback controls of the transport strip: transport keys, progress row,
+// volume and favorite toggle.
+
+import { Palette, Space, Size, Typography } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState, RepeatMode } from "../player_state.slint";
+import { IconButton, PlayButton } from "buttons.slint";
+import { Slider } from "slider.slint";
+
+export component TransportButtons inherits HorizontalLayout {
+    // Hides shuffle and repeat when space is short.
+    in property <bool> compact;
+
+    alignment: center;
+    spacing: Space.sm;
+
+    if !root.compact: VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.shuffle;
+            label: @tr("Shuffle");
+            active: PlayerState.shuffle;
+            icon-size: Size.icon-small;
+            clicked => { PlayerState.toggle-shuffle(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.previous;
+            label: @tr("Previous");
+            enabled: PlayerState.has-track;
+            clicked => { PlayerState.previous(); }
+        }
+    }
+    PlayButton {
+        icon: PlayerState.playing ? Icons.pause : Icons.play;
+        label: PlayerState.playing ? @tr("Pause") : @tr("Play");
+        enabled: PlayerState.has-track;
+        clicked => { PlayerState.toggle-play(); }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.next;
+            label: @tr("Next");
+            enabled: PlayerState.has-track;
+            clicked => { PlayerState.next(); }
+        }
+    }
+    if !root.compact: VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: PlayerState.repeat == RepeatMode.one ? Icons.repeat-one : Icons.repeat;
+            label: PlayerState.repeat == RepeatMode.off ? @tr("Repeat: off")
+                : PlayerState.repeat == RepeatMode.one ? @tr("Repeat: this song")
+                : @tr("Repeat: all");
+            active: PlayerState.repeat != RepeatMode.off;
+            icon-size: Size.icon-small;
+            clicked => { PlayerState.cycle-repeat(); }
+        }
+    }
+}
+
+export component ProgressRow inherits HorizontalLayout {
+    spacing: Space.md;
+
+    Text {
+        width: Size.time-label-width;
+        text: PlayerState.format-time(progress.dragging
+            ? progress.shown * PlayerState.duration
+            : PlayerState.position);
+        font-family: Typography.number-family;
+        font-size: Typography.caption;
+        color: Palette.text-secondary;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    progress := Slider {
+        horizontal-stretch: 1;
+        label: @tr("Seek");
+        enabled: PlayerState.has-track && PlayerState.duration > 0;
+        value: PlayerState.duration > 0 ? PlayerState.position / PlayerState.duration : 0;
+        committed(fraction) => { PlayerState.seek(fraction * PlayerState.duration); }
+    }
+    Text {
+        width: Size.time-label-width;
+        text: PlayerState.duration > 0 ? PlayerState.format-time(PlayerState.duration) : "";
+        font-family: Typography.number-family;
+        font-size: Typography.caption;
+        color: Palette.text-secondary;
+        vertical-alignment: center;
+    }
+}
+
+export component VolumeControl inherits HorizontalLayout {
+    // Only the mute key when space is short.
+    in property <bool> compact;
+    spacing: Space.xs;
+
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: PlayerState.muted || PlayerState.volume <= 0 ? Icons.volume-mute : Icons.volume;
+            label: PlayerState.muted ? @tr("Unmute") : @tr("Mute");
+            icon-size: Size.icon-small;
+            clicked => { PlayerState.toggle-mute(); }
+        }
+    }
+    if !root.compact: VerticalLayout {
+        alignment: center;
+        Slider {
+            width: Size.volume-slider-width;
+            label: @tr("Volume");
+            fill: Palette.slider-level;
+            value: PlayerState.muted ? 0 : PlayerState.volume;
+            moved(value) => { PlayerState.set-volume(value); }
+            committed(value) => { PlayerState.set-volume(value); }
+        }
+    }
+}
+
+export component FavoriteButton inherits IconButton {
+    icon: PlayerState.is-favorite ? Icons.favorite-filled : Icons.favorites;
+    label: PlayerState.is-favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+    active: PlayerState.is-favorite;
+    enabled: PlayerState.has-track;
+    icon-size: Size.icon-small;
+    clicked => { PlayerState.toggle-favorite-current(); }
+}

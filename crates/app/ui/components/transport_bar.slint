@@ -1,0 +1,134 @@
+// Transport strip along the bottom: now playing, keys with progress, volume.
+// Sides keep a bounded width; the middle takes the rest and centers the
+// controls, so the strip reflows from narrow to very wide windows. A click
+// on the song (cover and name) opens or closes the expanded now playing.
+
+import { Palette, Space, Size, Typography, Radius, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
+import { CoverImage } from "album_card.slint";
+import { TransportButtons, ProgressRow, VolumeControl, FavoriteButton } from "player_controls.slint";
+
+export component TransportBar inherits Rectangle {
+    in property <bool> compact;
+
+    height: Size.transport-height;
+    background: Palette.menu-fill;
+
+    // Double rule along the top edge (the frame of the strip).
+    Rectangle {
+        y: 0;
+        height: Size.border;
+        background: Palette.menu-frame-outer;
+    }
+    Rectangle {
+        y: Size.frame-gap;
+        height: Size.border;
+        background: Palette.menu-frame-inner;
+    }
+
+    HorizontalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+        padding-top: Size.frame-gap;
+        spacing: Space.xl;
+
+        // Now playing: opens the expanded view.
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: Size.transport-info-min;
+            max-width: Size.transport-info-max;
+            border-radius: Radius.small;
+            background: zone.has-hover && PlayerState.has-track ? Palette.row-hover : transparent;
+            animate background { duration: Motion.fast; }
+
+            accessible-role: button;
+            accessible-enabled: PlayerState.has-track;
+            accessible-label: PlayerState.expanded ? @tr("Close now playing") : @tr("Open now playing");
+            accessible-action-default => { PlayerState.set-expanded(!PlayerState.expanded); }
+
+        HorizontalLayout {
+            padding: Space.xs;
+            spacing: Space.md;
+            VerticalLayout {
+                alignment: center;
+                CoverImage {
+                    width: Size.transport-cover;
+                    height: Size.transport-cover;
+                    source: PlayerState.cover;
+                    has-cover: PlayerState.has-cover;
+                    placeholder-size: Size.icon;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: Space.xxs;
+                horizontal-stretch: 1;
+                Text {
+                    text: PlayerState.has-track ? PlayerState.title : @tr("Nothing playing");
+                    font-size: Typography.body;
+                    font-weight: Typography.semibold;
+                    color: PlayerState.has-track ? Palette.text-primary : Palette.text-muted;
+                    overflow: elide;
+                }
+                Text {
+                    text: PlayerState.subtitle;
+                    visible: PlayerState.has-track && PlayerState.subtitle != "";
+                    font-size: Typography.caption;
+                    color: Palette.text-secondary;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: PlayerState.expanded ? Icons.chevron-down : Icons.chevron-up;
+                    width: Size.icon-small;
+                    height: Size.icon-small;
+                    colorize: zone.has-hover ? Palette.icon-hover : Palette.icon-idle;
+                    opacity: PlayerState.has-track && (zone.has-hover || PlayerState.expanded) ? 1 : 0;
+                    animate opacity { duration: Motion.fast; }
+                }
+            }
+        }
+
+            zone := TouchArea {
+                enabled: PlayerState.has-track;
+                mouse-cursor: pointer;
+                clicked => { PlayerState.set-expanded(!PlayerState.expanded); }
+            }
+        }
+
+        // Keys and progress, centered in whatever width is left.
+        Rectangle {
+            horizontal-stretch: 2;
+            min-width: Size.transport-controls-min;
+            VerticalLayout {
+                width: min(parent.width, Size.transport-controls-max);
+                height: parent.height;
+                x: (parent.width - self.width) / 2;
+                alignment: center;
+                spacing: Space.xxs;
+                TransportButtons {
+                    compact: root.compact;
+                }
+                ProgressRow { }
+            }
+        }
+
+        // Favorite and volume
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            max-width: Size.transport-info-max;
+            alignment: end;
+            spacing: Space.xs;
+            VerticalLayout {
+                alignment: center;
+                FavoriteButton { }
+            }
+            VolumeControl {
+                compact: root.compact;
+            }
+        }
+    }
+}

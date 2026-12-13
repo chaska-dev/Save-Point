@@ -1,0 +1,419 @@
+// theme.slint — single source of truth for every visual value.
+//
+// World: the music room of a game. By default a deep indigo ground on one
+// tonal ramp, menu windows with a double hairline frame and small corners,
+// warm parchment text, and one gold reserved for the selection cursor, the
+// song that is playing and progress. Every other color comes from cover art.
+// The user can switch the scheme (indigo, light, dark, black) and recolor
+// the accent and the controls; all of it is derived in this file.
+//
+// Colors, radii, spacing, typography, sizes and motion live here and nowhere
+// else. Color literals accept alpha as #rrggbbaa.
+
+// ---------------------------------------------------------------------------
+// Color schemes and user accents
+// ---------------------------------------------------------------------------
+// Indigo is the original music room; light is parchment paper; dark is
+// neutral graphite; black is pure black for OLED screens.
+export enum AppScheme { indigo, light, dark, black }
+
+// Chosen in Settings and set from Rust at startup. Every color below is
+// derived from these.
+export global Theme {
+    in-out property <AppScheme> scheme: AppScheme.indigo;
+    // The one accent: cursor, playing song, progress, selection.
+    in-out property <color> accent: #f2c14e;
+    // Controls (primary buttons, play key, sliders, switches) follow the
+    // scheme's text color unless the user picks a color for them.
+    in-out property <bool> custom-controls: false;
+    in-out property <color> controls: #ece6d6;
+    // Readable text/icon color on top of `controls` (set from Rust).
+    in-out property <color> on-controls: #0e1630;
+
+    // Value for the current scheme, in enum order.
+    public pure function pick(indigo: color, light: color, dark: color, black: color) -> color {
+        if self.scheme == AppScheme.light {
+            return light;
+        }
+        if self.scheme == AppScheme.dark {
+            return dark;
+        }
+        if self.scheme == AppScheme.black {
+            return black;
+        }
+        indigo
+    }
+}
+
+// Preset swatches offered in Settings, plus the defaults.
+export global AccentPresets {
+    out property <color> default-accent: #f2c14e;
+    out property <[color]> accents: [
+        #f2c14e, #ff8f5a, #ff6b8b, #d580ff, #8f9bff, #4fc3f7, #4dd6b0, #9ccc65
+    ];
+    out property <[color]> controls: [
+        #ece6d6, #f2c14e, #ff8f5a, #ff6b8b, #d580ff, #8f9bff, #4fc3f7, #4dd6b0
+    ];
+}
+
+// Fixed colors for the scheme picker's miniatures (one per scheme, in enum
+// order), so each card shows its own scheme whatever is active.
+export global SchemePreview {
+    out property <[color]> ground: [#0a1024, #f1ebdd, #121215, #000000];
+    out property <[color]> rail: [#070b1a, #e9e2d1, #0c0c0e, #000000];
+    out property <[color]> menu: [#1a2550, #fffcf5, #232329, #121212];
+    out property <[color]> frame: [#4a5e9c, #b3a787, #5d5d69, #555555];
+    out property <[color]> text: [#ece6d6, #1d1a14, #ececec, #f0f0f0];
+}
+
+// ---------------------------------------------------------------------------
+// Tonal ramp (ground darkest first; paper-light in the light scheme).
+// Everything else is built from it.
+// ---------------------------------------------------------------------------
+export global Ramp {
+    out property <color> ink-0: Theme.pick(#070b1a, #fdfaf3, #0c0c0e, #000000);
+    out property <color> ink-1: Theme.pick(#0a1024, #f1ebdd, #121215, #000000);
+    out property <color> ink-2: Theme.pick(#0e1630, #e9e2d1, #17171b, #0a0a0a);
+    out property <color> ink-3: Theme.pick(#131c3c, #e1d9c5, #1c1c21, #101010);
+    out property <color> ink-4: Theme.pick(#182348, #d8cfb9, #222228, #161616);
+    out property <color> ink-5: Theme.pick(#1d2a52, #cdc3aa, #2a2a31, #1e1e1e);
+    out property <color> ink-6: Theme.pick(#26356a, #bcb196, #34343d, #2a2a2a);
+    out property <color> ink-7: Theme.pick(#34477f, #a3977a, #45454f, #3a3a3a);
+    out property <color> ink-8: Theme.pick(#4a5e9c, #887c5f, #5d5d69, #555555);
+}
+
+// ---------------------------------------------------------------------------
+// Colors
+// ---------------------------------------------------------------------------
+export global Palette {
+    // Ground
+    out property <brush> window-background: Ramp.ink-1;
+    out property <color> rail-background: Theme.pick(Ramp.ink-0, #e9e2d1, Ramp.ink-0, Ramp.ink-0);
+    out property <color> rail-border: Ramp.ink-5;
+
+    // Window title bar (the app draws its own).
+    out property <color> titlebar-background: self.rail-background;
+    out property <color> titlebar-close-hover: Theme.pick(#c4314b, #c42b1c, #c42b1c, #c42b1c);
+    out property <color> titlebar-close-icon: #ffffff;
+
+    // Menu windows: a soft top-lit fill inside a double hairline frame.
+    out property <brush> menu-fill: @linear-gradient(180deg,
+        Theme.pick(#1a2550, #fffcf5, #232329, #121212) 0%,
+        Theme.pick(#131c3e, #f6f0e2, #1b1b20, #0b0b0b) 100%);
+    out property <color> menu-frame-outer: Theme.pick(Ramp.ink-8, #b3a787, Ramp.ink-8, Ramp.ink-8);
+    out property <color> menu-frame-inner: Theme.pick(Ramp.ink-7, #d6ccb3, Ramp.ink-7, Ramp.ink-7);
+    out property <color> menu-shadow: Theme.pick(#03061280, #5a4a2a2e, #00000080, #00000099);
+    out property <color> rule: Ramp.ink-6;
+    // Flat fill for boxes whose content is revealed by a wipe.
+    out property <color> menu-solid: Theme.pick(#172147, #faf6ec, #1f1f24, #0e0e0e);
+
+    // Text (parchment on indigo, ink on paper)
+    out property <color> text-primary: Theme.pick(#ece6d6, #1d1a14, #ececec, #f0f0f0);
+    out property <color> text-secondary: Theme.pick(#aeb5cc, #4f4a3e, #b4b4bc, #b0b0b0);
+    out property <color> text-muted: Theme.pick(#8a94b6, #6b6453, #8c8c96, #868686);
+    // Text and icons on a primary plate (buttons, play key, switch on).
+    out property <color> text-on-light: Theme.custom-controls
+        ? Theme.on-controls
+        : Theme.pick(#0e1630, #f8f4ea, #121215, #000000);
+
+    // The one accent: cursor, playing song, progress. User-chosen.
+    out property <color> gold: Theme.accent;
+    out property <color> gold-soft: Theme.accent.with-alpha(0.08);
+
+    // Icons
+    out property <color> icon-idle: Theme.pick(#7c88ae, #7a7160, #85858f, #7a7a7a);
+    out property <color> icon-hover: Theme.pick(#d3d6e2, #2e2a20, #d8d8de, #dcdcdc);
+    out property <color> icon-active: self.text-primary;
+    out property <color> ink-disabled: Theme.pick(Ramp.ink-8, #bcb196, Ramp.ink-8, Ramp.ink-8);
+
+    // Interaction overlays
+    out property <color> hover-overlay: Theme.pick(#ffffff0d, #2a20100f, #ffffff0d, #ffffff12);
+    out property <color> pressed-overlay: Theme.pick(#ffffff17, #2a20101c, #ffffff17, #ffffff1c);
+    out property <color> row-hover: Theme.pick(#ffffff0a, #2a20100a, #ffffff0a, #ffffff0d);
+
+    // Buttons (primary plate follows the controls color)
+    out property <color> button-primary: Theme.custom-controls ? Theme.controls : self.text-primary;
+    out property <color> button-primary-hover: Theme.custom-controls
+        ? (Theme.scheme == AppScheme.light ? Theme.controls.darker(0.12) : Theme.controls.brighter(0.12))
+        : Theme.pick(#fff8e8, #3a3428, #ffffff, #ffffff);
+    out property <color> button-border: Ramp.ink-7;
+    out property <color> button-border-hover: self.text-primary.with-alpha(0.5);
+
+    // Inputs
+    out property <color> input-background: Ramp.ink-0;
+    out property <color> input-border: Ramp.ink-6;
+    out property <color> input-focus: self.text-primary.with-alpha(0.7);
+    out property <color> selection: Theme.accent.with-alpha(0.35);
+
+    // Scroll bars
+    out property <color> scroll-rail: Ramp.ink-4;
+    out property <color> scroll-thumb: Ramp.ink-8;
+    out property <color> scroll-thumb-active: self.text-primary.with-alpha(0.7);
+    // Edges of a scrolling list fade into the ground.
+    out property <brush> fade-top: @linear-gradient(180deg, Ramp.ink-1 0%, Ramp.ink-1.with-alpha(0) 100%);
+    out property <brush> fade-bottom: @linear-gradient(0deg, Ramp.ink-1 0%, Ramp.ink-1.with-alpha(0) 100%);
+
+    // Sliders
+    out property <color> slider-track: Ramp.ink-6;
+    out property <color> slider-level: self.button-primary;
+    out property <color> slider-knob: self.button-primary;
+
+    // Covers
+    out property <brush> cover-placeholder: @linear-gradient(135deg, Ramp.ink-6 0%, Ramp.ink-3 100%);
+    out property <color> cover-frame: Ramp.ink-7;
+    out property <color> cover-shade: Theme.pick(#070b1a99, #00000080, #00000099, #00000099);
+
+    // Library
+    out property <color> avatar-background: Ramp.ink-6;
+    out property <color> toggle-off: Ramp.ink-6;
+    out property <color> toggle-knob: self.text-primary;
+    out property <color> scan-track: Ramp.ink-5;
+
+    // Settings: ring around the chosen swatch.
+    out property <color> swatch-ring: self.text-primary;
+    out property <color> swatch-border: #00000033;
+
+    // Status (import results, errors)
+    out property <color> success: Theme.pick(#8fd6a8, #2e7d4f, #8fd6a8, #8fd6a8);
+    out property <color> danger: Theme.pick(#ff8a80, #c62828, #ff8a80, #ff8a80);
+    out property <color> error-text: Theme.pick(#ffd6d1, #8e1c12, #ffd6d1, #ffd6d1);
+    out property <color> error-border: self.danger.with-alpha(0.4);
+}
+
+// ---------------------------------------------------------------------------
+// Spacing scale
+// ---------------------------------------------------------------------------
+export global Space {
+    out property <length> xxs: 2px;
+    out property <length> xs: 4px;
+    out property <length> sm: 8px;
+    out property <length> md: 12px;
+    out property <length> lg: 16px;
+    out property <length> xl: 24px;
+    out property <length> xxl: 32px;
+    out property <length> xxxl: 48px;
+}
+
+// ---------------------------------------------------------------------------
+// Corner radii (small: menu windows, not pills)
+// ---------------------------------------------------------------------------
+export global Radius {
+    out property <length> tiny: 2px;
+    out property <length> small: 3px;
+    out property <length> medium: 4px;
+    out property <length> window: 6px;
+}
+
+// ---------------------------------------------------------------------------
+// Typography
+// ---------------------------------------------------------------------------
+export global Typography {
+    // System faces (Windows 10/11): Bahnschrift for headings, Segoe UI
+    // Variable for reading, Consolas for numbers (track numbers, times).
+    out property <string> family: "Segoe UI Variable Text";
+    out property <string> display-family: "Bahnschrift";
+    out property <string> number-family: "Consolas";
+
+    out property <length> caption: 12px;
+    out property <length> body: 14px;
+    out property <length> subtitle: 16px;
+    out property <length> title: 20px;
+    out property <length> headline: 28px;
+    out property <length> display: 36px;
+
+    out property <int> regular: 400;
+    out property <int> medium: 500;
+    out property <int> semibold: 600;
+    out property <int> bold: 700;
+}
+
+// ---------------------------------------------------------------------------
+// Component and window sizes
+// ---------------------------------------------------------------------------
+export global Size {
+    // Window
+    out property <length> window-default-width: 1280px;
+    out property <length> window-default-height: 800px;
+    out property <length> window-min-width: 760px;
+    out property <length> window-min-height: 560px;
+    // Below this window width the layout turns compact.
+    out property <length> compact-width: 1100px;
+    // Below this window height too (so Home shows its shelf above the fold).
+    out property <length> compact-height: 860px;
+
+    // Rail
+    out property <length> rail-width: 64px;
+    out property <length> rail-item: 44px;
+    out property <length> logo: 32px;
+
+    // Icons
+    out property <length> icon-small: 16px;
+    out property <length> icon: 20px;
+    out property <length> icon-large: 32px;
+    out property <length> icon-hero: 40px;
+    out property <length> cursor: 16px;
+
+    // Lines
+    out property <length> border: 1px;
+    out property <length> frame-gap: 4px;
+    out property <length> focus-ring: 2px;
+    out property <length> shadow-offset: 6px;
+    out property <length> shadow-blur: 18px;
+
+    // Title bar drawn by the app (the window has no native frame): caption
+    // buttons and the invisible band along the edges that resizes it.
+    out property <length> titlebar-height: 32px;
+    out property <length> titlebar-button-width: 46px;
+    out property <length> titlebar-icon: 12px;
+    out property <length> titlebar-logo: 16px;
+    out property <length> resize-border: 5px;
+    out property <length> resize-corner: 12px;
+
+    // Header
+    out property <length> header-height: 40px;
+    out property <length> search-width: 320px;
+    out property <length> search-min-width: 180px;
+    out property <length> scan-status-width: 220px;
+    out property <length> scan-status-min-width: 120px;
+
+    // Buttons
+    out property <length> icon-button: 32px;
+    out property <length> play-button: 40px;
+    out property <length> button-height: 34px;
+
+    // Transport strip
+    out property <length> transport-height: 76px;
+    out property <length> transport-cover: 48px;
+    out property <length> transport-info-min: 140px;
+    out property <length> transport-info-max: 340px;
+    out property <length> transport-controls-min: 280px;
+    out property <length> transport-controls-max: 620px;
+    out property <length> volume-slider-width: 96px;
+    out property <length> time-label-width: 52px;
+
+    // Scroll bars
+    out property <length> scroll-hit-width: 12px;
+    out property <length> scroll-rail: 3px;
+    out property <length> scroll-thumb-wide: 7px;
+    out property <length> scroll-thumb-min: 32px;
+    // Room kept between content and the bar.
+    out property <length> scroll-gutter: 16px;
+    // Depth of the fade over the top and bottom edges of a list.
+    out property <length> scroll-fade: 40px;
+
+    // Sliders
+    out property <length> slider-hit-height: 16px;
+    out property <length> slider-track: 4px;
+    out property <length> slider-knob: 10px;
+
+    // Lists
+    out property <length> row-height: 44px;
+    out property <length> row-cursor-width: 18px;
+    // Hover actions (play next, favorite, add) plus the favorite marker.
+    out property <length> row-actions-width: 104px;
+    out property <length> row-number-width: 44px;
+    out property <length> row-duration-width: 52px;
+    out property <length> column-header-height: 28px;
+    // Windows narrower than this drop the album column of song lists.
+    out property <length> album-column-window-min: 940px;
+    // Rows moved by Page Up / Page Down.
+    out property <int> page-rows: 10;
+    // Dragging rows: distance before a press becomes a drag, the band near
+    // the top and bottom edges that scrolls the list, the scroll per tick
+    // and the gold line where the row will land.
+    out property <length> drag-threshold: 6px;
+    out property <length> drag-edge: 56px;
+    out property <length> drag-scroll-step: 14px;
+    out property <length> drop-line: 2px;
+
+    // Covers and shelves
+    // Grid columns aim at this cover size and stretch to fill the row.
+    out property <length> card-target: 200px;
+    out property <length> feature-cover: 280px;
+    out property <length> feature-cover-compact: 160px;
+    out property <length> detail-cover: 240px;
+    out property <length> detail-cover-compact: 140px;
+    out property <length> cursor-frame: 2px;
+
+    // Home
+    out property <int> feature-rows: 5;
+    out property <int> feature-rows-compact: 4;
+    out property <length> feature-row-height: 30px;
+    out property <length> feature-number-width: 64px;
+    out property <length> feature-artist-max: 320px;
+    out property <int> shelf-rows: 2;
+
+    // Library
+    out property <length> avatar: 36px;
+    out property <length> folder-row-height: 48px;
+    out property <length> scan-bar-height: 3px;
+    out property <length> empty-state-width: 440px;
+
+    // Import
+    out property <length> import-row-height: 40px;
+    out property <length> import-bar-height: 6px;
+    out property <length> status-dot: 8px;
+
+    // Toggle switch
+    out property <length> toggle-width: 40px;
+    out property <length> toggle-height: 22px;
+    out property <length> toggle-knob: 14px;
+
+    // Sort menu
+    out property <length> sort-menu-width: 200px;
+
+    // Expanded now-playing view: largest cover, room kept under it for the
+    // song's name and keys, the queue column and the narrowest window that
+    // still shows it.
+    out property <length> now-playing-cover: 400px;
+    out property <length> now-playing-cover-min: 160px;
+    out property <length> now-playing-info-room: 150px;
+    out property <length> now-playing-queue-width: 440px;
+    out property <length> now-playing-queue-window-min: 980px;
+
+    // Settings: color swatches and the hex field.
+    out property <length> swatch: 28px;
+    out property <length> swatch-ring: 2px;
+    out property <length> hex-field-width: 120px;
+    out property <length> scheme-card-width: 132px;
+    out property <length> scheme-card-height: 72px;
+
+    // Text box (track announcement) and notifications
+    out property <length> textbox-width: 440px;
+    out property <length> toast-width: 380px;
+}
+
+// ---------------------------------------------------------------------------
+// Opacity levels
+// ---------------------------------------------------------------------------
+export global Opacity {
+    out property <float> disabled: 0.4;
+    out property <float> pressed: 0.85;
+    // The row being dragged.
+    out property <float> dragged: 0.45;
+}
+
+// ---------------------------------------------------------------------------
+// Layout proportions (relative column widths)
+// ---------------------------------------------------------------------------
+export global Columns {
+    out property <float> song-title: 3;
+    out property <float> song-album: 2;
+}
+
+// ---------------------------------------------------------------------------
+// Animation timings
+// ---------------------------------------------------------------------------
+export global Motion {
+    out property <duration> fast: 120ms;
+    out property <duration> normal: 200ms;
+    out property <duration> slow: 320ms;
+    // Cursor glide between rows, covers and rail entries.
+    out property <duration> cursor: 160ms;
+    // Text box: typing reveal, then how long it stays.
+    out property <duration> type-on: 900ms;
+    out property <duration> textbox-hold: 4200ms;
+    out property <duration> blink: 530ms;
+    // Auto-scroll tick while a dragged row sits near an edge.
+    out property <duration> drag-scroll-tick: 16ms;
+}

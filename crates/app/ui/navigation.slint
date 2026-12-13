@@ -1,0 +1,146 @@
+// Top-level views and their sidebar entries.
+
+import { Icons } from "icons.slint";
+
+export enum View {
+    home,
+    songs,
+    albums,
+    artists,
+    favorites,
+    playlists,
+    queue,
+    imports,
+    settings,
+}
+
+// Window facts that deep components need without measuring themselves
+// (measuring inside a layout would loop).
+export global Screen {
+    in-out property <length> width;
+}
+
+export struct NavEntry {
+    view: View,
+    icon: image,
+    label: string,
+    empty-hint: string,
+}
+
+export global Navigation {
+    out property <NavEntry> home: {
+        view: View.home,
+        icon: Icons.home,
+        label: @tr("Home"),
+        empty-hint: @tr("Your recent albums and favorites will show up here."),
+    };
+    out property <NavEntry> songs: {
+        view: View.songs,
+        icon: Icons.songs,
+        label: @tr("Songs"),
+        empty-hint: @tr("Add a music folder in Settings to fill your library."),
+    };
+    out property <NavEntry> albums: {
+        view: View.albums,
+        icon: Icons.albums,
+        label: @tr("Albums"),
+        empty-hint: @tr("Albums appear once your library is scanned."),
+    };
+    out property <NavEntry> artists: {
+        view: View.artists,
+        icon: Icons.artists,
+        label: @tr("Artists"),
+        empty-hint: @tr("Artists appear once your library is scanned."),
+    };
+    out property <NavEntry> favorites: {
+        view: View.favorites,
+        icon: Icons.favorites,
+        label: @tr("Favorites"),
+        empty-hint: @tr("Tap the heart on any song to keep it here."),
+    };
+    out property <NavEntry> playlists: {
+        view: View.playlists,
+        icon: Icons.playlists,
+        label: @tr("Playlists"),
+        empty-hint: @tr("Playlists you import keep their original order here."),
+    };
+    out property <NavEntry> queue: {
+        view: View.queue,
+        icon: Icons.queue,
+        label: @tr("Queue"),
+        empty-hint: @tr("Songs you queue up will be listed here."),
+    };
+    out property <NavEntry> imports: {
+        view: View.imports,
+        icon: Icons.download,
+        label: @tr("Import"),
+        empty-hint: @tr("Download your YouTube playlists into the library."),
+    };
+    out property <NavEntry> settings: {
+        view: View.settings,
+        icon: Icons.settings,
+        label: @tr("Settings"),
+        empty-hint: @tr("Music folders, volume and theme."),
+    };
+
+    // Entries at the top of the sidebar, in display order.
+    out property <[NavEntry]> primary: [home, playlists, albums, songs, artists, favorites, queue, imports];
+
+    // Position of a view in `primary`; -1 for settings.
+    public pure function index(view: View) -> int {
+        if view == View.home {
+            return 0;
+        }
+        if view == View.playlists {
+            return 1;
+        }
+        if view == View.albums {
+            return 2;
+        }
+        if view == View.songs {
+            return 3;
+        }
+        if view == View.artists {
+            return 4;
+        }
+        if view == View.favorites {
+            return 5;
+        }
+        if view == View.queue {
+            return 6;
+        }
+        if view == View.imports {
+            return 7;
+        }
+        return -1;
+    }
+
+    // Finds the entry describing a view.
+    public pure function entry(view: View) -> NavEntry {
+        if view == View.home {
+            return home;
+        }
+        if view == View.songs {
+            return songs;
+        }
+        if view == View.albums {
+            return albums;
+        }
+        if view == View.artists {
+            return artists;
+        }
+        if view == View.favorites {
+            return favorites;
+        }
+        if view == View.playlists {
+            return playlists;
+        }
+        if view == View.queue {
+            return queue;
+        }
+        if view == View.imports {
+            return imports;
+        }
+        return settings;
+    }
+}

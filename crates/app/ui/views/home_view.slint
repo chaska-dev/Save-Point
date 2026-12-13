@@ -1,0 +1,360 @@
+// Home: the feature window with the collection played last (framed cover,
+// numbered songs, Play), then shelves of covers that stretch to the width:
+// playlists first, then recent albums, then favorites.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState } from "../player_state.slint";
+import { LibraryState, SongListKind, SongRow, AlbumCardData } from "../library_state.slint";
+import { AlbumCard, CoverImage } from "../components/album_card.slint";
+import { MenuWindow, Cursor } from "../components/menu_window.slint";
+import { TextButton } from "../components/buttons.slint";
+import { TrackNumber } from "../components/song_list.slint";
+import { ScrollBar } from "../components/scroll_bar.slint";
+
+// One numbered song of the feature window; a click plays from it.
+component FeatureRow inherits Rectangle {
+    in property <SongRow> song;
+    in property <int> index;
+    in property <bool> show-artist;
+
+    height: Size.feature-row-height;
+    border-radius: Radius.small;
+    background: root.song.current ? Palette.gold-soft
+        : touch.has-hover ? Palette.row-hover
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: @tr("Play {}", root.song.title);
+    accessible-action-default => { LibraryState.play-from(SongListKind.feature, root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { LibraryState.play-from(SongListKind.feature, root.index); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.xs;
+        padding-right: Space.sm;
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Cursor {
+                active: touch.has-hover;
+            }
+        }
+        Text {
+            width: Size.feature-number-width;
+            text: @tr("No.{}", TrackNumber.format(root.index + 1));
+            font-family: Typography.number-family;
+            font-size: Typography.caption;
+            color: root.song.current ? Palette.gold : Palette.text-muted;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 3;
+            preferred-width: 0;
+            text: root.song.title;
+            font-size: Typography.body;
+            font-weight: root.song.current ? Typography.semibold : Typography.regular;
+            color: root.song.current ? Palette.gold : Palette.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.show-artist: Text {
+            horizontal-stretch: 2;
+            preferred-width: 0;
+            max-width: Size.feature-artist-max;
+            text: root.song.artist;
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: Size.row-duration-width;
+            text: root.song.duration;
+            font-family: Typography.number-family;
+            font-size: Typography.caption;
+            color: root.song.current ? Palette.gold : Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component FeatureWindow inherits MenuWindow {
+    in property <bool> compact;
+
+    property <length> cover: root.compact ? Size.feature-cover-compact : Size.feature-cover;
+    property <int> rows: min(LibraryState.feature-tracks.length,
+        root.compact ? Size.feature-rows-compact : Size.feature-rows);
+    property <int> more: LibraryState.feature-track-count - root.rows;
+
+    HorizontalLayout {
+        spacing: Space.xl;
+
+        VerticalLayout {
+            alignment: start;
+            CoverImage {
+                width: root.cover;
+                height: root.cover;
+                source: LibraryState.feature-cover;
+                has-cover: LibraryState.feature-has-cover;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Space.xs;
+
+            Text {
+                text: LibraryState.feature-title;
+                font-family: Typography.display-family;
+                font-size: root.compact ? Typography.title : Typography.headline;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: LibraryState.feature-subtitle;
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+
+            Rectangle {
+                height: Space.md;
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: Size.border;
+                    background: Palette.rule;
+                }
+            }
+
+            for song[index] in LibraryState.feature-tracks: FeatureRow {
+                visible: index < root.rows;
+                height: index < root.rows ? Size.feature-row-height : 0;
+                song: song;
+                index: index;
+                show-artist: !root.compact;
+            }
+
+            if root.more > 0: Text {
+                text: root.more == 1 ? @tr("…and 1 more song") : @tr("…and {} more songs", root.more);
+                font-size: Typography.caption;
+                color: more-touch.has-hover ? Palette.text-primary : Palette.text-muted;
+                accessible-role: button;
+                accessible-action-default => { LibraryState.open-feature(); }
+                more-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { LibraryState.open-feature(); }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: Space.md;
+            }
+
+            HorizontalLayout {
+                spacing: Space.sm;
+                alignment: start;
+                TextButton {
+                    primary: true;
+                    icon: Icons.play;
+                    text: @tr("Play");
+                    enabled: LibraryState.feature-track-count > 0;
+                    clicked => { LibraryState.play-from(SongListKind.feature, 0); }
+                }
+                TextButton {
+                    icon: Icons.shuffle;
+                    text: @tr("Shuffle");
+                    enabled: LibraryState.feature-track-count > 0;
+                    clicked => { LibraryState.shuffle-feature(); }
+                }
+                if !root.compact: TextButton {
+                    icon: Icons.songs;
+                    text: @tr("All songs");
+                    clicked => { LibraryState.open-feature(); }
+                }
+            }
+        }
+    }
+}
+
+// Shown before any music is indexed.
+component WelcomeWindow inherits MenuWindow {
+    callback open-imports();
+
+    inner-padding: Space.xxl;
+    inner-spacing: Space.md;
+
+    Text {
+        text: LibraryState.scanning ? @tr("Reading your music…") : @tr("No music yet");
+        font-family: Typography.display-family;
+        font-size: Typography.headline;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+    }
+    Text {
+        text: @tr("Add the folders where your music lives, or import a YouTube playlist. Nothing leaves this computer.");
+        font-size: Typography.subtitle;
+        color: Palette.text-secondary;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        padding-top: Space.sm;
+        spacing: Space.sm;
+        alignment: start;
+        TextButton {
+            primary: true;
+            icon: Icons.add;
+            text: @tr("Add music folder");
+            clicked => { LibraryState.add-folder(); }
+        }
+        TextButton {
+            icon: Icons.download;
+            text: @tr("Import a playlist");
+            clicked => { root.open-imports(); }
+        }
+    }
+}
+
+component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> action;
+    callback activated();
+
+    spacing: Space.md;
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.title;
+        font-family: Typography.display-family;
+        font-size: Typography.title;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+        vertical-alignment: center;
+    }
+    if root.action != "": Text {
+        text: root.action;
+        font-size: Typography.body;
+        color: action-touch.has-hover ? Palette.text-primary : Palette.text-secondary;
+        vertical-alignment: center;
+        animate color { duration: Motion.fast; }
+        accessible-role: button;
+        accessible-label: root.action;
+        accessible-action-default => { root.activated(); }
+        action-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.activated(); }
+        }
+    }
+}
+
+// Rows of covers. Columns follow the width and the covers stretch to fill
+// it, so there is never a ragged gap on the right.
+component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <string> action;
+    in property <[AlbumCardData]> cards;
+    in property <int> max-rows: 1;
+    callback activated();
+    callback card-clicked(int);
+
+    spacing: Space.lg;
+
+    SectionHeader {
+        title: root.title;
+        action: root.action;
+        activated => { root.activated(); }
+    }
+
+    strip := Rectangle {
+        property <int> columns: max(1, floor((self.width + Space.xl) / (Size.card-target + Space.xl)));
+        property <length> card: (self.width - (self.columns - 1) * Space.xl) / self.columns;
+        property <int> shown: min(root.cards.length, self.columns * root.max-rows);
+        property <int> rows: ceil(self.shown / self.columns);
+
+        height: grid.preferred-height;
+
+        // Positioned explicitly so the grid's width never feeds back into ours.
+        grid := VerticalLayout {
+            x: 0;
+            y: 0;
+            spacing: Space.xl;
+            for row in strip.rows: HorizontalLayout {
+                spacing: Space.xl;
+                alignment: start;
+                for column in strip.columns: AlbumCard {
+                    property <int> index: row * strip.columns + column;
+                    visible: self.index < strip.shown;
+                    size: strip.card;
+                    data: root.cards[self.index];
+                    clicked => { root.card-clicked(self.index); }
+                }
+            }
+        }
+    }
+}
+
+export component HomeView inherits Rectangle {
+    in property <bool> compact;
+    callback open-imports();
+    callback open-albums();
+    callback open-playlists();
+    callback open-favorites();
+
+    scroll := ScrollView {
+        x: 0;
+        width: parent.width - Size.scroll-gutter;
+        height: parent.height;
+        vertical-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            alignment: start;
+            spacing: Space.xxl;
+            padding-bottom: Space.xl;
+
+            if LibraryState.has-feature: FeatureWindow {
+                compact: root.compact;
+            }
+            if !LibraryState.has-feature: WelcomeWindow {
+                open-imports => { root.open-imports(); }
+            }
+
+            if LibraryState.home-shelf.length > 0: Shelf {
+                title: @tr("Collections");
+                action: LibraryState.playlists.length > 0 ? @tr("All playlists") : @tr("All albums");
+                cards: LibraryState.home-shelf;
+                max-rows: Size.shelf-rows;
+                activated => {
+                    if LibraryState.playlists.length > 0 {
+                        root.open-playlists();
+                    } else {
+                        root.open-albums();
+                    }
+                }
+                card-clicked(index) => { LibraryState.open-shelf(index); }
+            }
+
+            if LibraryState.favorite-cards.length > 0: Shelf {
+                title: @tr("Favorites");
+                action: @tr("See all");
+                cards: LibraryState.favorite-cards;
+                activated => { root.open-favorites(); }
+                card-clicked(index) => { LibraryState.play-from(SongListKind.favorites, index); }
+            }
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> scroll.content-y;
+        content-height: scroll.content-height;
+        visible-height: scroll.visible-height;
+    }
+}

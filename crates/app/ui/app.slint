@@ -1,0 +1,319 @@
+// Root window: icon rail on the left, header and current view on the right,
+// transport strip along the bottom, and the text box announcing each song.
+
+import { Palette, Space, Typography, Size, Radius, Opacity, Motion } from "theme.slint";
+import { View, Navigation, Screen } from "navigation.slint";
+import { PlayerState, RepeatMode, QueueRow } from "player_state.slint";
+import {
+    LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind, SongSort
+} from "library_state.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { SearchField } from "components/search_field.slint";
+import { TransportBar } from "components/transport_bar.slint";
+import { ErrorToast } from "components/toast.slint";
+import { TrackTextBox } from "components/text_box.slint";
+import { WindowFrame } from "components/menu_window.slint";
+import { TitleBar, ResizeFrame, WindowChrome, ResizeEdge } from "components/title_bar.slint";
+import { QueueView } from "views/queue_view.slint";
+import {
+    SongsView, AlbumsView, ArtistsView, DetailView, SearchView, FavoritesView, PlaylistsView
+} from "views/library_views.slint";
+import { HomeView } from "views/home_view.slint";
+import { SettingsView } from "views/settings_view.slint";
+import { ImportView } from "views/import_view.slint";
+import { NowPlayingView } from "views/now_playing_view.slint";
+import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "import_state.slint";
+import { AppearanceState } from "appearance_state.slint";
+import { Theme, AppScheme, AccentPresets } from "theme.slint";
+import { Palette as StdPalette } from "std-widgets.slint";
+
+export {
+    View, PlayerState, RepeatMode, QueueRow,
+    LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind, SongSort,
+    ImportState, ImportPhase, ImportRow, ImportRowKind,
+    WindowChrome, ResizeEdge, AppearanceState, Theme, AppScheme, AccentPresets
+}
+
+// Thin progress line with a status label, shown while scanning. Shrinks
+// with the header.
+component ScanIndicator inherits VerticalLayout {
+    min-width: Size.scan-status-min-width;
+    preferred-width: Size.scan-status-width;
+    max-width: Size.scan-status-width;
+    horizontal-stretch: 1;
+    spacing: Space.xs;
+    alignment: center;
+
+    Text {
+        text: LibraryState.scan-status;
+        font-size: Typography.caption;
+        color: Palette.text-muted;
+        overflow: elide;
+    }
+    Rectangle {
+        height: Size.scan-bar-height;
+        background: Palette.scan-track;
+        Rectangle {
+            x: 0;
+            width: LibraryState.scan-progress < 0
+                ? parent.width
+                : parent.width * min(1, LibraryState.scan-progress);
+            background: Palette.gold;
+            opacity: LibraryState.scan-progress < 0 ? Opacity.disabled : 1.0;
+        }
+    }
+}
+
+// Section name shown next to the rail while the mouse is on an entry.
+component RailLabel inherits Rectangle {
+    in property <string> text;
+
+    width: label.preferred-width + 2 * Space.md;
+    height: Size.button-height;
+    border-radius: Radius.small;
+    background: Palette.menu-solid;
+    drop-shadow-offset-y: Size.shadow-offset / 2;
+    drop-shadow-blur: Size.shadow-blur / 2;
+    drop-shadow-color: Palette.menu-shadow;
+
+    WindowFrame {
+        width: parent.width;
+        height: parent.height;
+        border-radius: Radius.small;
+    }
+    label := Text {
+        text: root.text;
+        font-size: Typography.body;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+export component AppWindow inherits Window {
+    in-out property <View> current-view: View.home;
+    in-out property <string> search-text;
+
+    // Fired on every keystroke in the search field.
+    callback search-edited(string);
+
+    title: @tr("Save Point");
+    icon: @image-url("../assets/app-icon.png");
+    // The app draws its own title bar (TitleBar) in the theme's colors.
+    no-frame: true;
+    preferred-width: Size.window-default-width;
+    preferred-height: Size.window-default-height;
+    min-width: Size.window-min-width;
+    min-height: Size.window-min-height;
+    background: Palette.window-background;
+    default-font-family: Typography.family;
+    default-font-size: Typography.body;
+
+    // Narrow windows trade secondary controls and cover size for room.
+    property <bool> narrow: root.width < Size.compact-width;
+    property <bool> compact: root.narrow || root.height < Size.compact-height;
+
+    init => {
+        Screen.width = self.width;
+        root.sync-widget-scheme();
+    }
+    changed width => { Screen.width = self.width; }
+
+    // The few standard widgets in use (scroll views, the Slint badge) follow
+    // the app's scheme: light for the light scheme, dark for the rest.
+    property <AppScheme> scheme: Theme.scheme;
+    changed scheme => { root.sync-widget-scheme(); }
+    function sync-widget-scheme() {
+        StdPalette.color-scheme = Theme.scheme == AppScheme.light ? ColorScheme.light : ColorScheme.dark;
+    }
+
+    // Leaving a section closes any open album/artist page and the
+    // expanded now playing.
+    changed current-view => {
+        LibraryState.close-detail();
+        PlayerState.set-expanded(false);
+    }
+
+    // Keyboard shortcuts (when no text field has focus).
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " {
+                PlayerState.toggle-play();
+                return accept;
+            }
+            if event.text == Key.RightArrow && event.modifiers.control {
+                PlayerState.next();
+                return accept;
+            }
+            if event.text == Key.LeftArrow && event.modifiers.control {
+                PlayerState.previous();
+                return accept;
+            }
+            if event.text == Key.Escape && PlayerState.expanded {
+                PlayerState.set-expanded(false);
+                return accept;
+            }
+            if event.text == Key.Escape && LibraryState.detail != DetailKind.none {
+                LibraryState.close-detail();
+                return accept;
+            }
+            reject
+        }
+
+        // Positioned explicitly so the window size never depends on content.
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+
+            TitleBar {
+                title: root.title;
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                rail := Sidebar {
+                    current-view <=> root.current-view;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: root.compact ? Space.xl : Space.xxl;
+                    padding-bottom: Space.xl;
+                    spacing: Space.xl;
+
+                    // Header: section name on the left, scan status and search
+                    // on the right. Both sides shrink with the window.
+                    HorizontalLayout {
+                        spacing: Space.lg;
+                        Text {
+                            horizontal-stretch: 1;
+                            min-width: 0;
+                            text: root.search-text != ""
+                                ? @tr("Search")
+                                : Navigation.entry(root.current-view).label;
+                            font-family: Typography.display-family;
+                            font-size: root.compact ? Typography.headline : Typography.display;
+                            font-weight: Typography.semibold;
+                            color: Palette.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if LibraryState.scanning: ScanIndicator { }
+
+                        SearchField {
+                            text <=> root.search-text;
+                            edited(text) => { root.search-edited(text); }
+                            dismissed => { keys.focus(); }
+                        }
+                    }
+
+                    if root.search-text != "": SearchView {
+                        vertical-stretch: 1;
+                    }
+
+                    if root.search-text == "" && LibraryState.detail != DetailKind.none: DetailView {
+                        vertical-stretch: 1;
+                        compact: root.compact;
+                    }
+
+                    if root.search-text == "" && LibraryState.detail == DetailKind.none: VerticalLayout {
+                        vertical-stretch: 1;
+
+                        if root.current-view == View.home: HomeView {
+                            vertical-stretch: 1;
+                            compact: root.compact;
+                            open-imports => { root.current-view = View.imports; }
+                            open-albums => { root.current-view = View.albums; }
+                            open-playlists => { root.current-view = View.playlists; }
+                            open-favorites => { root.current-view = View.favorites; }
+                        }
+                        if root.current-view == View.songs: SongsView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.albums: AlbumsView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.artists: ArtistsView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.favorites: FavoritesView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.playlists: PlaylistsView {
+                            vertical-stretch: 1;
+                            open-imports => { root.current-view = View.imports; }
+                        }
+                        if root.current-view == View.queue: QueueView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.imports: ImportView {
+                            vertical-stretch: 1;
+                        }
+                        if root.current-view == View.settings: SettingsView {
+                            vertical-stretch: 1;
+                        }
+                    }
+                }
+            }
+
+            TransportBar {
+                compact: root.narrow;
+            }
+        }
+    }
+
+    // Expanded now playing, laid over the section (the rail and the
+    // transport strip stay), so closing it returns to the same place.
+    if PlayerState.expanded: Rectangle {
+        property <bool> entered;
+        property <length> pad: root.compact ? Space.xl : Space.xxl;
+        init => { self.entered = true; }
+
+        x: Size.rail-width;
+        y: Size.titlebar-height;
+        width: root.width - Size.rail-width;
+        height: root.height - Size.titlebar-height - Size.transport-height;
+        background: Palette.window-background;
+
+        // Keeps the mouse off the section underneath.
+        TouchArea { }
+
+        NowPlayingView {
+            x: parent.pad;
+            y: parent.pad + (parent.entered ? 0 : Space.xl);
+            width: parent.width - 2 * parent.pad;
+            height: parent.height - parent.pad - Space.xl;
+            opacity: parent.entered ? 1 : 0;
+            animate y, opacity { duration: Motion.normal; easing: ease-out; }
+            compact: root.compact;
+        }
+    }
+
+    if rail.hover-label != "": RailLabel {
+        x: Size.rail-width + Space.xs;
+        y: Size.titlebar-height + rail.hover-y + (Size.rail-item - self.height) / 2;
+        text: rail.hover-label;
+    }
+
+    TrackTextBox {
+        width: min(Size.textbox-width, root.width / 2);
+        x: root.width - self.width - Space.xl;
+        y: root.height - Size.transport-height - self.height - Space.lg;
+    }
+
+    if PlayerState.error-message != "": ErrorToast {
+        x: root.width - self.width - Space.xl;
+        y: root.height - Size.transport-height - self.height - Space.lg;
+        message: PlayerState.error-message;
+        dismissed => { PlayerState.dismiss-error(); }
+    }
+
+    // Last, so the edges stay grabbable over any content.
+    ResizeFrame { }
+}

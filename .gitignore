@@ -1,0 +1,23 @@
+# Build output
+/target
+/dist
+**/*.rs.bk
+
+# AI assistant files and local assistant configuration (never commit)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+**/.claude/
+
+# Machine-local cargo configuration (e.g. target-dir outside OneDrive)
+.cargo/config.toml
+
+# Local overrides
+*.local.toml
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

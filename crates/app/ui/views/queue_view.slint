@@ -1,0 +1,315 @@
+// Editable play queue: play a row (double click or the play key that
+// replaces its number), drag rows into a new order, remove, add files, clear.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PlayerState, QueueRow } from "../player_state.slint";
+import { IconButton, TextButton } from "../components/buttons.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { Cursor } from "../components/menu_window.slint";
+import { TrackNumber } from "../components/song_list.slint";
+import { ScrollBar, ScrollFade } from "../components/scroll_bar.slint";
+
+component QueueRowItem inherits Rectangle {
+    in property <QueueRow> entry;
+    in property <int> index;
+    in property <bool> current;
+    // This row is being dragged.
+    in property <bool> dragged;
+    // A press moved past the drag threshold, the pointer moved (y inside
+    // the row), the button was released / the drag was cancelled.
+    callback drag-started();
+    callback drag-moved(length);
+    callback drag-ended();
+    callback drag-cancelled();
+
+    property <bool> hovered: touch.has-hover || play.has-hover || remove.has-hover;
+    // This row's press turned into a drag (the row keeps the mouse).
+    property <bool> dragging;
+    // The release that ended a drag is not a click.
+    property <bool> swallow-click;
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    opacity: root.dragged ? Opacity.dragged : 1;
+    background: current ? Palette.gold-soft
+        : root.hovered ? Palette.row-hover
+        : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: entry.title;
+    accessible-action-default => { PlayerState.play-index(root.index); }
+
+    touch := TouchArea {
+        mouse-cursor: root.dragging ? MouseCursor.grabbing : MouseCursor.pointer;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                root.swallow-click = false;
+            } else if event.kind == PointerEventKind.up && root.dragging {
+                root.dragging = false;
+                root.swallow-click = true;
+                root.drag-ended();
+            } else if event.kind == PointerEventKind.cancel && root.dragging {
+                root.dragging = false;
+                root.drag-cancelled();
+            }
+        }
+        moved => {
+            if !self.pressed {
+                return;
+            }
+            if !root.dragging && abs(self.mouse-y - self.pressed-y) > Size.drag-threshold {
+                root.dragging = true;
+                root.drag-started();
+            }
+            if root.dragging {
+                root.drag-moved(self.mouse-y);
+            }
+        }
+        double-clicked => {
+            if !root.swallow-click {
+                PlayerState.play-index(root.index);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: Space.sm;
+        spacing: Space.sm;
+
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-cursor-width;
+            Cursor {
+                active: root.hovered;
+            }
+        }
+
+        // Number or playing marker; a play key under the mouse.
+        Rectangle {
+            width: Size.row-number-width;
+            if root.current && !root.hovered: Image {
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                source: PlayerState.playing ? Icons.play : Icons.pause;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.gold;
+            }
+            if !root.current && !root.hovered: Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: TrackNumber.format(root.index + 1);
+                font-family: Typography.number-family;
+                font-size: Typography.caption;
+                color: Palette.text-muted;
+                vertical-alignment: center;
+            }
+            play := IconButton {
+                x: (Size.icon-small - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                visible: root.hovered;
+                icon: root.current && PlayerState.playing ? Icons.pause : Icons.play;
+                label: root.current && PlayerState.playing ? @tr("Pause") : @tr("Play");
+                active: root.current;
+                active-color: Palette.gold;
+                icon-size: Size.icon-small;
+                clicked => {
+                    if root.current {
+                        PlayerState.toggle-play();
+                    } else {
+                        PlayerState.play-index(root.index);
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Space.xxs;
+            Text {
+                text: root.entry.title;
+                font-size: Typography.body;
+                font-weight: root.current ? Typography.semibold : Typography.regular;
+                color: root.current ? Palette.gold : Palette.text-primary;
+                overflow: elide;
+            }
+            if root.entry.subtitle != "": Text {
+                text: root.entry.subtitle;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            remove := IconButton {
+                visible: root.hovered;
+                icon: Icons.close;
+                label: @tr("Remove from queue");
+                icon-size: Size.icon-small;
+                clicked => { PlayerState.remove-index(root.index); }
+            }
+        }
+
+        Text {
+            width: Size.row-duration-width;
+            text: root.entry.duration;
+            font-family: Typography.number-family;
+            font-size: Typography.caption;
+            color: root.current ? Palette.gold : Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// The queue as a scrolling list whose rows can be dragged into a new order.
+// Used by the Queue view and the expanded now-playing view.
+export component QueueList inherits Rectangle {
+    // Row being dragged (-1: none) and the pointer, in list coordinates.
+    property <int> drag-from: -1;
+    property <length> drag-y;
+    // Row the dragged one would land on.
+    property <int> drag-to: root.drag-from < 0 ? -1
+        : max(0, min(PlayerState.queue.length - 1, floor((root.drag-y - queue-list.content-y) / Size.row-height)));
+    // Auto-scroll while the pointer sits in the band near an edge.
+    property <length> drag-scroll: root.drag-from < 0 ? 0
+        : root.drag-y < Size.drag-edge ? -Size.drag-scroll-step
+        : root.drag-y > queue-list.visible-height - Size.drag-edge ? Size.drag-scroll-step
+        : 0;
+
+    function finish-drag() {
+        if root.drag-to >= 0 && root.drag-to != root.drag-from {
+            PlayerState.move-item(root.drag-from, root.drag-to);
+        }
+        root.drag-from = -1;
+    }
+
+    // Brings the song that is playing into view.
+    public function reveal-current() {
+        let top = PlayerState.current-index * Size.row-height;
+        if PlayerState.current-index >= 0 && (top < -queue-list.content-y
+                || top + Size.row-height > -queue-list.content-y + queue-list.visible-height) {
+            queue-list.content-y = -max(0px, min(top, queue-list.content-height - queue-list.visible-height));
+        }
+    }
+
+    queue-list := ListView {
+        x: 0;
+        width: parent.width - Size.scroll-gutter;
+        height: parent.height;
+        vertical-scrollbar-policy: always-off;
+        for row[index] in PlayerState.queue: QueueRowItem {
+            entry: row;
+            index: index;
+            current: index == PlayerState.current-index;
+            dragged: index == root.drag-from;
+            drag-started => { root.drag-from = index; }
+            drag-moved(y) => {
+                root.drag-y = index * Size.row-height + y + queue-list.content-y;
+            }
+            drag-ended => { root.finish-drag(); }
+            drag-cancelled => { root.drag-from = -1; }
+        }
+    }
+
+    // Where the dragged row will land.
+    if root.drag-to >= 0 && root.drag-to != root.drag-from: Rectangle {
+        x: 0;
+        width: queue-list.width;
+        y: (root.drag-to > root.drag-from ? root.drag-to + 1 : root.drag-to) * Size.row-height
+            + queue-list.content-y - self.height / 2;
+        height: Size.drop-line;
+        background: Palette.gold;
+    }
+
+    // Follows the pointer while a row is dragged, so the drag survives the
+    // dragged row scrolling out of view (the list recycles it).
+    if root.drag-from >= 0: TouchArea {
+        x: 0;
+        width: queue-list.width;
+        height: parent.height;
+        mouse-cursor: MouseCursor.grabbing;
+        changed mouse-y => {
+            if self.has-hover {
+                root.drag-y = self.mouse-y;
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                root.finish-drag();
+            }
+        }
+    }
+
+    Timer {
+        interval: Motion.drag-scroll-tick;
+        running: root.drag-scroll != 0;
+        triggered => {
+            queue-list.content-y = min(0px, max(queue-list.visible-height - queue-list.content-height,
+                queue-list.content-y - root.drag-scroll));
+        }
+    }
+
+    ScrollFade {
+        x: 0;
+        width: queue-list.width;
+        height: parent.height;
+        content-y: queue-list.content-y;
+        content-height: queue-list.content-height;
+        visible-height: queue-list.visible-height;
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> queue-list.content-y;
+        content-height: queue-list.content-height;
+        visible-height: queue-list.visible-height;
+    }
+}
+
+export component QueueView inherits VerticalLayout {
+    spacing: Space.lg;
+
+    HorizontalLayout {
+        spacing: Space.sm;
+        alignment: start;
+        TextButton {
+            icon: Icons.add;
+            text: @tr("Add files");
+            clicked => { PlayerState.add-files(); }
+        }
+        if PlayerState.queue.length > 0: TextButton {
+            icon: Icons.trash;
+            text: @tr("Clear queue");
+            clicked => { PlayerState.clear-queue(); }
+        }
+    }
+
+    if PlayerState.queue.length == 0: HorizontalLayout {
+        alignment: center;
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: center;
+            EmptyState {
+                icon: Icons.queue;
+                title: @tr("Queue is empty");
+                hint: @tr("Add files, or open them with Music from the file explorer.");
+            }
+        }
+    }
+
+    if PlayerState.queue.length > 0: QueueList {
+        vertical-stretch: 1;
+    }
+}
