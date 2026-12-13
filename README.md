@@ -49,7 +49,9 @@ local files, with the best available audio, clean tags and a cover.
 1. Open the [**latest release**](../../releases/latest).
 2. Download `SavePoint-<version>-setup.exe`.
 3. Run it and follow the steps. It installs for your user only, so it does
-   not ask for administrator rights.
+   not ask for administrator rights. It also installs the two free programs
+   the YouTube import needs (`yt-dlp` and `ffmpeg`) with `winget`, which can
+   take a few minutes.
 
 > **Windows SmartScreen or antivirus warnings.** The installer is not code
 > signed yet, so Windows may show "Windows protected your PC" the first time:
@@ -107,8 +109,11 @@ songs: it keeps the best available audio without re-encoding it, cleans up
 titles and tags, adds a square cover, keeps the original order and skips
 songs you already have.
 
-This uses two free external programs that are not bundled. Install them
-once from a terminal (PowerShell):
+This uses two free external programs, `yt-dlp` and `ffmpeg`. The installer
+sets them up for you with `winget`; versions you already have are left
+alone. If that step failed (for example without internet while
+installing), the Import section says what is missing, and you can install
+them from a terminal (PowerShell):
 
 ```powershell
 winget install yt-dlp.yt-dlp

@@ -69,6 +69,27 @@ installer-mode = "currentUser"
 installer-icon = "assets/app-icon.ico"
 compression = "lzma"
 languages = ["English", "Spanish"]
+# Before installing the app, fetch the two free programs the YouTube import
+# drives (yt-dlp and ffmpeg) with winget, so nobody has to open a terminal.
+# Tools already installed are left as they are (--no-upgrade). Best effort:
+# a missing winget, no network or a failure only logs a line;
+# the app installs anyway and Import explains what is missing.
+preinstall-section = '''
+LangString toolsIntro ${LANG_ENGLISH} "Installing yt-dlp and ffmpeg for YouTube import (this can take a few minutes)..."
+LangString toolsIntro ${LANG_SPANISH} "Instalando yt-dlp y ffmpeg para importar desde YouTube (puede tardar unos minutos)..."
+LangString toolsDone ${LANG_ENGLISH} "winget finished with code"
+LangString toolsDone ${LANG_SPANISH} "winget termino con codigo"
+
+Section ImportTools
+  DetailPrint "$(toolsIntro)"
+  nsExec::ExecToLog 'winget install --id yt-dlp.yt-dlp --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
+  Pop $0
+  DetailPrint "yt-dlp: $(toolsDone) $0"
+  nsExec::ExecToLog 'winget install --id Gyan.FFmpeg --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
+  Pop $0
+  DetailPrint "ffmpeg: $(toolsDone) $0"
+SectionEnd
+'''
 # Offered (unchecked by default) for removal when uninstalling; never
 # touched by upgrades.
 appdata-paths = ["$APPDATA/SavePoint", "$LOCALAPPDATA/SavePoint"]
