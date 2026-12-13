@@ -7,6 +7,7 @@ import {
 import { AppearanceState } from "../appearance_state.slint";
 import { Icons } from "../icons.slint";
 import { LibraryState, FolderRow } from "../library_state.slint";
+import { ObsState } from "../obs_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { Toggle } from "../components/toggle.slint";
 import { MenuWindow } from "../components/menu_window.slint";
@@ -64,6 +65,93 @@ component FolderItem inherits Rectangle {
                 icon-size: Size.icon-small;
                 clicked => { LibraryState.remove-folder(root.index); }
             }
+        }
+    }
+}
+
+// A setting: name and explanation on the left, its control on the right.
+component SettingRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> explanation;
+    spacing: Space.md;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Text {
+            text: root.name;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+        }
+        if root.explanation != "": Text {
+            text: root.explanation;
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+// Read-only path the user can select or copy with one click.
+component PathField inherits Rectangle {
+    in property <string> path;
+
+    public function copy-path() {
+        input.select-all();
+        input.copy();
+        input.clear-selection();
+    }
+
+    height: Size.header-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: Palette.input-border;
+    background: Palette.input-background;
+
+    input := TextInput {
+        x: Space.lg;
+        width: parent.width - 2 * Space.lg;
+        height: parent.height;
+        text: root.path;
+        read-only: true;
+        vertical-alignment: center;
+        font-size: Typography.body;
+        color: Palette.text-secondary;
+        selection-background-color: Palette.selection;
+        single-line: true;
+        accessible-label: @tr("Widget path");
+    }
+}
+
+// Single-line field that commits on Enter or when it loses focus.
+component FormatField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    callback committed(string);
+
+    width: Size.settings-field-width;
+    height: Size.header-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    input := TextInput {
+        x: Space.lg;
+        width: parent.width - 2 * Space.lg;
+        height: parent.height;
+        vertical-alignment: center;
+        font-size: Typography.body;
+        color: Palette.text-primary;
+        selection-background-color: Palette.selection;
+        single-line: true;
+        accessible-label: @tr("Text layout");
+        accepted => { root.committed(self.text); }
+        changed has-focus => {
+            if !self.has-focus { root.committed(self.text); }
         }
     }
 }
@@ -232,8 +320,8 @@ component HexField inherits Rectangle {
     }
 }
 
-// Label and help text on the left, the control on the right.
-component SettingRow inherits VerticalLayout {
+// Label and help text, the control underneath.
+component SettingBlock inherits VerticalLayout {
     in property <string> title;
     in property <string> help;
     spacing: Space.sm;
@@ -269,7 +357,7 @@ export component SettingsView inherits Rectangle {
             Section {
                 title: @tr("Appearance");
 
-                SettingRow {
+                SettingBlock {
                     title: @tr("Color scheme");
                     help: @tr("Default is the indigo music room; light, dark and black are calmer grounds.");
 
@@ -283,7 +371,7 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
-                SettingRow {
+                SettingBlock {
                     title: @tr("Accent color");
                     help: @tr("The cursor, the song that is playing, progress and selections.");
 
@@ -313,7 +401,7 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
-                SettingRow {
+                SettingBlock {
                     title: @tr("Controls color");
                     help: @tr("Main buttons, the play key, sliders and switches. Automatic follows the scheme.");
 
@@ -422,6 +510,101 @@ export component SettingsView inherits Rectangle {
                     font-size: Typography.caption;
                     color: Palette.text-muted;
                     wrap: word-wrap;
+                }
+            }
+
+            Section {
+                title: @tr("Stream (OBS)");
+
+                SettingRow {
+                    name: @tr("Show the current song in OBS");
+                    explanation: @tr("Writes the song, artist and cover to a folder that OBS reads, like Tuna does.");
+                    Toggle {
+                        label: @tr("Show the current song in OBS");
+                        checked: ObsState.enabled;
+                        toggled(value) => { ObsState.set-enabled(value); }
+                    }
+                }
+
+                if ObsState.enabled: VerticalLayout {
+                    spacing: Space.lg;
+
+                    Text {
+                        text: @tr("In OBS add a Browser source, tick Local file and paste this path:");
+                        font-size: Typography.body;
+                        color: Palette.text-primary;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        path-field := PathField {
+                            horizontal-stretch: 1;
+                            path: ObsState.widget-path;
+                        }
+                        TextButton {
+                            primary: true;
+                            text: @tr("Copy path");
+                            clicked => {
+                                path-field.copy-path();
+                                ObsState.notice = @tr("Path copied. Paste it in OBS.");
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        TextButton {
+                            text: @tr("Open folder");
+                            clicked => { ObsState.open-folder(); }
+                        }
+                        TextButton {
+                            text: @tr("Change folder");
+                            clicked => { ObsState.choose-folder(); }
+                        }
+                    }
+
+                    SettingRow {
+                        name: @tr("Text layout");
+                        explanation: @tr("For nowplaying.txt. Use {{title}}, {{artist}} and {{album}}.");
+                        FormatField {
+                            text <=> ObsState.format;
+                            committed(text) => { ObsState.set-format(text); }
+                        }
+                    }
+
+                    SettingRow {
+                        name: @tr("Hide while paused");
+                        explanation: @tr("The song disappears from the stream when you pause, not only when playback stops.");
+                        Toggle {
+                            label: @tr("Hide while paused");
+                            checked: ObsState.hide-when-paused;
+                            toggled(value) => { ObsState.set-hide-when-paused(value); }
+                        }
+                    }
+
+                    SettingRow {
+                        name: @tr("Widget");
+                        explanation: @tr("Source size 600 x 200, for every style. The same folder has three more styles (widget-glass.html, widget-vinyl.html, widget-pixel.html) and AGENTS.md, which explains how to design your own. Restore puts back the bundled styles and loses edits made to them. For plain sources, use nowplaying.txt in a Text source and cover.png in an Image source.");
+                        TextButton {
+                            text: @tr("Restore widgets");
+                            clicked => { ObsState.restore-widget(); }
+                        }
+                    }
+
+                    if ObsState.notice != "": Text {
+                        text: ObsState.notice;
+                        font-size: Typography.caption;
+                        color: Palette.text-muted;
+                        wrap: word-wrap;
+                    }
+                    if ObsState.status != "": Text {
+                        text: ObsState.status;
+                        font-size: Typography.caption;
+                        color: Palette.error-text;
+                        wrap: word-wrap;
+                    }
                 }
             }
 

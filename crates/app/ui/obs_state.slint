@@ -1,0 +1,23 @@
+// "Now playing" files for OBS, shared between Rust and the Settings view.
+
+export global ObsState {
+    in-out property <bool> enabled;
+    // Output folder, shown as text.
+    in-out property <string> folder;
+    // Full path of widget.html, to paste into OBS.
+    in-out property <string> widget-path;
+    // Layout of nowplaying.txt.
+    in-out property <string> format;
+    in-out property <bool> hide-when-paused;
+    // Last write error, empty when everything works.
+    in-out property <string> status;
+    // Short confirmation after restoring the widgets.
+    in-out property <string> notice;
+
+    callback set-enabled(bool);
+    callback choose-folder();
+    callback open-folder();
+    callback set-format(string);
+    callback set-hide-when-paused(bool);
+    callback restore-widget();
+}

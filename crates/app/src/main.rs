@@ -11,6 +11,7 @@ mod import_bridge;
 mod library_bridge;
 mod logging;
 mod media_controls;
+mod obs_bridge;
 mod window_chrome;
 
 use std::cell::RefCell;
@@ -25,6 +26,7 @@ use slint::ComponentHandle;
 use crate::bridge::UiBridge;
 use crate::import_bridge::ImportBridge;
 use crate::library_bridge::LibraryBridge;
+use crate::obs_bridge::ObsBridge;
 
 /// Library database file inside the data directory.
 const LIBRARY_DB_FILE: &str = "library.db";
@@ -97,10 +99,33 @@ fn run() -> Result<(), AppError> {
         &library_bridge,
     );
 
+    let obs_bridge = ObsBridge::install(
+        &window,
+        config.clone(),
+        paths.config_file.clone(),
+        &paths.data_dir,
+    );
+
     let weak_library = Rc::downgrade(&library_bridge);
+    let weak_obs = Rc::downgrade(&obs_bridge);
     bridge.set_track_listener(Box::new(move |track| {
         if let Some(library) = weak_library.upgrade() {
             library.on_track_changed(track);
+        }
+        if let Some(obs) = weak_obs.upgrade() {
+            obs.on_track_changed(track);
+        }
+    }));
+    let weak_obs = Rc::downgrade(&obs_bridge);
+    bridge.set_state_listener(Box::new(move |state| {
+        if let Some(obs) = weak_obs.upgrade() {
+            obs.on_state_changed(state);
+        }
+    }));
+    let weak_obs = Rc::downgrade(&obs_bridge);
+    bridge.set_position_listener(Box::new(move |position, duration| {
+        if let Some(obs) = weak_obs.upgrade() {
+            obs.on_position(position, duration);
         }
     }));
 
@@ -133,6 +158,8 @@ fn run() -> Result<(), AppError> {
     // Persist the session and preferences changed while running.
     library_bridge.save_session(&bridge.session_state());
     import_bridge.shutdown();
+    // Clears the stream overlay: the player is closing.
+    obs_bridge.shutdown();
     library_bridge.shutdown();
     let volume = bridge.volume();
     drop(bridge);

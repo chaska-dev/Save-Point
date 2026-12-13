@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<!--
+  "Now playing" overlay for OBS, written by Save Point.
+  Style: Glass. A frosted card tinted with the cover's colors, a live
+  equalizer and a progress bar with elapsed and remaining time.
+
+  OBS: Sources > + > Browser > check "Local file" > pick this file.
+  Source size: 600 x 200 (the same for every style). Tick "Shutdown source when not visible".
+
+  Edit freely: the player never overwrites this file unless you press
+  "Restore widgets" in Settings. AGENTS.md, in this folder, explains how to
+  restyle it (or have an AI agent do it).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Now playing · Glass</title>
+<style>
+  /* Registered so the colors fade when the song (and its cover) changes. */
+  @property --accent { syntax: "<color>"; inherits: true; initial-value: #ff5fb8; }
+  @property --accent-2 { syntax: "<color>"; inherits: true; initial-value: #5ee0ff; }
+  @property --base { syntax: "<color>"; inherits: true; initial-value: #1d1236; }
+  :root {
+    /* Fallback colors, used when the cover gives none. */
+    --accent: #ff5fb8;
+    --accent-2: #5ee0ff;
+    --base: #1d1236;
+    --text: #ffffff;
+    --text-secondary: #ffffffc0;
+    --cover-size: 124px;
+    --radius: 24px;
+    /* Script settings (see AGENTS.md). */
+    --poll-ms: 1000;
+    --swap-ms: 260;
+    --marquee-speed: 42;
+    --marquee-gap: 56px;
+    --dynamic-color: on;
+    transition: --accent 900ms ease, --accent-2 900ms ease, --base 900ms ease;
+  }
+  /* Every style fills the same 600 x 200 page; the padding leaves room
+     for shadows. */
+  html, body { margin: 0; width: 600px; height: 200px; background: transparent; overflow: hidden; }
+  body { box-sizing: border-box; padding: 20px; display: flex; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  .box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 18px 26px 18px 18px;
+    border-radius: var(--radius);
+    color: var(--text);
+    background:
+      radial-gradient(120% 140% at 0% 0%, #ffffff2e, transparent 55%),
+      linear-gradient(115deg, #0b061ab0, #0b061a70),
+      linear-gradient(115deg, var(--accent), var(--base) 55%, var(--accent-2));
+    border: 1px solid #ffffff38;
+    box-shadow:
+      inset 0 1px 0 #ffffff40,
+      0 8px 16px #05021499,
+      0 0 0 1px #00000040;
+    opacity: 0;
+    transform: translateY(10px) scale(.97);
+    transition: opacity 260ms ease-out, transform 360ms cubic-bezier(.2, .9, .3, 1.2);
+  }
+  .box.shown { opacity: 1; transform: none; }
+  .cover {
+    position: relative;
+    flex: none;
+    width: var(--cover-size);
+    height: var(--cover-size);
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)) center / cover;
+    box-shadow: 0 6px 18px #00000066, 0 0 0 1px #ffffff26;
+  }
+  .cover.empty::after {
+    content: "";
+    position: absolute;
+    inset: 28%;
+    border-radius: 50%;
+    border: 3px solid #ffffffa0;
+    box-shadow: inset 0 0 0 7px #ffffff30;
+  }
+  .box.changed .cover { animation: pop 520ms cubic-bezier(.2, .9, .3, 1.3) both; }
+  @keyframes pop { from { transform: scale(.82) rotate(-4deg); opacity: 0; } }
+  /* Room on the right for the equalizer. */
+  .lines { flex: 1; min-width: 0; padding-right: 34px; }
+  .box.changed .lines > * { animation: rise 520ms ease-out both; }
+  .box.changed .lines > :nth-child(2) { animation-delay: 60ms; }
+  .box.changed .lines > :nth-child(3) { animation-delay: 120ms; }
+  .box.changed .lines > :nth-child(4) { animation-delay: 180ms; }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+  .label {
+    margin: 0 0 4px;
+    font: 700 12px "Segoe UI", sans-serif;
+    letter-spacing: .18em;
+    color: var(--accent-2);
+    text-shadow: 0 0 12px var(--accent-2);
+  }
+  .box.paused .label::after { content: " · PAUSED"; color: var(--text-secondary); text-shadow: none; }
+  .title, .artist { margin: 0; white-space: nowrap; overflow: hidden; }
+  .title { font: 700 27px/1.2 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -.01em; }
+  .artist { margin-top: 3px; font-size: 16px; color: var(--text-secondary); }
+  .artist.empty { display: none; }
+  .progress { margin-top: 14px; }
+  .box.no-time .progress { display: none; }
+  .bar {
+    position: relative;
+    height: 5px;
+    border-radius: 3px;
+    background: #ffffff2a;
+    overflow: hidden;
+  }
+  .bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 10px var(--accent);
+    transform-origin: left;
+    transform: scaleX(var(--progress, 0));
+    transition: transform 250ms linear;
+  }
+  .times {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font: 600 12px "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+  }
+  /* Equalizer: dances while playing, rests when paused. */
+  .eq {
+    position: absolute;
+    top: 20px;
+    right: 22px;
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 16px;
+  }
+  .eq i {
+    width: 4px;
+    height: 100%;
+    border-radius: 1px;
+    background: var(--accent-2);
+    transform-origin: bottom;
+    transform: scaleY(.25);
+    transition: transform 300ms;
+  }
+  .box.playing .eq i { animation: eq 900ms ease-in-out infinite alternate; }
+  .box.playing .eq i:nth-child(2) { animation-duration: 700ms; animation-delay: -200ms; }
+  .box.playing .eq i:nth-child(3) { animation-duration: 1100ms; animation-delay: -500ms; }
+  .box.playing .eq i:nth-child(4) { animation-duration: 800ms; animation-delay: -350ms; }
+  @keyframes eq { 0% { transform: scaleY(.2); } 50% { transform: scaleY(1); } 100% { transform: scaleY(.45); } }
+  /* Long text scrolls (see the script). */
+  .marquee { display: block; }
+  .marquee .track { display: inline-flex; gap: var(--marquee-gap); }
+  .marquee.scrolling {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  }
+  .marquee.scrolling .track { animation: marquee var(--marquee-time) linear infinite; }
+  @keyframes marquee {
+    0%, 20% { transform: translateX(0); }
+    100% { transform: translateX(var(--marquee-shift)); }
+  }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <div class="cover empty" id="cover"></div>
+  <div class="lines">
+    <p class="label">NOW PLAYING</p>
+    <p class="title marquee" id="title"></p>
+    <p class="artist marquee" id="artist"></p>
+    <div class="progress">
+      <div class="bar"></div>
+      <div class="times"><span id="elapsed">0:00</span><span id="remaining">-0:00</span></div>
+    </div>
+  </div>
+  <div class="eq"><i></i><i></i><i></i><i></i></div>
+</div>
+<script>
+/* ---- Widget core -----------------------------------------------------
+   The same script runs in every widget*.html (see AGENTS.md). It reads
+   nowplaying.json and fills these hooks when they exist; how they look is
+   up to the styles above.
+     #box                 classes: shown, changed, playing, paused,
+                          has-cover, no-cover, has-time, no-time
+     #cover, .cover-art   the cover: drawn into a <canvas>, else set as
+                          background-image; class "empty" without one
+     #title #artist #album #line
+                          text; with class "marquee", scrolls when too long;
+                          class "empty" when blank
+     #elapsed #remaining #duration
+                          m:ss (remaining as -m:ss)
+     --progress           on #box, 0 to 1
+     --accent --accent-2 --base
+                          on :root, from the cover (unless --dynamic-color
+                          is off); the theme's own values otherwise
+   Each change also fires a "nowplaying" event on document, with
+   detail { state, songChanged }, for extra effects of your own.
+   ---------------------------------------------------------------------- */
+"use strict";
+(() => {
+  const root = document.documentElement;
+  const box = document.getElementById("box");
+  const css = getComputedStyle(root);
+  const setting = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const POLL_MS = Number(setting("--poll-ms", "1000")) || 1000;
+  const SWAP_MS = Number(setting("--swap-ms", "220")) || 220;
+  const SPEED = Number(setting("--marquee-speed", "40")) || 40;
+  const DYNAMIC = setting("--dynamic-color", "on") !== "off";
+  const TEXTS = ["title", "artist", "album", "line"];
+  const COLORS = ["--accent", "--accent-2", "--base"];
+
+  let state = null;
+  let songKey = null;
+  let swapTimer = 0;
+  let busy = false;
+  const filled = {};
+
+  function restart(node, className) {
+    node.classList.remove(className);
+    void node.offsetWidth;
+    node.classList.add(className);
+  }
+
+  function clock(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    const seconds = String(total % 60).padStart(2, "0");
+    return hours ? hours + ":" + String(minutes).padStart(2, "0") + ":" + seconds
+                 : minutes + ":" + seconds;
+  }
+
+  // Writes `text` into #id; a .marquee that overflows gets a second copy
+  // and scrolls in a loop, pausing at the start of each lap.
+  function fill(id, text) {
+    const node = document.getElementById(id);
+    if (!node) return;
+    filled[id] = text;
+    node.classList.toggle("empty", !text);
+    if (!node.classList.contains("marquee")) {
+      node.textContent = text;
+      return;
+    }
+    node.classList.remove("scrolling");
+    node.textContent = "";
+    const track = document.createElement("span");
+    track.className = "track";
+    const first = document.createElement("span");
+    first.textContent = text;
+    track.append(first);
+    node.append(track);
+    if (first.offsetWidth <= node.clientWidth + 1) return;
+    const copy = first.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    track.append(copy);
+    const shift = copy.offsetLeft;
+    node.style.setProperty("--marquee-shift", -shift + "px");
+    node.style.setProperty("--marquee-time", (shift / SPEED / 0.8).toFixed(2) + "s");
+    node.classList.add("scrolling");
+  }
+
+  function position() {
+    if (!state || !state.visible || !state.duration_ms) return null;
+    const moved = state.playing ? Date.now() - state.at_ms : 0;
+    return Math.min(Math.max(state.position_ms + moved, 0), state.duration_ms);
+  }
+
+  function tick() {
+    const at = position();
+    box.classList.toggle("has-time", at !== null);
+    box.classList.toggle("no-time", at === null);
+    if (at === null) return;
+    const length = state.duration_ms;
+    box.style.setProperty("--progress", (at / length).toFixed(4));
+    const set = (id, text) => {
+      const node = document.getElementById(id);
+      if (node && node.textContent !== text) node.textContent = text;
+    };
+    set("elapsed", clock(at));
+    set("remaining", "-" + clock(length - at));
+    set("duration", clock(length));
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const light = (max + min) / 2;
+    if (max === min) return [0, 0, light];
+    const d = max - min;
+    const sat = light > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let hue = max === r ? (g - b) / d + (g < b ? 6 : 0)
+            : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [hue * 60, sat, light];
+  }
+
+  // Two vivid hues from the cover plus a dark base, or null when the cover
+  // is grey or cannot be read (a page opened as file:// in a normal browser
+  // may not read its own images; OBS can).
+  function palette(image) {
+    try {
+      const size = 24;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const g = canvas.getContext("2d", { willReadFrequently: true });
+      g.drawImage(image, 0, 0, size, size);
+      const data = g.getImageData(0, 0, size, size).data;
+      const bins = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+      let total = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        const [hue, sat, light] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+        const w = sat * sat * (1 - Math.abs(light - 0.5) * 1.6);
+        if (w <= 0) continue;
+        const bin = bins[Math.floor(hue / 30) % 12];
+        bin.w += w; bin.r += data[i] * w; bin.g += data[i + 1] * w; bin.b += data[i + 2] * w;
+        total += w;
+      }
+      if (total < size * size * 0.02) return null;
+      const ranked = bins.map((bin, index) => ({ ...bin, index })).sort((a, b) => b.w - a.w);
+      const hueOf = (bin) => rgbToHsl(bin.r / bin.w, bin.g / bin.w, bin.b / bin.w);
+      const [h1, s1] = hueOf(ranked[0]);
+      const apart = ranked.find((bin) => {
+        const gap = Math.abs(bin.index - ranked[0].index);
+        return bin.w > ranked[0].w * 0.2 && Math.min(gap, 12 - gap) >= 2;
+      });
+      const [h2, s2] = apart ? hueOf(apart) : [(h1 + 40) % 360, s1];
+      const vivid = (s) => Math.round(Math.min(95, Math.max(60, s * 100)));
+      return {
+        "--accent": `hsl(${Math.round(h1)} ${vivid(s1)}% 62%)`,
+        "--accent-2": `hsl(${Math.round(h2)} ${vivid(s2)}% 58%)`,
+        "--base": `hsl(${Math.round(h1)} 45% 12%)`,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function paint(image) {
+    if (!DYNAMIC) return;
+    const colors = image ? palette(image) : null;
+    for (const name of COLORS) {
+      if (colors) root.style.setProperty(name, colors[name]);
+      else root.style.removeProperty(name);
+    }
+  }
+
+  function drawCover(image) {
+    box.classList.toggle("has-cover", !!image);
+    box.classList.toggle("no-cover", !image);
+    for (const node of document.querySelectorAll("#cover, .cover-art")) {
+      node.classList.toggle("empty", !image);
+      if (node instanceof HTMLCanvasElement) {
+        const g = node.getContext("2d");
+        g.clearRect(0, 0, node.width, node.height);
+        if (image) g.drawImage(image, 0, 0, node.width, node.height);
+      } else {
+        node.style.backgroundImage = image ? 'url("' + image.src + '")' : "";
+      }
+    }
+  }
+
+  function show(next, image) {
+    for (const id of TEXTS) fill(id, next[id] || "");
+    drawCover(image);
+    paint(image);
+    tick();
+    box.classList.add("shown");
+    restart(box, "changed");
+  }
+
+  function apply(next) {
+    if (state && next.stamp === state.stamp) return;
+    state = next;
+    box.classList.toggle("playing", !!(next.visible && next.playing));
+    box.classList.toggle("paused", !!(next.visible && !next.playing));
+    const key = next.visible ? [next.title, next.artist, next.album, next.cover].join("\n") : null;
+    const songChanged = key !== songKey;
+    document.dispatchEvent(new CustomEvent("nowplaying", { detail: { state: next, songChanged } }));
+    if (!songChanged) return tick();
+    songKey = key;
+    clearTimeout(swapTimer);
+    if (!key) {
+      box.classList.remove("shown");
+      return tick();
+    }
+    const swap = (image) => {
+      if (songKey !== key) return;
+      if (box.classList.contains("shown")) {
+        box.classList.remove("shown");
+        swapTimer = setTimeout(() => show(next, image), SWAP_MS);
+      } else {
+        show(next, image);
+      }
+    };
+    if (!next.cover) return swap(null);
+    // Load the cover first so the box never shows a half-drawn image.
+    const image = new Image();
+    image.onload = () => swap(image);
+    image.onerror = () => swap(null);
+    image.src = "cover.png?v=" + next.stamp;
+  }
+
+  async function poll() {
+    if (busy) return;
+    busy = true;
+    try {
+      const response = await fetch("nowplaying.json?t=" + Date.now(), { cache: "no-store" });
+      if (response.ok) apply(await response.json());
+    } catch (_) {
+      // Player closed or file being replaced: try again next tick.
+    } finally {
+      busy = false;
+    }
+  }
+
+  // A resized source changes which titles need to scroll.
+  addEventListener("resize", () => {
+    for (const id of Object.keys(filled)) fill(id, filled[id]);
+  });
+
+  poll();
+  setInterval(poll, POLL_MS);
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>

@@ -14,12 +14,18 @@ incluso con bibliotecas de miles de canciones.
 Además de tu música, puede importar playlists de YouTube / YouTube Music como
 archivos locales, con la mejor calidad de audio, tags limpios y portada.
 
+**Esta es la rama `main-obs`:** el reproductor más un overlay "Now playing"
+para OBS que muestra en tu stream la canción que suena (ver
+[Overlay para OBS](#overlay-para-obs)).
+
 [Slint]: https://slint.dev
 
 ## Instalar
 
 1. Ve a la página de [**Releases**](../../releases/latest) del repositorio.
-2. Descarga `SavePoint-<versión>-setup.exe`.
+2. Descarga `SavePoint-<versión>-obs-setup.exe` (con overlay para OBS) o
+   `SavePoint-<versión>-setup.exe` (solo el reproductor). Instala solo uno:
+   los dos usan la misma instalación y el último reemplaza al otro.
 3. Ábrelo y sigue el asistente. Se instala solo para tu usuario, así que no
    pide permisos de administrador.
 
@@ -66,6 +72,37 @@ desinstalador te pregunta si quieres borrar también tus datos.
 | `Ctrl` + `←` | Canción anterior |
 | `Esc` | Cerrar la vista ampliada o la página abierta |
 | Doble clic en la barra de título | Maximizar / restaurar |
+
+## Overlay para OBS
+
+Mientras está activado (lo está por defecto, en **Ajustes > Stream (OBS)**),
+la app escribe la canción actual en la carpeta `obs` junto a `savepoint.exe`:
+
+| Archivo | Para qué |
+| --- | --- |
+| `widget.html` | Overlay estilo "Music Room", con los colores de la app. |
+| `widget-glass.html`, `widget-vinyl.html`, `widget-pixel.html` | Tres estilos más: vidrio, vinilo y pixel. |
+| `nowplaying.txt`, `title.txt`, `artist.txt`, `album.txt` | Texto plano para fuentes de Texto de OBS. |
+| `cover.png` | Portada de la canción. |
+| `nowplaying.json` | Los datos que leen los overlays. |
+| `AGENTS.md` | Guía para diseñar tu propio overlay. |
+
+Para ponerlo en OBS:
+
+1. En Ajustes de la app, pulsa **Copy path** en la sección Stream (OBS).
+2. En OBS, añade una fuente **Navegador** (Browser), marca
+   **Archivo local** y pega la ruta. Para otro estilo, cambia el nombre del
+   archivo por `widget-glass.html`, `widget-vinyl.html` o `widget-pixel.html`.
+3. Tamaño de la fuente: **600 x 200**.
+
+La barra de progreso avanza sola y se corrige tras saltar en la canción. Puedes
+ocultar el overlay mientras está en pausa y cambiar el formato del texto
+(por ejemplo `{title} — {artist}`). **Restore widgets** vuelve a poner los
+estilos incluidos y borra los cambios hechos en ellos; un archivo con otro
+nombre, como `widget-mio.html`, nunca se toca.
+
+No hace falta servidor ni puerto: OBS lee archivos locales y la app solo los
+escribe cuando cambia la canción, el estado o la posición.
 
 ## Importar playlists de YouTube (opcional)
 
@@ -133,7 +170,8 @@ cargo install cargo-packager --locked
 .\scripts\release.ps1
 ```
 
-Con `-Version 0.2.0` el script sube antes la versión del proyecto.
+Con `-Version 0.2.0` el script sube antes la versión del proyecto. En esta
+rama el instalador incluye la carpeta `obs` con los overlays.
 
 [cargo-packager]: https://github.com/crabnebula-dev/cargo-packager
 
@@ -151,8 +189,7 @@ Las pruebas se ejecutan con `cargo test --workspace`.
 ## Ramas
 
 - `main`: el reproductor.
-- `main-obs`: el reproductor más un overlay "Now playing" para OBS (para
-  mostrar la canción que suena en un stream).
+- `main-obs` (esta): el reproductor más el overlay "Now playing" para OBS.
 
 ## Créditos
 

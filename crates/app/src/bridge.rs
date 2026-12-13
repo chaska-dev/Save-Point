@@ -63,6 +63,10 @@ pub struct UiBridge {
     shuffle: Cell<bool>,
     /// Notified on the UI thread whenever the current track changes.
     track_listener: RefCell<Option<TrackListener>>,
+    /// Notified on the UI thread whenever playback starts, pauses or stops.
+    state_listener: RefCell<Option<StateListener>>,
+    /// Notified on the UI thread with every position refresh.
+    position_listener: RefCell<Option<PositionListener>>,
     /// File of the song that is playing.
     current_path: RefCell<Option<PathBuf>>,
     /// Latest large-cover load; older loads that finish late are dropped.
@@ -71,6 +75,13 @@ pub struct UiBridge {
 
 /// Callback for current-track changes (e.g. to refresh the favorite heart).
 pub type TrackListener = Box<dyn Fn(Option<&TrackInfo>)>;
+
+/// Callback for playback state changes (e.g. to hide the OBS overlay).
+pub type StateListener = Box<dyn Fn(PlaybackState)>;
+
+/// Callback for position refreshes: position and length in seconds (e.g.
+/// to keep the OBS overlay's progress bar in step after a seek).
+pub type PositionListener = Box<dyn Fn(f64, Option<f64>)>;
 
 impl UiBridge {
     /// Starts the player and connects it to `window`.
@@ -110,6 +121,8 @@ impl UiBridge {
             current_index: Cell::new(None),
             shuffle: Cell::new(false),
             track_listener: RefCell::new(None),
+            state_listener: RefCell::new(None),
+            position_listener: RefCell::new(None),
             current_path: RefCell::new(None),
             large_cover_request: Cell::new(0),
         });
@@ -127,6 +140,16 @@ impl UiBridge {
     /// Registers the listener for current-track changes.
     pub fn set_track_listener(&self, listener: TrackListener) {
         *self.track_listener.borrow_mut() = Some(listener);
+    }
+
+    /// Registers the listener for playback state changes.
+    pub fn set_state_listener(&self, listener: StateListener) {
+        *self.state_listener.borrow_mut() = Some(listener);
+    }
+
+    /// Registers the listener for position refreshes.
+    pub fn set_position_listener(&self, listener: PositionListener) {
+        *self.position_listener.borrow_mut() = Some(listener);
     }
 
     /// A command channel for other parts of the UI (e.g. the library).
@@ -306,6 +329,9 @@ impl UiBridge {
                 }
                 self.refresh_position();
                 self.sync_media_state();
+                if let Some(listener) = self.state_listener.borrow().as_ref() {
+                    listener(playback);
+                }
             }
             PlayerEvent::Track(now_playing) => {
                 self.show_track(&state, now_playing.as_ref());
@@ -394,9 +420,14 @@ impl UiBridge {
             return;
         };
         let state = window.global::<PlayerState>();
-        state.set_position(self.player.position_secs() as f32);
-        if let Some(duration) = self.player.duration_secs() {
+        let position = self.player.position_secs();
+        let duration = self.player.duration_secs();
+        state.set_position(position as f32);
+        if let Some(duration) = duration {
             state.set_duration(duration as f32);
+        }
+        if let Some(listener) = self.position_listener.borrow().as_ref() {
+            listener(position, duration);
         }
     }
 

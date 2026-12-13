@@ -1,0 +1,458 @@
+//! Keeps the OBS "now playing" files up to date.
+//!
+//! On by default; the files go to `obs` next to the program, where the
+//! installer puts `widget.html`. While enabled, one worker thread owns the output folder
+//! and sleeps on a channel; the UI thread sends it the song to show whenever
+//! the track or the playback state changes, and after a seek (the overlay
+//! moves its progress bar on its own in between). Bursts (skipping through
+//! songs) collapse into a single write of the latest song.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread::JoinHandle;
+
+use music_core::Config;
+use music_core::model::TrackInfo;
+use music_core::now_playing::{self, NowPlaying, NowPlayingWriter, Timing, WIDGET_FILE};
+use music_core::playback::PlaybackState;
+use slint::ComponentHandle;
+
+use crate::{AppWindow, ObsState};
+
+/// How far (ms) the overlay's own clock may stray from the player before
+/// the files are rewritten: more means a seek, not timer jitter.
+const DRIFT_MS: i64 = 1500;
+
+/// Work for the writer thread.
+enum Job {
+    /// Show this song (`None`: nothing, the overlay hides), laid out with
+    /// the format, at this point of playback.
+    Show(Option<NowPlaying>, String, Option<Timing>),
+    /// Write the overlays and their guide; `true` replaces the user's
+    /// copies of the bundled overlays.
+    InstallWidgets(bool),
+}
+
+/// What the files hold, apart from the moving position.
+type Shown = (Option<NowPlaying>, String, bool);
+
+struct Worker {
+    jobs: Sender<Job>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Worker {
+    fn start(folder: PathBuf, window: slint::Weak<AppWindow>) -> Option<Self> {
+        let (jobs, inbox) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("obs-writer".into())
+            .spawn(move || run_worker(NowPlayingWriter::new(folder), &inbox, &window));
+        match thread {
+            Ok(thread) => Some(Self {
+                jobs,
+                thread: Some(thread),
+            }),
+            Err(e) => {
+                log::warn!("cannot start the OBS writer: {e}");
+                None
+            }
+        }
+    }
+
+    fn send(&self, job: Job) {
+        // Fails only if the thread is gone; it already logged why.
+        let _ = self.jobs.send(job);
+    }
+
+    /// Hides the song, then waits for the thread to finish writing.
+    fn stop(mut self) {
+        self.send(Job::Show(None, String::new(), None));
+        let thread = self.thread.take();
+        drop(self);
+        if let Some(thread) = thread
+            && thread.join().is_err()
+        {
+            log::warn!("the OBS writer stopped with a panic");
+        }
+    }
+}
+
+fn run_worker(
+    mut writer: NowPlayingWriter,
+    inbox: &Receiver<Job>,
+    window: &slint::Weak<AppWindow>,
+) {
+    let mut failing = false;
+    while let Ok(first) = inbox.recv() {
+        // Only the newest song matters; widget installs all run.
+        let mut show = None;
+        let mut install = Vec::new();
+        for job in std::iter::once(first).chain(inbox.try_iter()) {
+            match job {
+                Job::Show(now, format, timing) => show = Some((now, format, timing)),
+                Job::InstallWidgets(overwrite) => install.push(overwrite),
+            }
+        }
+        let mut result = Ok(());
+        for overwrite in install {
+            result = result.and(writer.install_widgets(overwrite).map(|_| ()));
+        }
+        if let Some((now, format, timing)) = show {
+            result = result.and(writer.write(now.as_ref(), &format, timing.as_ref()));
+        }
+        match result {
+            Ok(()) if failing => {
+                failing = false;
+                post_status(window, String::new());
+            }
+            Ok(()) => {}
+            Err(e) => {
+                log::warn!("cannot write OBS files: {e}");
+                failing = true;
+                post_status(
+                    window,
+                    format!("Cannot write to {}: {e}", writer.folder().display()),
+                );
+            }
+        }
+    }
+}
+
+fn post_status(window: &slint::Weak<AppWindow>, status: String) {
+    let window = window.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(window) = window.upgrade() {
+            window.global::<ObsState>().set_status(status.into());
+        }
+    });
+}
+
+pub struct ObsBridge {
+    window: slint::Weak<AppWindow>,
+    config: Rc<RefCell<Config>>,
+    config_path: PathBuf,
+    /// Folder used when the user did not pick one.
+    default_folder: PathBuf,
+    worker: RefCell<Option<Worker>>,
+    /// Current song, whatever the settings.
+    track: RefCell<Option<NowPlaying>>,
+    playing: Cell<bool>,
+    /// Latest position (seconds) and the wall clock (ms) when it was read.
+    position: Cell<(f64, u64)>,
+    /// Song length in seconds, when known.
+    duration: Cell<Option<f64>>,
+    /// Last song sent, to skip identical writes.
+    sent: RefCell<Option<Shown>>,
+    /// Timing in the last write, to notice seeks.
+    sent_timing: Cell<Option<Timing>>,
+}
+
+impl ObsBridge {
+    pub fn install(
+        window: &AppWindow,
+        config: Rc<RefCell<Config>>,
+        config_path: PathBuf,
+        data_dir: &Path,
+    ) -> Rc<Self> {
+        let bridge = Rc::new(Self {
+            window: window.as_weak(),
+            config,
+            config_path,
+            default_folder: program_folder_default(data_dir),
+            worker: RefCell::new(None),
+            track: RefCell::new(None),
+            playing: Cell::new(false),
+            position: Cell::new((0.0, 0)),
+            duration: Cell::new(None),
+            sent: RefCell::new(None),
+            sent_timing: Cell::new(None),
+        });
+
+        let state = window.global::<ObsState>();
+        bridge.show_settings();
+        let weak = Rc::downgrade(&bridge);
+        let w = weak.clone();
+        state.on_set_enabled(move |on| call(&w, |b| b.set_enabled(on)));
+        let w = weak.clone();
+        state.on_choose_folder(move || call(&w, |b| b.choose_folder()));
+        let w = weak.clone();
+        state.on_open_folder(move || call(&w, |b| b.open_folder()));
+        let w = weak.clone();
+        state.on_set_format(move |format| call(&w, |b| b.set_format(format.as_str())));
+        let w = weak.clone();
+        state.on_set_hide_when_paused(move |on| call(&w, |b| b.set_hide_when_paused(on)));
+        let w = weak;
+        state.on_restore_widget(move || call(&w, |b| b.restore_widget()));
+
+        if bridge.config.borrow().obs.enabled {
+            bridge.start_worker();
+        }
+        bridge
+    }
+
+    /// Called whenever the current track changes.
+    pub fn on_track_changed(&self, track: Option<&TrackInfo>) {
+        *self.track.borrow_mut() = track.map(|t| NowPlaying {
+            title: t.title.clone(),
+            artist: t.artist.clone(),
+            album: t.album.clone(),
+            cover: t.cover.clone(),
+        });
+        // A new song starts at the top; the player's own length, when it
+        // arrives, replaces the library's.
+        self.position.set((0.0, now_playing::wall_clock_ms()));
+        self.duration
+            .set(track.and_then(|t| t.duration_secs).filter(|d| *d > 0.0));
+        self.publish(false);
+    }
+
+    /// Called whenever playback starts, pauses or stops.
+    pub fn on_state_changed(&self, state: PlaybackState) {
+        self.playing.set(state == PlaybackState::Playing);
+        self.publish(false);
+    }
+
+    /// Called with every position refresh. Rewrites the files only when the
+    /// overlay's clock is off (a seek) or the length became known.
+    pub fn on_position(&self, position: f64, duration: Option<f64>) {
+        let at_ms = now_playing::wall_clock_ms();
+        self.position.set((position, at_ms));
+        if let Some(duration) = duration.filter(|d| *d > 0.0) {
+            self.duration.set(Some(duration));
+        }
+        let Some(sent) = self.sent_timing.get() else {
+            return;
+        };
+        let moved = if sent.playing {
+            i64::try_from(at_ms.saturating_sub(sent.at_ms)).unwrap_or(i64::MAX)
+        } else {
+            0
+        };
+        let expected = i64::try_from(sent.position_ms)
+            .unwrap_or(i64::MAX)
+            .saturating_add(moved);
+        let actual = i64::try_from(secs_to_ms(position)).unwrap_or(i64::MAX);
+        let length_known = sent.duration_ms.is_none() && self.duration.get().is_some();
+        if (expected - actual).abs() > DRIFT_MS || length_known {
+            self.publish(true);
+        }
+    }
+
+    /// Hides the song and stops the writer (on exit).
+    pub fn shutdown(&self) {
+        if let Some(worker) = self.worker.borrow_mut().take() {
+            worker.stop();
+        }
+    }
+
+    /// Sends the song to show, unless it is what the files already hold
+    /// and `force` is off.
+    fn publish(&self, force: bool) {
+        let worker = self.worker.borrow();
+        let Some(worker) = worker.as_ref() else {
+            return;
+        };
+        let config = self.config.borrow();
+        let playing = self.playing.get();
+        let hidden = config.obs.hide_when_paused && !playing;
+        let now = if hidden {
+            None
+        } else {
+            self.track.borrow().clone()
+        };
+        let shown: Shown = (now, config.obs.format.clone(), playing);
+        drop(config);
+        if !force && self.sent.borrow().as_ref() == Some(&shown) {
+            return;
+        }
+        let timing = shown.0.as_ref().map(|_| self.timing());
+        self.sent_timing.set(timing);
+        *self.sent.borrow_mut() = Some(shown.clone());
+        worker.send(Job::Show(shown.0, shown.1, timing));
+    }
+
+    /// Where playback is now, from the latest position sample.
+    fn timing(&self) -> Timing {
+        let (position, at_ms) = self.position.get();
+        Timing {
+            position_ms: secs_to_ms(position),
+            duration_ms: self.duration.get().map(secs_to_ms),
+            playing: self.playing.get(),
+            at_ms,
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.config
+            .borrow()
+            .obs
+            .resolved_folder(&self.default_folder)
+    }
+
+    fn start_worker(&self) {
+        let Some(worker) = Worker::start(self.folder(), self.window.clone()) else {
+            return;
+        };
+        worker.send(Job::InstallWidgets(false));
+        *self.worker.borrow_mut() = Some(worker);
+        *self.sent.borrow_mut() = None;
+        self.sent_timing.set(None);
+        self.publish(false);
+    }
+
+    fn stop_worker(&self) {
+        let worker = self.worker.borrow_mut().take();
+        if let Some(worker) = worker {
+            worker.stop();
+        }
+        self.set_ui(|state| state.set_status("".into()));
+    }
+
+    fn set_enabled(&self, on: bool) {
+        self.update_config(|config| config.obs.enabled = on);
+        if on {
+            self.start_worker();
+        } else {
+            self.stop_worker();
+        }
+        self.show_settings();
+    }
+
+    fn set_format(&self, format: &str) {
+        self.update_config(|config| {
+            config.obs.format = format.to_owned();
+            config.sanitize();
+        });
+        self.show_settings();
+        self.publish(false);
+    }
+
+    fn set_hide_when_paused(&self, on: bool) {
+        self.update_config(|config| config.obs.hide_when_paused = on);
+        self.show_settings();
+        self.publish(false);
+    }
+
+    fn choose_folder(&self) {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Folder for OBS files")
+            .set_directory(self.folder());
+        if let Some(window) = self.window.upgrade() {
+            dialog = dialog.set_parent(&window.window().window_handle());
+        }
+        let Some(folder) = dialog.pick_folder() else {
+            return;
+        };
+        if folder == self.folder() {
+            return;
+        }
+        let running = self.worker.borrow().is_some();
+        if running {
+            // Clear the old folder so a source still pointing at it goes blank.
+            self.stop_worker();
+        }
+        self.update_config(|config| config.obs.folder = Some(folder));
+        if running {
+            self.start_worker();
+        }
+        self.show_settings();
+    }
+
+    fn open_folder(&self) {
+        let folder = self.folder();
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            self.set_ui(|state| {
+                state.set_status(format!("Cannot create {}: {e}", folder.display()).into());
+            });
+            return;
+        }
+        if let Err(e) = open_in_file_manager(&folder) {
+            log::warn!("cannot open {}: {e}", folder.display());
+        }
+    }
+
+    fn restore_widget(&self) {
+        if let Some(worker) = self.worker.borrow().as_ref() {
+            worker.send(Job::InstallWidgets(true));
+            self.set_ui(|state| state.set_notice("Widgets restored.".into()));
+        }
+    }
+
+    fn update_config(&self, change: impl FnOnce(&mut Config)) {
+        let mut config = self.config.borrow_mut();
+        change(&mut config);
+        if let Err(e) = config.save(&self.config_path) {
+            log::warn!("cannot save config: {e}");
+        }
+    }
+
+    fn show_settings(&self) {
+        let config = self.config.borrow();
+        let obs = &config.obs;
+        let folder = obs.resolved_folder(&self.default_folder);
+        let (enabled, format, hide) = (obs.enabled, obs.format.clone(), obs.hide_when_paused);
+        drop(config);
+        self.set_ui(|state| {
+            state.set_enabled(enabled);
+            state.set_folder(folder.display().to_string().into());
+            state.set_widget_path(folder.join(WIDGET_FILE).display().to_string().into());
+            state.set_format(format.into());
+            state.set_hide_when_paused(hide);
+            state.set_notice("".into());
+        });
+    }
+
+    fn set_ui(&self, apply: impl FnOnce(&ObsState<'_>)) {
+        if let Some(window) = self.window.upgrade() {
+            apply(&window.global::<ObsState>());
+        }
+    }
+}
+
+impl Drop for ObsBridge {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// `obs` next to the program when writable, else in the data folder.
+fn program_folder_default(data_dir: &Path) -> PathBuf {
+    let exe = std::env::current_exe().ok();
+    let exe_dir = exe.as_deref().and_then(Path::parent);
+    now_playing::default_folder(exe_dir, data_dir)
+}
+
+/// Seconds to whole milliseconds; negative or broken values give 0.
+fn secs_to_ms(secs: f64) -> u64 {
+    if secs.is_finite() && secs > 0.0 {
+        // Saturating float-to-int cast; song lengths are far below the limit.
+        (secs * 1000.0).round() as u64
+    } else {
+        0
+    }
+}
+
+fn call(bridge: &Weak<ObsBridge>, action: impl FnOnce(&ObsBridge)) {
+    if let Some(bridge) = bridge.upgrade() {
+        action(&bridge);
+    }
+}
+
+#[cfg(windows)]
+fn open_in_file_manager(folder: &Path) -> std::io::Result<()> {
+    // Explorer returns exit code 1 even on success: only spawning matters.
+    std::process::Command::new("explorer")
+        .arg(folder)
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(not(windows))]
+fn open_in_file_manager(folder: &Path) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open")
+        .arg(folder)
+        .spawn()
+        .map(|_| ())
+}

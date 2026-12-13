@@ -23,6 +23,7 @@ pub struct Config {
     pub playback: PlaybackConfig,
     pub appearance: AppearanceConfig,
     pub import: ImportConfig,
+    pub obs: ObsConfig,
     pub extensions: ExtensionsConfig,
 }
 
@@ -147,6 +148,46 @@ impl ImportConfig {
     }
 }
 
+/// "Now playing" files for OBS (see [`crate::now_playing`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ObsConfig {
+    /// Write the files whenever the song changes. On by default: it costs
+    /// one sleeping thread and a few small files per song.
+    pub enabled: bool,
+    /// Output folder. Empty: `obs` next to the program (see
+    /// [`crate::now_playing::default_folder`]).
+    pub folder: Option<PathBuf>,
+    /// Layout of `nowplaying.txt` with `{title}`, `{artist}`, `{album}`.
+    pub format: String,
+    /// Empty the files while playback is paused, not only when it stops.
+    pub hide_when_paused: bool,
+}
+
+impl Default for ObsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            folder: None,
+            format: crate::now_playing::DEFAULT_FORMAT.to_owned(),
+            hide_when_paused: false,
+        }
+    }
+}
+
+/// Longest accepted `nowplaying.txt` layout, in characters.
+pub const MAX_OBS_FORMAT_CHARS: usize = 200;
+
+impl ObsConfig {
+    /// Where the files go: the chosen folder, else `default`.
+    pub fn resolved_folder(&self, default: &Path) -> PathBuf {
+        self.folder
+            .clone()
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .unwrap_or_else(|| default.to_path_buf())
+    }
+}
+
 /// Optional, experimental modules. All disabled by default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -238,6 +279,12 @@ impl Config {
         } else {
             DEFAULT_VOLUME
         };
+        let format = self.obs.format.trim();
+        self.obs.format = if format.is_empty() {
+            crate::now_playing::DEFAULT_FORMAT.to_owned()
+        } else {
+            format.chars().take(MAX_OBS_FORMAT_CHARS).collect()
+        };
         // Unreadable colors fall back to the theme's own.
         for color in [&mut self.appearance.accent, &mut self.appearance.controls] {
             *color = color
@@ -286,6 +333,7 @@ mod tests {
         assert_eq!(config.playback.volume, 0.25);
         assert_eq!(config.library, LibraryConfig::default());
         assert_eq!(config.import, ImportConfig::default());
+        assert_eq!(config.obs, ObsConfig::default());
         assert!(!config.extensions.metadata_enrichment);
         assert!(!config.extensions.natural_language_search);
     }
@@ -326,6 +374,29 @@ mod tests {
             custom.resolved_folder(),
             Some(PathBuf::from("E:/Downloads/Music"))
         );
+    }
+
+    #[test]
+    fn obs_is_on_by_default_and_sanitized() {
+        let config = Config::default();
+        assert!(config.obs.enabled);
+        assert_eq!(config.obs.format, crate::now_playing::DEFAULT_FORMAT);
+        let default = Path::new("D:/Save Point/obs");
+        assert_eq!(config.obs.resolved_folder(default), default);
+
+        let text = "[obs]\nenabled = true\nfolder = \"E:/Stream\"\nformat = \"   \"\n";
+        let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
+        assert!(config.obs.enabled);
+        assert_eq!(config.obs.format, crate::now_playing::DEFAULT_FORMAT);
+        assert_eq!(
+            config.obs.resolved_folder(default),
+            PathBuf::from("E:/Stream")
+        );
+
+        let long = "x".repeat(MAX_OBS_FORMAT_CHARS + 50);
+        let text = format!("[obs]\nformat = \"{long}\"\n");
+        let config = Config::from_toml_str(&text, Path::new("x.toml")).expect("parse");
+        assert_eq!(config.obs.format.chars().count(), MAX_OBS_FORMAT_CHARS);
     }
 
     #[test]

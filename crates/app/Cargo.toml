@@ -57,6 +57,15 @@ category = "Music"
 icons = ["assets/app-icon.png", "assets/app-icon.ico"]
 formats = ["nsis"]
 before-packaging-command = "cargo build --release -p music-app"
+# OBS overlays and their guide, installed next to savepoint.exe so OBS can point at a fixed
+# path; the player writes the song files beside it.
+resources = [
+    { src = "../core/src/now_playing/widget.html", target = "obs/widget.html" },
+    { src = "../core/src/now_playing/widget-glass.html", target = "obs/widget-glass.html" },
+    { src = "../core/src/now_playing/widget-vinyl.html", target = "obs/widget-vinyl.html" },
+    { src = "../core/src/now_playing/widget-pixel.html", target = "obs/widget-pixel.html" },
+    { src = "../core/src/now_playing/widget-guide.md", target = "obs/AGENTS.md" },
+]
 
 [package.metadata.packager.nsis]
 # Per-user install under %LOCALAPPDATA%: no administrator rights needed,
@@ -66,5 +75,6 @@ installer-icon = "assets/app-icon.ico"
 compression = "lzma"
 languages = ["English", "Spanish"]
 # Offered (unchecked by default) for removal when uninstalling; never
-# touched by upgrades.
-appdata-paths = ["$APPDATA/SavePoint", "$LOCALAPPDATA/SavePoint"]
+# touched by upgrades. `$INSTDIR/obs` holds the song files the player
+# writes for OBS next to the installed widget.
+appdata-paths = ["$APPDATA/SavePoint", "$LOCALAPPDATA/SavePoint", "$INSTDIR/obs"]

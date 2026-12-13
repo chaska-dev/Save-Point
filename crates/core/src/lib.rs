@@ -11,6 +11,7 @@ pub mod files;
 pub mod importer;
 pub mod library;
 pub mod model;
+pub mod now_playing;
 pub mod paths;
 pub mod playback;
 
