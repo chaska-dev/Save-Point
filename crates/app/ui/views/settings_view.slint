@@ -7,6 +7,7 @@ import {
 import { AppearanceState, AppLanguage } from "../appearance_state.slint";
 import { Icons } from "../icons.slint";
 import { LibraryState, FolderRow } from "../library_state.slint";
+import { UpdateState, UpdatePhase } from "../update_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { Toggle } from "../components/toggle.slint";
 import { MenuWindow } from "../components/menu_window.slint";
@@ -23,6 +24,49 @@ component Section inherits MenuWindow {
         color: Palette.text-primary;
     }
     @children
+}
+
+// "Check for updates" and what came of it. Installing closes the app; the
+// installer opens the new version when it is done.
+component UpdateBlock inherits VerticalLayout {
+    property <bool> busy: UpdateState.phase == UpdatePhase.checking
+        || UpdateState.phase == UpdatePhase.downloading
+        || UpdateState.phase == UpdatePhase.installing;
+    spacing: Space.sm;
+    padding-top: Space.sm;
+
+    HorizontalLayout {
+        spacing: Space.sm;
+        alignment: start;
+        if UpdateState.phase != UpdatePhase.available: TextButton {
+            text: @tr("Check for updates");
+            enabled: !root.busy;
+            clicked => { UpdateState.check(); }
+        }
+        if UpdateState.phase == UpdatePhase.available: TextButton {
+            primary: true;
+            icon: Icons.download;
+            text: @tr("Update to {}", UpdateState.latest);
+            clicked => { UpdateState.install(); }
+        }
+        if UpdateState.phase == UpdatePhase.available: TextButton {
+            text: @tr("What's new");
+            clicked => { UpdateState.open-release-page(); }
+        }
+    }
+
+    Text {
+        text: UpdateState.phase == UpdatePhase.checking ? @tr("Checking…")
+            : UpdateState.phase == UpdatePhase.current ? @tr("You have the latest version.")
+            : UpdateState.phase == UpdatePhase.available ? @tr("Version {} is available. Your library, favorites and settings are kept.", UpdateState.latest)
+            : UpdateState.phase == UpdatePhase.downloading ? @tr("Downloading version {}…", UpdateState.latest)
+            : UpdateState.phase == UpdatePhase.installing ? @tr("Installing. Save Point opens again when it is done.")
+            : UpdateState.phase == UpdatePhase.failed ? @tr("Could not update: {}", UpdateState.error)
+            : @tr("Looks for a newer version on GitHub. Nothing is sent until you press the button.");
+        font-size: Typography.caption;
+        color: UpdateState.phase == UpdatePhase.failed ? Palette.error-text : Palette.text-muted;
+        wrap: word-wrap;
+    }
 }
 
 component FolderItem inherits Rectangle {
@@ -471,12 +515,7 @@ export component SettingsView inherits Rectangle {
                             font-size: Typography.caption;
                             color: Palette.text-secondary;
                         }
-                        Text {
-                            text: @tr("To update, run the installer of a newer version. Your library, favorites and settings are kept.");
-                            font-size: Typography.caption;
-                            color: Palette.text-muted;
-                            wrap: word-wrap;
-                        }
+                        UpdateBlock { }
                     }
                     // Attribution required by the Slint royalty-free license.
                     AboutSlint {

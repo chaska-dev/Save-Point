@@ -1,0 +1,27 @@
+// Update check in Settings > About, shared between Rust and the view.
+
+export enum UpdatePhase {
+    // Nothing asked yet.
+    idle,
+    checking,
+    // This is the newest version.
+    current,
+    // A newer version can be installed.
+    available,
+    downloading,
+    // The installer is running; the app is about to close.
+    installing,
+    failed,
+}
+
+export global UpdateState {
+    in-out property <UpdatePhase> phase: UpdatePhase.idle;
+    // Newest version on GitHub, once known.
+    in-out property <string> latest;
+    // Reason of the last failure.
+    in-out property <string> error;
+
+    callback check();
+    callback install();
+    callback open-release-page();
+}

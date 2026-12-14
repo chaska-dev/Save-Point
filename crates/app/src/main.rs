@@ -12,6 +12,7 @@ mod import_bridge;
 mod library_bridge;
 mod logging;
 mod media_controls;
+mod update_bridge;
 mod window_chrome;
 
 use std::cell::RefCell;
@@ -80,6 +81,7 @@ fn run() -> Result<(), AppError> {
     let window = AppWindow::new()?;
     appearance_bridge::install(&window, config.clone(), paths.config_file.clone());
     window_chrome::install(&window);
+    update_bridge::install(&window);
     let bridge = UiBridge::install(&window, initial_volume)?;
     let library_bridge = LibraryBridge::install(
         &window,
