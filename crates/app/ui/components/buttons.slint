@@ -126,11 +126,14 @@ export component TextButton inherits Rectangle {
     accessible-enabled: enabled;
     accessible-action-default => { root.clicked(); }
 
+    // Buttons without an icon keep no room for one, so their text is centered.
+    property <bool> has-icon: root.icon.width > 0;
+
     HorizontalLayout {
-        padding-left: Space.md;
+        padding-left: root.has-icon ? Space.md : Space.lg;
         padding-right: Space.lg;
         spacing: Space.sm;
-        VerticalLayout {
+        if root.has-icon: VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
@@ -143,6 +146,7 @@ export component TextButton inherits Rectangle {
         }
         Text {
             text: root.text;
+            horizontal-alignment: center;
             vertical-alignment: center;
             font-size: Typography.body;
             font-weight: Typography.semibold;
