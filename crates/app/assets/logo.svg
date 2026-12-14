@@ -1,11 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="27.75 21 220 220">
   <!-- Save Point logo: a floppy disk (the save) in front of a record (the
-       music), in the app's indigo and gold. Source of app-icon.png/.ico. -->
+       music), in the app's indigo and gold, with no backing plate. The
+       viewBox is a square around the artwork. Source of app-icon.png/.ico. -->
   <defs>
-    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1d2a52"/>
-      <stop offset="1" stop-color="#0a1024"/>
-    </linearGradient>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#3d5191"/>
       <stop offset="1" stop-color="#2c3b70"/>
@@ -14,18 +11,13 @@
       <stop offset="0" stop-color="#e4e8f4"/>
       <stop offset="1" stop-color="#b9c2dc"/>
     </linearGradient>
+    <clipPath id="record">
+      <circle cx="176" cy="128" r="65.5"/>
+    </clipPath>
     <clipPath id="label">
       <rect x="50" y="120" width="100" height="70" rx="6"/>
     </clipPath>
   </defs>
-
-  <!-- Plate -->
-  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#plate)"/>
-  <rect x="14.5" y="14.5" width="227" height="227" rx="48" fill="none" stroke="#34477f" stroke-width="3"/>
-
-  <!-- Artwork, a little smaller than the plate allows and slightly right
-       of the geometric center, which reads as balanced -->
-  <g transform="translate(133 128) scale(0.93) translate(-138 -131)">
 
   <!-- Record -->
   <circle cx="176" cy="128" r="64" fill="#0b1020" stroke="#4a5e9c" stroke-width="3"/>
@@ -39,7 +31,7 @@
   <circle cx="176" cy="128" r="5" fill="#0b1020"/>
 
   <!-- Floppy shadow on the record -->
-  <path d="M52 64 H156 L172 80 V192 Q172 204 160 204 H52 Q40 204 40 192 V76 Q40 64 52 64 Z" fill="#03061a" fill-opacity="0.55"/>
+  <path d="M52 64 H156 L172 80 V192 Q172 204 160 204 H52 Q40 204 40 192 V76 Q40 64 52 64 Z" fill="#03061a" fill-opacity="0.55" clip-path="url(#record)"/>
 
   <!-- Floppy body (top-right corner cut) -->
   <path d="M46 58 H150 L166 74 V186 Q166 198 154 198 H46 Q34 198 34 186 V70 Q34 58 46 58 Z" fill="url(#body)" stroke="#4a5e9c" stroke-width="2"/>
@@ -64,5 +56,4 @@
     <line x1="62" y1="160" x2="138" y2="160"/>
   </g>
 
-  </g>
 </svg>
