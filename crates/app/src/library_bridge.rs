@@ -82,6 +82,8 @@ enum RenameTarget {
     Song(PathBuf),
     Album(AlbumKey),
     Playlist(i64),
+    /// Names a new playlist; the song (if any) goes in it right away.
+    NewPlaylist(Option<PathBuf>),
 }
 
 /// A new name to write into a music file.
@@ -526,6 +528,16 @@ impl LibraryBridge {
         state.on_rename_song(move |kind, index| call(&w, |b| b.rename_song(kind, index)));
         let w = weak.clone();
         state.on_rename_detail(move || call(&w, |b| b.rename_detail()));
+        let w = weak.clone();
+        state.on_add_to_playlist(move |kind, index, playlist| {
+            call(&w, |b| b.add_to_playlist(kind, index, playlist));
+        });
+        let w = weak.clone();
+        state.on_add_to_new_playlist(move |kind, index| {
+            call(&w, |b| b.add_to_new_playlist(kind, index));
+        });
+        let w = weak.clone();
+        state.on_new_playlist(move || call(&w, |b| b.new_playlist()));
         let rename = window.global::<RenameState>();
         let w = weak.clone();
         rename.on_commit(move |text| call(&w, |b| b.commit_rename(text.as_str())));
@@ -606,6 +618,56 @@ impl LibraryBridge {
         } else {
             PlayerCommand::Append(info)
         });
+        self.show_notice(tr("Added to queue").to_owned());
+    }
+
+    /// Shows a short confirmation that closes by itself.
+    fn show_notice(&self, message: String) {
+        if let Some(window) = self.window.upgrade() {
+            let state = window.global::<PlayerState>();
+            state.set_notice(message.into());
+            state.set_notice_serial(state.get_notice_serial().wrapping_add(1));
+        }
+    }
+
+    /// Adds a song of a list to the end of playlist number `playlist`.
+    fn add_to_playlist(&self, kind: SongListKind, index: i32, playlist: i32) {
+        let record = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.list_record(kind, i));
+        let (Some(record), Some(target)) = (record, self.playlist_at(playlist)) else {
+            return;
+        };
+        self.add_song_to_playlist(&record.path, target.id, &target.name);
+    }
+
+    fn add_song_to_playlist(&self, path: &Path, id: i64, name: &str) {
+        if let Err(e) = self.library.borrow().add_to_playlist(id, path) {
+            log::warn!("cannot add {} to playlist {id}: {e}", path.display());
+            return;
+        }
+        self.reload_playlists();
+        if self.detail_source.borrow().as_ref() == Some(&DetailSource::Playlist(id)) {
+            self.refresh_detail();
+        }
+        self.show_notice(trf("Added to {}", &[&name]));
+    }
+
+    fn add_to_new_playlist(&self, kind: SongListKind, index: i32) {
+        let record = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.list_record(kind, i));
+        if let Some(record) = record {
+            self.open_rename(
+                RenameTarget::NewPlaylist(Some(record.path)),
+                tr("New playlist"),
+                "",
+            );
+        }
+    }
+
+    fn new_playlist(&self) {
+        self.open_rename(RenameTarget::NewPlaylist(None), tr("New playlist"), "");
     }
 
     fn open_album(&self, index: i32) {
@@ -1129,6 +1191,25 @@ impl LibraryBridge {
                         })
                         .collect(),
                 );
+            }
+            RenameTarget::NewPlaylist(song) => {
+                let id = match self.library.borrow().create_playlist(name) {
+                    Ok(id) => id,
+                    Err(e) => {
+                        log::warn!("cannot create playlist {name}: {e}");
+                        return;
+                    }
+                };
+                match song {
+                    Some(path) => self.add_song_to_playlist(&path, id, name),
+                    None => {
+                        self.reload_playlists();
+                        // Made from the Playlists view: open it to fill it.
+                        *self.detail_source.borrow_mut() = Some(DetailSource::Playlist(id));
+                        self.refresh_detail();
+                        self.show_notice(trf("Playlist {} created", &[&name]));
+                    }
+                }
             }
             RenameTarget::Playlist(id) => {
                 if let Err(e) = self.library.borrow().rename_playlist(id, name) {

@@ -5,7 +5,7 @@ import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint
 import { Icons } from "../icons.slint";
 import { LibraryState, SongListKind, DetailKind, ArtistRow, AlbumCardData, SongSort } from "../library_state.slint";
 import { SongList } from "../components/song_list.slint";
-import { AlbumCard, CoverImage } from "../components/album_card.slint";
+import { AlbumCard, CoverImage, NewPlaylistCard } from "../components/album_card.slint";
 import { EmptyState } from "../components/empty_state.slint";
 import { MenuWindow, Cursor } from "../components/menu_window.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
@@ -214,13 +214,17 @@ export component SongsView inherits VerticalLayout {
 // so the rows always reach the right edge.
 component CardGrid inherits Rectangle {
     in property <[AlbumCardData]> cards;
+    // Starts the grid with a "New playlist" tile.
+    in property <bool> new-card;
     callback clicked(int);
+    callback new-clicked();
 
     // Room kept for the scroll bar.
     property <length> usable: self.width - Size.scroll-gutter;
     property <int> columns: max(1, floor((self.usable + Space.xl) / (Size.card-target + Space.xl)));
     property <length> card: (self.usable - (self.columns - 1) * Space.xl) / self.columns;
-    property <int> count: root.cards.length;
+    property <int> lead: root.new-card ? 1 : 0;
+    property <int> count: root.cards.length + root.lead;
     property <int> rows: ceil(count / columns);
 
     grid := ListView {
@@ -232,11 +236,26 @@ component CardGrid inherits Rectangle {
             spacing: Space.xl;
             padding-bottom: Space.xl;
             alignment: start;
-            for column in root.columns: AlbumCard {
-                size: root.card;
-                visible: row * root.columns + column < root.count;
-                data: root.cards[row * root.columns + column];
-                clicked => { root.clicked(row * root.columns + column); }
+            for column in root.columns: Rectangle {
+                property <int> slot: row * root.columns + column;
+                width: root.card;
+                height: self.slot < root.lead ? new-tile.preferred-height : tile.preferred-height;
+                visible: self.slot < root.count;
+                new-tile := NewPlaylistCard {
+                    x: 0;
+                    y: 0;
+                    size: root.card;
+                    visible: parent.slot < root.lead;
+                    clicked => { root.new-clicked(); }
+                }
+                tile := AlbumCard {
+                    x: 0;
+                    y: 0;
+                    size: root.card;
+                    visible: parent.slot >= root.lead;
+                    data: root.cards[parent.slot - root.lead];
+                    clicked => { root.clicked(parent.slot - root.lead); }
+                }
             }
         }
     }
@@ -372,17 +391,27 @@ export component PlaylistsView inherits Rectangle {
 
     if LibraryState.playlists.length > 0: CardGrid {
         cards: LibraryState.playlists;
+        new-card: true;
         clicked(index) => { LibraryState.open-playlist(index); }
+        new-clicked => { LibraryState.new-playlist(); }
     }
     if LibraryState.playlists.length == 0: LibraryEmpty {
         icon: Icons.playlists;
         title: @tr("No playlists yet");
-        hint: @tr("Import a YouTube playlist and it shows up here in its original order.");
-        TextButton {
-            primary: true;
-            icon: Icons.download;
-            text: @tr("Import a playlist");
-            clicked => { root.open-imports(); }
+        hint: @tr("Make your own, or import a YouTube playlist and it shows up here in its original order.");
+        HorizontalLayout {
+            spacing: Space.sm;
+            TextButton {
+                primary: true;
+                icon: Icons.add;
+                text: @tr("New playlist");
+                clicked => { LibraryState.new-playlist(); }
+            }
+            TextButton {
+                icon: Icons.download;
+                text: @tr("Import a playlist");
+                clicked => { root.open-imports(); }
+            }
         }
     }
 }

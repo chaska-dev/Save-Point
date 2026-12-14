@@ -10,13 +10,61 @@ import { PlayerState } from "../player_state.slint";
 import { LibraryState, SongRow, SongListKind } from "../library_state.slint";
 import { Screen } from "../navigation.slint";
 import { IconButton } from "buttons.slint";
-import { Cursor } from "menu_window.slint";
+import { Cursor, MenuWindow } from "menu_window.slint";
 import { ScrollBar, ScrollFade } from "scroll_bar.slint";
 
 // "007" style track number.
 export global TrackNumber {
     public pure function format(number: int) -> string {
         return (number < 10 ? "00" : number < 100 ? "0" : "") + number;
+    }
+}
+
+// One line of the "Add to playlist" menu.
+component PlaylistChoice inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    callback picked();
+
+    height: Size.button-height;
+    border-radius: Radius.small;
+    background: touch.has-hover ? Palette.row-hover : transparent;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.picked(); }
+
+    HorizontalLayout {
+        padding-left: Space.xs;
+        padding-right: Space.md;
+        spacing: Space.xs;
+        VerticalLayout {
+            alignment: center;
+            Cursor {
+                active: touch.has-hover;
+            }
+        }
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.icon-idle;
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
     }
 }
 
@@ -216,9 +264,9 @@ export component SongRowItem inherits Rectangle {
                 alignment: center;
                 next := IconButton {
                     icon: Icons.queue;
-                    label: @tr("Play next");
+                    label: @tr("Add to queue");
                     icon-size: Size.icon-small;
-                    clicked => { LibraryState.enqueue(root.kind, root.index, true); }
+                    clicked => { LibraryState.enqueue(root.kind, root.index, false); }
                 }
             }
             VerticalLayout {
@@ -235,9 +283,9 @@ export component SongRowItem inherits Rectangle {
                 alignment: center;
                 add := IconButton {
                     icon: Icons.add;
-                    label: @tr("Add to queue");
+                    label: @tr("Add to playlist");
                     icon-size: Size.icon-small;
-                    clicked => { LibraryState.enqueue(root.kind, root.index, false); }
+                    clicked => { playlist-menu.show(); }
                 }
             }
         }
@@ -262,6 +310,40 @@ export component SongRowItem inherits Rectangle {
             color: root.song.current ? Palette.gold : Palette.text-muted;
             horizontal-alignment: right;
             vertical-alignment: center;
+        }
+    }
+
+    // "Add to playlist": a new playlist, then every playlist.
+    playlist-menu := PopupWindow {
+        x: root.width - Size.playlist-menu-width - Space.sm;
+        y: root.height;
+        width: Size.playlist-menu-width;
+
+        MenuWindow {
+            inner-padding: Space.sm;
+            inner-spacing: 0;
+            PlaylistChoice {
+                icon: Icons.add;
+                text: @tr("New playlist…");
+                picked => {
+                    playlist-menu.close();
+                    LibraryState.add-to-new-playlist(root.kind, root.index);
+                }
+            }
+            Flickable {
+                height: min(LibraryState.playlists.length * Size.button-height,
+                    Size.playlist-menu-max-height);
+                viewport-height: LibraryState.playlists.length * Size.button-height;
+                VerticalLayout {
+                    for playlist[i] in LibraryState.playlists: PlaylistChoice {
+                        text: playlist.title;
+                        picked => {
+                            playlist-menu.close();
+                            LibraryState.add-to-playlist(root.kind, root.index, i);
+                        }
+                    }
+                }
+            }
         }
     }
 }

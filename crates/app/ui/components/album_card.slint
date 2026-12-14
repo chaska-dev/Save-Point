@@ -113,3 +113,55 @@ export component AlbumCard inherits Rectangle {
     }
 
 }
+
+// Same size as a card: makes a new, empty playlist.
+export component NewPlaylistCard inherits Rectangle {
+    in property <length> size: Size.card-target;
+    callback clicked();
+
+    width: size;
+    height: layout.preferred-height;
+
+    accessible-role: button;
+    accessible-label: @tr("New playlist");
+    accessible-action-default => { root.clicked(); }
+
+    layout := VerticalLayout {
+        spacing: Space.sm;
+        Rectangle {
+            width: root.size;
+            height: root.size;
+            border-radius: Radius.tiny;
+            border-width: touch.has-hover ? Size.cursor-frame : Size.border;
+            border-color: touch.has-hover ? Palette.gold : Palette.button-border;
+            background: touch.pressed ? Palette.pressed-overlay
+                : touch.has-hover ? Palette.hover-overlay
+                : transparent;
+            animate background, border-color { duration: Motion.fast; }
+            Image {
+                source: Icons.add;
+                width: Size.icon-hero;
+                height: Size.icon-hero;
+                colorize: touch.has-hover ? Palette.icon-hover : Palette.icon-idle;
+            }
+        }
+        Text {
+            text: @tr("New playlist");
+            font-size: Typography.body;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+            overflow: elide;
+        }
+        Text {
+            text: @tr("Empty, to fill as you like");
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

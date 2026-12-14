@@ -10,7 +10,7 @@ import {
 import { Sidebar } from "components/sidebar.slint";
 import { SearchField } from "components/search_field.slint";
 import { TransportBar } from "components/transport_bar.slint";
-import { ErrorToast } from "components/toast.slint";
+import { ErrorToast, NoticeToast } from "components/toast.slint";
 import { TrackTextBox } from "components/text_box.slint";
 import { WindowFrame } from "components/menu_window.slint";
 import { TitleBar, ResizeFrame, WindowChrome, ResizeEdge } from "components/title_bar.slint";
@@ -331,6 +331,14 @@ export component AppWindow inherits Window {
         width: min(Size.textbox-width, root.width / 2);
         x: root.width - self.width - Space.xl;
         y: root.height - Size.transport-height - self.height - Space.lg;
+    }
+
+    if PlayerState.notice != "" && PlayerState.error-message == "": NoticeToast {
+        x: root.width - self.width - (root.mini ? Space.lg : Space.xl);
+        y: root.height - (root.mini ? 0 : Size.transport-height) - self.height - Space.lg;
+        message: PlayerState.notice;
+        serial: PlayerState.notice-serial;
+        expired => { PlayerState.notice = ""; }
     }
 
     if PlayerState.error-message != "": ErrorToast {

@@ -404,6 +404,9 @@ export global Size {
     out property <length> textbox-width: 440px;
     out property <length> toast-width: 380px;
     out property <length> rename-width: 440px;
+    // "Add to playlist" menu: width, and height before it scrolls.
+    out property <length> playlist-menu-width: 260px;
+    out property <length> playlist-menu-max-height: 320px;
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +439,8 @@ export global Motion {
     // Text box: typing reveal, then how long it stays.
     out property <duration> type-on: 900ms;
     out property <duration> textbox-hold: 4200ms;
+    // How long "Added to queue" and similar notices stay up.
+    out property <duration> notice-hold: 2200ms;
     out property <duration> blink: 530ms;
     // Auto-scroll tick while a dragged row sits near an edge.
     out property <duration> drag-scroll-tick: 16ms;

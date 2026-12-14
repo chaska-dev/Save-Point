@@ -140,6 +140,12 @@ export global LibraryState {
     // playlist shown in the detail page.
     callback rename-song(SongListKind, int);
     callback rename-detail();
+    // A song of a list goes to the end of playlist number `playlist` (in
+    // `playlists` order) / to a new playlist named in the rename window.
+    callback add-to-playlist(SongListKind, int, int);
+    callback add-to-new-playlist(SongListKind, int);
+    // Opens the rename window to name a new, empty playlist.
+    callback new-playlist();
     callback move-playlist-song(int, int);
     callback add-folder();
     callback remove-folder(int);
