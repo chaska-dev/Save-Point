@@ -14,6 +14,9 @@ RAM while idle, even with libraries of thousands of songs.
 Besides your own music, it can import YouTube / YouTube Music playlists as
 local files, with the best available audio, clean tags and a cover.
 
+**This is the `without-obs` branch:** the player alone. The `main` branch
+has the same player plus a "Now playing" overlay for OBS.
+
 [Slint]: https://slint.dev
 
 <p align="center">
@@ -118,19 +121,38 @@ whether to delete your data as well.
 | `Esc` | Close the expanded view or the open page |
 | Double click on the title bar | Maximize / restore |
 
-## Desktop overlay skins
+## Desktop overlay
 
-Turn the overlay on in **Settings > Desktop overlay**. Each look is a skin:
-a folder in `%APPDATA%\SavePoint\overlays` with an `overlay.slint` file,
-written in the [Slint](https://slint.dev) language and loaded while the app
-runs. Two come with the app, `save-point` and `minimal`.
+A small window that stays above every other app (a game, a video, your
+browser) and shows the song that is playing. Turn it on in **Settings >
+Desktop overlay**, then show or hide it with `Ctrl` + `Alt` + `O`. Drag it
+anywhere or snap it to a corner, set its opacity, and make it click-through
+so it never gets in the way.
 
-To make your own, copy one of them to a new folder, change it and press
-**Reload** in Settings. The `AGENTS.md` file in that folder lists the data
-a skin gets (title, artist, album, cover, progress and times) and the
-rules, so you can also ask an AI agent to "make the overlay look like X".
+Its look is a **skin**. Two come with the app:
+
+| `save-point` | `minimal` |
+| --- | --- |
+| <img src="docs/screenshots/overlay-save-point.png" width="360" alt="save-point skin: dark blue card with the cover, a yellow NOW PLAYING label, title, artist and a progress bar with times"> | <img src="docs/screenshots/overlay-minimal.png" width="320" alt="minimal skin: dark pill with a round cover and the title and artist on one line"> |
+
+### Make your own skin
+
+Anyone can make one. There is nothing to install or compile:
+
+1. Open `%APPDATA%\SavePoint\overlays` (paste it in the File Explorer
+   address bar).
+2. Copy the `save-point` or `minimal` folder and give the copy a new name,
+   for example `neon`.
+3. Edit `neon\overlay.slint`, a short text file in the
+   [Slint](https://slint.dev) language: colors, sizes, fonts and layout.
+4. In **Settings > Desktop overlay**, press **Reload** and pick `neon`.
+
+The `AGENTS.md` file in that folder has the rules and the data a skin gets
+(title, artist, album, cover, progress and times). You can also give it to
+an AI agent and ask: "Read AGENTS.md and make a skin that looks like X".
 If a skin has an error, Settings shows the file, the line and the problem,
-and the overlay keeps the default skin meanwhile.
+and the overlay keeps the default skin meanwhile. To get a bundled skin
+back after editing it, delete its folder and restart Save Point.
 
 ## Importing YouTube playlists (optional)
 
@@ -221,9 +243,9 @@ Run the tests with `cargo test --workspace`.
 
 ## Branches
 
-- `main`: the player.
-- `main-obs`: the player plus a "Now playing" overlay for OBS (shows the
+- `main`: the player plus a "Now playing" overlay for OBS (shows the
   song that is playing on a stream).
+- `without-obs` (this branch): the player alone, without the OBS overlay.
 
 ## Credits
 
