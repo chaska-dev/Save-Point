@@ -140,6 +140,8 @@ fn run() -> Result<(), AppError> {
     let volume = bridge.volume();
     drop(bridge);
     UiBridge::uninstall();
+    // Playback has stopped: names given to the last song can reach its file.
+    library_bridge.flush_tag_writes();
     let mut config = config.borrow_mut();
     if (config.playback.volume - volume).abs() > f32::EPSILON {
         config.playback.volume = volume;

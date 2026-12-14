@@ -442,7 +442,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<DiskFile>, cancel: &AtomicBool) 
     }
 }
 
-fn system_time_secs(time: SystemTime) -> i64 {
+pub(crate) fn system_time_secs(time: SystemTime) -> i64 {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
@@ -511,6 +511,38 @@ mod tests {
         .expect("scan");
         assert!(!updates.is_empty());
         report
+    }
+
+    #[test]
+    fn renamed_song_and_album_reach_the_file_and_survive_a_scan() {
+        use crate::library::tags::{TextField, read_tags, write_text_tag};
+        let fx = fixture("rename");
+        add_wav(&fx, "Album A/01 One.wav");
+        run(&fx, std::slice::from_ref(&fx.music));
+        // The path as indexed (the scanner's own separators).
+        let path = Library::open(&fx.db, fx.covers.clone())
+            .expect("open")
+            .tracks()
+            .expect("tracks")[0]
+            .path
+            .clone();
+
+        write_text_tag(&path, TextField::Title, "Uno").expect("title");
+        write_text_tag(&path, TextField::Album, "Álbum nuevo").expect("album");
+        let tags = read_tags(&path, false).expect("read");
+        assert_eq!(tags.title.as_deref(), Some("Uno"));
+        assert_eq!(tags.album.as_deref(), Some("Álbum nuevo"));
+        assert!(tags.duration_ms.is_some(), "audio must survive the rewrite");
+
+        let library = Library::open(&fx.db, fx.covers.clone()).expect("open");
+        library.set_track_title(&path, "Uno").expect("index title");
+        library.refresh_file_stamp(&path).expect("stamp");
+        drop(library);
+        let report = run(&fx, std::slice::from_ref(&fx.music));
+        assert_eq!(report.updated, 0, "the app's own write is not rescanned");
+        let library = Library::open(&fx.db, fx.covers.clone()).expect("open");
+        assert_eq!(library.tracks().expect("tracks")[0].title, "Uno");
+        let _ = std::fs::remove_dir_all(&fx.root);
     }
 
     #[test]

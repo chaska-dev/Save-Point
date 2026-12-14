@@ -29,7 +29,8 @@ export component SongRowItem inherits Rectangle {
     // Rows can be dragged; this one is being dragged.
     in property <bool> draggable;
     in property <bool> dragged;
-    out property <bool> hovered: touch.has-hover || play.has-hover || next.has-hover || add.has-hover || heart.has-hover;
+    out property <bool> hovered: touch.has-hover || play.has-hover || next.has-hover || add.has-hover
+        || heart.has-hover || edit.has-hover;
     // The mouse entered the row.
     callback pointed();
     // The row was clicked.
@@ -202,6 +203,15 @@ export component SongRowItem inherits Rectangle {
             alignment: end;
             spacing: Space.xxs;
             visible: root.hovered;
+            VerticalLayout {
+                alignment: center;
+                edit := IconButton {
+                    icon: Icons.edit;
+                    label: @tr("Rename");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.rename-song(root.kind, root.index); }
+                }
+            }
             VerticalLayout {
                 alignment: center;
                 next := IconButton {

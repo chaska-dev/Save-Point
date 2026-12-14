@@ -1,0 +1,12 @@
+// The rename window: Rust says what is being renamed and applies the result.
+
+export global RenameState {
+    in-out property <bool> open;
+    // "Rename song", "Rename album"...
+    in-out property <string> heading;
+    // The current name, to start from.
+    in-out property <string> value;
+
+    callback commit(string);
+    callback cancel();
+}
