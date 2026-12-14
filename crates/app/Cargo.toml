@@ -31,6 +31,12 @@ slint = { workspace = true, features = [
     # title bar (the window has no native frame).
     "unstable-winit-030",
 ] }
+slint-interpreter = { workspace = true, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+] }
 rfd.workspace = true
 raw-window-handle.workspace = true
 # Windows display language, for the "Automatic" interface language (already
@@ -42,6 +48,17 @@ souvlaki = { workspace = true, features = ["use_zbus"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 souvlaki.workspace = true
+
+# Global shortcut for the desktop overlay (RegisterHotKey).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [build-dependencies]
 slint-build.workspace = true

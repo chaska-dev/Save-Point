@@ -1,0 +1,114 @@
+// Save Point: the player's own colors. The cover, the song and a gold
+// progress line on an indigo card.
+
+import { NowPlaying } from "../savepoint.slint";
+
+export component Overlay inherits Rectangle {
+    // The window takes this size. The card is inset so its shadow fits.
+    width: 360px;
+    height: 108px;
+
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        border-radius: 14px;
+        background: #131c3ef2;
+        border-width: 1px;
+        border-color: #34477f;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: #03061299;
+
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 12px;
+
+            Rectangle {
+                width: 72px;
+                height: 72px;
+                border-radius: 10px;
+                background: #1d2a52;
+                clip: true;
+
+                if NowPlaying.has-cover: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: NowPlaying.cover;
+                    image-fit: cover;
+                }
+                // No cover: a small record.
+                if !NowPlaying.has-cover: Rectangle {
+                    width: 46px;
+                    height: 46px;
+                    border-radius: 23px;
+                    background: #0a1024;
+                    Rectangle {
+                        width: 14px;
+                        height: 14px;
+                        border-radius: 7px;
+                        background: #f2c14e;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: NowPlaying.playing ? "NOW PLAYING" : "PAUSED";
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 1.5px;
+                    color: NowPlaying.playing ? #f2c14e : #8a94b6;
+                }
+                Text {
+                    text: NowPlaying.title;
+                    font-family: "Bahnschrift";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: #fff8e8;
+                    overflow: elide;
+                }
+                if NowPlaying.artist != "": Text {
+                    text: NowPlaying.artist;
+                    font-size: 12px;
+                    color: #aeb5cc;
+                    overflow: elide;
+                }
+                if NowPlaying.has-time: VerticalLayout {
+                    padding-top: 6px;
+                    spacing: 3px;
+                    Rectangle {
+                        height: 3px;
+                        border-radius: 1.5px;
+                        background: #26356a;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * NowPlaying.progress;
+                            height: parent.height;
+                            border-radius: 1.5px;
+                            background: #f2c14e;
+                            animate width { duration: 250ms; }
+                        }
+                    }
+                    HorizontalLayout {
+                        Text {
+                            text: NowPlaying.elapsed;
+                            font-size: 10px;
+                            color: #8a94b6;
+                        }
+                        Text {
+                            text: NowPlaying.duration;
+                            font-size: 10px;
+                            color: #8a94b6;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -50,8 +50,9 @@ pub fn install(window: &AppWindow) {
             && let Err(e) = window.hide()
         {
             log::warn!("cannot close the window: {e}");
-            let _ = slint::quit_event_loop();
         }
+        // Other windows (the desktop overlay) must not keep the app alive.
+        let _ = slint::quit_event_loop();
     });
 
     let weak = window.as_weak();

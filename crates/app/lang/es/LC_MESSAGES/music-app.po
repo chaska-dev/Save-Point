@@ -551,3 +551,75 @@ msgstr "Nueva playlist"
 
 msgid "Empty, to fill as you like"
 msgstr "Vacía, para llenarla a tu gusto"
+
+msgid "Desktop overlay"
+msgstr "Overlay en el escritorio"
+
+msgid "Show the overlay"
+msgstr "Mostrar el overlay"
+
+msgid "A small window above every other app with the song that is playing. It hides while nothing is loaded."
+msgstr "Una ventana pequeña encima de todas las apps con la canción que suena. Se oculta mientras no hay nada cargado."
+
+msgid "Skin"
+msgstr "Skin"
+
+msgid "Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how."
+msgstr "Cada skin es una carpeta dentro de la carpeta de overlays. Para crear el tuyo, copia uno; el archivo AGENTS.md de ahí explica cómo."
+
+msgid "Open folder"
+msgstr "Abrir carpeta"
+
+msgid "Reload"
+msgstr "Recargar"
+
+msgid "This skin has errors, so the default one is shown:"
+msgstr "Este skin tiene errores, así que se muestra el predeterminado:"
+
+msgid "Opacity"
+msgstr "Opacidad"
+
+msgid "Applies to the whole overlay, text included."
+msgstr "Se aplica a todo el overlay, texto incluido."
+
+msgid "Position"
+msgstr "Posición"
+
+msgid "Pick a corner of the main screen, or drag the overlay anywhere."
+msgstr "Elige una esquina de la pantalla principal, o arrastra el overlay a donde quieras."
+
+msgid "Top left"
+msgstr "Arriba a la izquierda"
+
+msgid "Top right"
+msgstr "Arriba a la derecha"
+
+msgid "Bottom left"
+msgstr "Abajo a la izquierda"
+
+msgid "Bottom right"
+msgstr "Abajo a la derecha"
+
+msgid "Let clicks pass through"
+msgstr "Dejar pasar los clics"
+
+msgid "Clicks reach the window underneath. The overlay cannot be dragged meanwhile."
+msgstr "Los clics llegan a la ventana de abajo. Mientras tanto el overlay no se puede arrastrar."
+
+msgid "Shortcut"
+msgstr "Atajo"
+
+msgid "Shows or hides the overlay from any app. Click the box and press the keys: a letter, a number or an F key, with Ctrl, Alt or Win. Backspace removes it."
+msgstr "Muestra u oculta el overlay desde cualquier app. Haz clic en el cuadro y presiona las teclas: una letra, un número o una tecla F, con Ctrl, Alt o Win. Retroceso lo quita."
+
+msgid "Overlay shortcut"
+msgstr "Atajo del overlay"
+
+msgid "Press the keys…"
+msgstr "Presiona las teclas…"
+
+msgid "None"
+msgstr "Ninguno"
+
+msgid "Another app is using this shortcut. Pick another one."
+msgstr "Otra app usa este atajo. Elige otro."

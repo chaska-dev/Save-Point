@@ -19,6 +19,9 @@ export global PlayerState {
     in-out property <bool> playing;
     in-out property <string> title;
     in-out property <string> subtitle;
+    // Each part on its own, empty when unknown (the desktop overlay).
+    in-out property <string> artist;
+    in-out property <string> album;
     in-out property <image> cover;
     in-out property <bool> has-cover;
     in-out property <bool> is-favorite;

@@ -1,0 +1,35 @@
+// Save Point overlay API. The player rewrites this file at every start so it
+// always matches the app: import it, do not edit it.
+//
+//     import { NowPlaying } from "../savepoint.slint";
+//
+// The values below are sample data, so a skin shows something while you
+// design it (SlintPad, or the Slint extension for VS Code). The player
+// replaces them with the song that is playing.
+
+export global NowPlaying {
+    // A song is loaded, playing or paused. The player hides the overlay
+    // when there is none, so a skin rarely needs this.
+    in property <bool> has-track: true;
+    in property <bool> playing: true;
+
+    // Never empty while a song is loaded.
+    in property <string> title: "Neon Rain Drive";
+    // Empty when unknown.
+    in property <string> artist: "The Paper Satellites";
+    in property <string> album: "Night Lines";
+
+    // The album cover, 256 x 256. `has-cover` is false when the song has
+    // none; draw a placeholder then.
+    in property <image> cover;
+    in property <bool> has-cover: false;
+
+    // Position from 0 to 1. `has-time` is false when the length is
+    // unknown; hide the progress bar then.
+    in property <float> progress: 0.35;
+    in property <bool> has-time: true;
+    // Times as text: "1:05", "3:07" and "-2:02".
+    in property <string> elapsed: "1:05";
+    in property <string> duration: "3:07";
+    in property <string> remaining: "-2:02";
+}

@@ -25,6 +25,66 @@ pub struct Config {
     pub import: ImportConfig,
     pub obs: ObsConfig,
     pub extensions: ExtensionsConfig,
+    pub overlay: OverlayConfig,
+}
+
+/// Lowest overlay opacity: below it the overlay is too faint to find.
+pub const MIN_OVERLAY_OPACITY: f32 = 0.2;
+
+/// Shortcut that shows or hides the overlay in a new installation.
+pub const DEFAULT_OVERLAY_SHORTCUT: &str = "Ctrl+Alt+O";
+
+/// Bundled skin used when none is chosen.
+pub const DEFAULT_OVERLAY_SKIN: &str = "save-point";
+
+/// The desktop overlay: a small always-on-top window with the song that is
+/// playing, drawn by a skin (a `.slint` file) the user can swap.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayConfig {
+    /// Shown on the desktop.
+    pub visible: bool,
+    /// Folder name of the skin inside the overlays folder.
+    pub skin: String,
+    /// Opacity of the whole overlay, `MIN_OVERLAY_OPACITY` to 1.0.
+    pub opacity: f32,
+    /// Where it sits on the screen.
+    pub corner: OverlayCorner,
+    /// Top-left corner in physical pixels, used when `corner` is custom
+    /// (the user dragged the overlay).
+    pub position: Option<[i32; 2]>,
+    /// Clicks go to the window underneath, so the overlay never gets in
+    /// the way (it cannot be dragged meanwhile).
+    pub click_through: bool,
+    /// Global shortcut that shows or hides it, such as `Ctrl+Alt+O`.
+    /// Empty: none.
+    pub shortcut: String,
+}
+
+impl Default for OverlayConfig {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            skin: DEFAULT_OVERLAY_SKIN.to_owned(),
+            opacity: 1.0,
+            corner: OverlayCorner::default(),
+            position: None,
+            click_through: false,
+            shortcut: DEFAULT_OVERLAY_SHORTCUT.to_owned(),
+        }
+    }
+}
+
+/// Screen corner the overlay snaps to, or wherever the user dragged it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum OverlayCorner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    #[default]
+    BottomRight,
+    Custom,
 }
 
 /// Where the music lives and how the library is kept up to date.
@@ -306,6 +366,24 @@ impl Config {
                 .and_then(parse_hex_color)
                 .map(format_hex_color);
         }
+        let overlay = &mut self.overlay;
+        overlay.opacity = if overlay.opacity.is_finite() {
+            overlay.opacity.clamp(MIN_OVERLAY_OPACITY, 1.0)
+        } else {
+            1.0
+        };
+        // A skin is a folder right inside the overlays folder, never a path.
+        let skin = overlay.skin.trim();
+        overlay.skin =
+            if skin.is_empty() || skin.contains(['/', '\\', ':']) || skin.starts_with('.') {
+                DEFAULT_OVERLAY_SKIN.to_owned()
+            } else {
+                skin.to_owned()
+            };
+        if overlay.corner == OverlayCorner::Custom && overlay.position.is_none() {
+            overlay.corner = OverlayCorner::default();
+        }
+        overlay.shortcut = overlay.shortcut.trim().to_owned();
         let mut seen = std::collections::HashSet::new();
         self.library
             .folders
@@ -491,6 +569,39 @@ mod tests {
             Config::from_toml_str(&config.to_toml_string().expect("serialize"), Path::new("c"))
                 .expect("parse");
         assert_eq!(back.appearance.language, Language::Spanish);
+    }
+
+    #[test]
+    fn overlay_defaults_and_round_trips() {
+        let default = OverlayConfig::default();
+        assert!(!default.visible);
+        assert_eq!(default.shortcut, DEFAULT_OVERLAY_SHORTCUT);
+        assert_eq!(default.corner, OverlayCorner::BottomRight);
+        let mut config = Config::default();
+        config.overlay.corner = OverlayCorner::Custom;
+        config.overlay.position = Some([-1200, 40]);
+        config.overlay.skin = "neon".into();
+        let text = config.to_toml_string().expect("serialize");
+        assert!(text.contains("corner = \"custom\""));
+        let back = Config::from_toml_str(&text, Path::new("c")).expect("parse");
+        assert_eq!(back.overlay, config.overlay);
+    }
+
+    #[test]
+    fn overlay_values_are_sanitized() {
+        let mut config = Config::default();
+        config.overlay.opacity = 0.0;
+        config.overlay.skin = "../outside".into();
+        config.overlay.corner = OverlayCorner::Custom;
+        config.overlay.shortcut = "  Ctrl+K ".into();
+        config.sanitize();
+        assert_eq!(config.overlay.opacity, MIN_OVERLAY_OPACITY);
+        assert_eq!(config.overlay.skin, DEFAULT_OVERLAY_SKIN);
+        assert_eq!(config.overlay.corner, OverlayCorner::BottomRight);
+        assert_eq!(config.overlay.shortcut, "Ctrl+K");
+        config.overlay.opacity = f32::NAN;
+        config.sanitize();
+        assert_eq!(config.overlay.opacity, 1.0);
     }
 
     #[test]

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/app"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.96"
 publish = false
@@ -15,6 +15,9 @@ music-core = { path = "crates/core" }
 # UI
 slint = { version = "1.19", default-features = false }
 slint-build = "1.19"
+# Loads overlay skins (.slint files the user drops in a folder) at run
+# time. Only used while the desktop overlay is on.
+slint-interpreter = { version = "1.19", default-features = false }
 
 # Audio: decode (symphonia), output (cpal), sample-rate conversion (rubato),
 # lock-free hand-off to the audio callback (rtrb). SIMD/FFT features are off:
