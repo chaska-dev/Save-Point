@@ -122,6 +122,15 @@ writes the current song to the `obs` folder next to `savepoint.exe`:
 | `nowplaying.json` | The data the overlays read. |
 | `AGENTS.md` | A guide to designing your own overlay. |
 
+The four bundled styles (Settings shows the same previews while the
+overlay is on):
+
+| `widget.html` (Music Room) | `widget-glass.html` (Glass) |
+| --- | --- |
+| <img src="docs/screenshots/obs-music-room.png" width="400" alt="Music Room overlay: cover in a gold frame, title and artist on an indigo panel"> | <img src="docs/screenshots/obs-glass.png" width="400" alt="Glass overlay: rounded translucent panel with cover, title, artist and progress bar"> |
+| **`widget-vinyl.html` (Vinyl)** | **`widget-pixel.html` (Pixel)** |
+| <img src="docs/screenshots/obs-vinyl.png" width="400" alt="Vinyl overlay: cover sliding out of a record, with title, artist and progress bar"> | <img src="docs/screenshots/obs-pixel.png" width="400" alt="Pixel overlay: retro pixel frame with cover, title, artist and a block progress bar"> |
+
 To add it to OBS:
 
 1. In the app's Settings, press **Copy path** in the Stream (OBS) section.

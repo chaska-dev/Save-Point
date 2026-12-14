@@ -126,6 +126,52 @@ component PathField inherits Rectangle {
     }
 }
 
+// Picture of one bundled OBS overlay with its name and file. Lives inside
+// the "if ObsState.enabled" block, so the pictures are only loaded while
+// the overlay is on and Settings is open.
+component StylePreview inherits VerticalLayout {
+    in property <image> picture;
+    in property <string> name;
+    in property <string> file;
+    spacing: Space.xs;
+
+    Rectangle {
+        height: Size.obs-preview-height;
+        border-radius: Radius.small;
+        border-width: Size.border;
+        border-color: Palette.input-border;
+        background: Palette.preview-stage;
+        clip: true;
+        Image {
+            x: Space.xs;
+            y: Space.xs;
+            width: parent.width - 2 * Space.xs;
+            height: parent.height - 2 * Space.xs;
+            source: root.picture;
+            image-fit: contain;
+            accessible-role: image;
+            accessible-label: root.name;
+        }
+    }
+    HorizontalLayout {
+        spacing: Space.sm;
+        Text {
+            text: root.name;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.file;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
 // Single-line field that commits on Enter or when it loses focus.
 component FormatField inherits Rectangle {
     in-out property <string> text <=> input.text;
@@ -616,6 +662,49 @@ export component SettingsView inherits Rectangle {
                         TextButton {
                             text: @tr("Restore widgets");
                             clicked => { ObsState.restore-widget(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: Space.xs;
+                        Text {
+                            text: @tr("Styles");
+                            font-size: Typography.body;
+                            color: Palette.text-primary;
+                        }
+                        Text {
+                            text: @tr("To use another style, change widget.html at the end of the path to its file name.");
+                            font-size: Typography.caption;
+                            color: Palette.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    GridLayout {
+                        spacing: Space.lg;
+                        Row {
+                            StylePreview {
+                                picture: @image-url("../../assets/obs/music-room.png");
+                                name: @tr("Music Room");
+                                file: "widget.html";
+                            }
+                            StylePreview {
+                                picture: @image-url("../../assets/obs/glass.png");
+                                name: @tr("Glass");
+                                file: "widget-glass.html";
+                            }
+                        }
+                        Row {
+                            StylePreview {
+                                picture: @image-url("../../assets/obs/vinyl.png");
+                                name: @tr("Vinyl");
+                                file: "widget-vinyl.html";
+                            }
+                            StylePreview {
+                                picture: @image-url("../../assets/obs/pixel.png");
+                                name: @tr("Pixel");
+                                file: "widget-pixel.html";
+                            }
                         }
                     }
 
