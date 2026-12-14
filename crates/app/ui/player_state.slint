@@ -40,6 +40,10 @@ export global PlayerState {
 
     // Last non-fatal error; empty when none is shown.
     in-out property <string> error-message;
+    // Short confirmation ("Added to queue"); empty when none is shown. The
+    // serial changes with every notice so a repeated one shows again.
+    in-out property <string> notice;
+    in-out property <int> notice-serial;
 
     // Expanded now-playing view: open or not, and its large cover (Rust
     // loads it only while the view is open; `cover` stands in meanwhile).

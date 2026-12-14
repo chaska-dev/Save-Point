@@ -1,6 +1,7 @@
-// Small dismissible error window.
+// Small dismissible error window, and the short notices that confirm an
+// action.
 
-import { Palette, Space, Radius, Size, Typography } from "../theme.slint";
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { IconButton } from "buttons.slint";
 
@@ -41,5 +42,68 @@ export component ErrorToast inherits Rectangle {
                 clicked => { root.dismissed(); }
             }
         }
+    }
+}
+
+// Short confirmation ("Added to queue") that closes by itself.
+export component NoticeToast inherits Rectangle {
+    in property <string> message;
+    // Bumped by every notice, so a repeated message shows again.
+    in property <int> serial;
+    callback expired();
+
+    changed serial => {
+        clock.running = false;
+        clock.running = true;
+    }
+
+    width: min(Size.toast-width, layout.preferred-width);
+    height: layout.preferred-height;
+    border-radius: Radius.window;
+    border-width: Size.border;
+    border-color: Palette.menu-frame-outer;
+    background: Palette.menu-fill;
+    drop-shadow-offset-y: Size.shadow-offset;
+    drop-shadow-blur: Size.shadow-blur;
+    drop-shadow-color: Palette.menu-shadow;
+
+    accessible-role: text;
+    accessible-label: root.message;
+
+    clock := Timer {
+        interval: Motion.notice-hold;
+        running: true;
+        triggered => {
+            self.running = false;
+            root.expired();
+        }
+    }
+
+    layout := HorizontalLayout {
+        padding: Space.md;
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.check;
+                width: Size.icon-small;
+                height: Size.icon-small;
+                colorize: Palette.gold;
+            }
+        }
+        Text {
+            text: root.message;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // Click to close early.
+    TouchArea {
+        clicked => { root.expired(); }
     }
 }

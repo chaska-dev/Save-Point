@@ -337,6 +337,33 @@ impl Library {
         Ok(id)
     }
 
+    /// Creates an empty playlist made by the user (no YouTube source) and
+    /// returns its ID.
+    pub fn create_playlist(&self, name: &str) -> Result<i64, LibraryError> {
+        let now = unix_now_millis();
+        self.connection.execute(
+            "INSERT INTO playlists (name, source, created_at, updated_at) VALUES (?1, NULL, ?2, ?2)",
+            params![name, now],
+        )?;
+        Ok(self.connection.last_insert_rowid())
+    }
+
+    /// Adds a song at the end of a playlist (a song may be there twice).
+    pub fn add_to_playlist(&self, id: i64, path: &Path) -> Result<(), LibraryError> {
+        let text = path_text(path)?;
+        self.connection.execute(
+            "INSERT INTO playlist_tracks (playlist_id, position, path) \
+             VALUES (?1, (SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks \
+                          WHERE playlist_id = ?1), ?2)",
+            params![id, text],
+        )?;
+        self.connection.execute(
+            "UPDATE playlists SET updated_at = ?2 WHERE id = ?1",
+            params![id, unix_now_millis()],
+        )?;
+        Ok(())
+    }
+
     /// Playlists, most recently updated first. Counts, length and cover only
     /// include songs that are indexed.
     pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, LibraryError> {
@@ -935,6 +962,47 @@ pub(crate) mod tests {
 
         library.set_favorite(first, false).expect("remove");
         assert_eq!(library.favorite_tracks().expect("favorites").len(), 1);
+    }
+
+    #[test]
+    fn user_playlists_are_created_empty_and_filled_at_the_end() {
+        let library = sample();
+        let tracks = library.tracks().expect("tracks");
+        let first = library.create_playlist("Mine").expect("create");
+        let second = library.create_playlist("Also mine").expect("create");
+        assert_ne!(first, second, "user playlists have no source to clash on");
+        assert_eq!(library.playlists().expect("playlists").len(), 2);
+
+        library
+            .add_to_playlist(first, &tracks[1].path)
+            .expect("add");
+        library
+            .add_to_playlist(first, &tracks[0].path)
+            .expect("add");
+        library
+            .add_to_playlist(first, &tracks[1].path)
+            .expect("add again");
+        let paths: Vec<PathBuf> = library
+            .playlist_tracks(first)
+            .expect("tracks")
+            .into_iter()
+            .map(|t| t.path)
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                tracks[1].path.clone(),
+                tracks[0].path.clone(),
+                tracks[1].path.clone()
+            ]
+        );
+        let summary = library
+            .playlists()
+            .expect("playlists")
+            .into_iter()
+            .find(|p| p.id == first)
+            .expect("summary");
+        assert_eq!(summary.track_count, 3);
     }
 
     #[test]

@@ -89,6 +89,32 @@ LangString toolsIntro ${LANG_SPANISH} "Instalando yt-dlp y ffmpeg para importar 
 LangString toolsDone ${LANG_ENGLISH} "winget finished with code"
 LangString toolsDone ${LANG_SPANISH} "winget termino con codigo"
 
+LangString closingApp ${LANG_ENGLISH} "Closing Save Point..."
+LangString closingApp ${LANG_SPANISH} "Cerrando Save Point..."
+
+; A running Save Point is asked to close (it saves its session), and only
+; forced after five seconds. The installer's own check would otherwise kill
+; it with a plugin that crashes the installer.
+Section CloseRunningApp
+  nsExec::Exec 'taskkill /IM savepoint.exe'
+  Pop $0
+  StrCmp $0 "0" 0 close_done
+  DetailPrint "$(closingApp)"
+  StrCpy $1 0
+  close_wait:
+    Sleep 500
+    nsExec::Exec 'cmd /c tasklist /FI "IMAGENAME eq savepoint.exe" /NH | find /I "savepoint.exe"'
+    Pop $0
+    StrCmp $0 "0" 0 close_done
+    IntOp $1 $1 + 1
+    IntCmp $1 10 close_force close_wait close_force
+  close_force:
+    nsExec::Exec 'taskkill /F /IM savepoint.exe'
+    Pop $0
+    Sleep 500
+  close_done:
+SectionEnd
+
 Section ImportTools
   DetailPrint "$(toolsIntro)"
   nsExec::ExecToLog 'winget install --id yt-dlp.yt-dlp --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'

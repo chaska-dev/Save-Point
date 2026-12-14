@@ -23,8 +23,23 @@ component QueueRowItem inherits Rectangle {
     callback drag-moved(length);
     callback drag-ended();
     callback drag-cancelled();
+    // The list's idea of the row under the mouse. After a removal the next
+    // song slides under a mouse that has not moved, and its own hover only
+    // updates on the next move: this keeps its keys up for another click.
+    in property <bool> pointed;
+    // The mouse entered / left this row.
+    callback entered();
+    callback left();
 
-    property <bool> hovered: touch.has-hover || play.has-hover || remove.has-hover;
+    property <bool> own-hover: touch.has-hover || play.has-hover || remove.has-hover;
+    property <bool> hovered: root.own-hover || root.pointed;
+    changed own-hover => {
+        if self.own-hover {
+            root.entered();
+        } else {
+            root.left();
+        }
+    }
     // This row's press turned into a drag (the row keeps the mouse).
     property <bool> dragging;
     // The release that ended a drag is not a click.
@@ -176,6 +191,8 @@ component QueueRowItem inherits Rectangle {
 // The queue as a scrolling list whose rows can be dragged into a new order.
 // Used by the Queue view and the expanded now-playing view.
 export component QueueList inherits Rectangle {
+    // Row under the mouse (-1: none); see QueueRowItem.pointed.
+    property <int> hover-index: -1;
     // Row being dragged (-1: none) and the pointer, in list coordinates.
     property <int> drag-from: -1;
     property <length> drag-y;
@@ -214,6 +231,13 @@ export component QueueList inherits Rectangle {
             index: index;
             current: index == PlayerState.current-index;
             dragged: index == root.drag-from;
+            pointed: index == root.hover-index;
+            entered => { root.hover-index = index; }
+            left => {
+                if root.hover-index == index {
+                    root.hover-index = -1;
+                }
+            }
             drag-started => { root.drag-from = index; }
             drag-moved(y) => {
                 root.drag-y = index * Size.row-height + y + queue-list.content-y;

@@ -91,6 +91,9 @@ whether to delete your data as well.
 - **Sorting:** the Songs view and playlist pages sort by title, artist,
   album, date added or length, or keep your own order: drag songs to
   arrange them (a playlist keeps the new order).
+- **Your own playlists:** make one from the Playlists view, or add any
+  song with its **+** button (the queue button next to it adds it to the
+  queue). A short notice confirms where it went.
 - **Rename songs, albums and playlists** with the pencil button. Song and
   album names are written into the music files' tags, so other players see
   them too; the song that is playing gets its file updated once it stops.

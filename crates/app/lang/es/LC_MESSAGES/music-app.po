@@ -282,8 +282,8 @@ msgstr "Aún no hay artistas"
 msgid "No playlists yet"
 msgstr "Aún no hay playlists"
 
-msgid "Import a YouTube playlist and it shows up here in its original order."
-msgstr "Importa una playlist de YouTube y aparecerá aquí en su orden original."
+msgid "Make your own, or import a YouTube playlist and it shows up here in its original order."
+msgstr "Crea la tuya, o importa una playlist de YouTube y aparecerá aquí en su orden original."
 
 msgid "Change cover"
 msgstr "Cambiar portada"
@@ -539,3 +539,15 @@ msgstr "Renombrar álbum"
 
 msgid "Save"
 msgstr "Guardar"
+
+msgid "Add to playlist"
+msgstr "Añadir a una playlist"
+
+msgid "New playlist…"
+msgstr "Nueva playlist…"
+
+msgid "New playlist"
+msgstr "Nueva playlist"
+
+msgid "Empty, to fill as you like"
+msgstr "Vacía, para llenarla a tu gusto"
