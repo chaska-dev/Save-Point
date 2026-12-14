@@ -14,9 +14,9 @@ RAM while idle, even with libraries of thousands of songs.
 Besides your own music, it can import YouTube / YouTube Music playlists as
 local files, with the best available audio, clean tags and a cover.
 
-**This is the `main-obs` branch:** the player plus a "Now playing" overlay
-for OBS that shows the song that is playing on your stream (see
-[OBS overlay](#obs-overlay)).
+It also has a "Now playing" overlay for OBS that shows the song that is
+playing on your stream (see [OBS overlay](#obs-overlay)). The player alone,
+without it, lives in the `without-obs` branch.
 
 [Slint]: https://slint.dev
 
@@ -138,14 +138,14 @@ writes the current song to the `obs` folder next to `savepoint.exe`:
 | `nowplaying.json` | The data the overlays read. |
 | `AGENTS.md` | A guide to designing your own overlay. |
 
-The four bundled styles (Settings shows the same previews while the
-overlay is on):
+The four bundled styles, as they appear when a song starts (Settings shows
+a still preview of each while the overlay is on):
 
 | `widget.html` (Music Room) | `widget-glass.html` (Glass) |
 | --- | --- |
-| <img src="docs/screenshots/obs-music-room.png" width="400" alt="Music Room overlay: cover in a gold frame, title and artist on an indigo panel"> | <img src="docs/screenshots/obs-glass.png" width="400" alt="Glass overlay: rounded translucent panel with cover, title, artist and progress bar"> |
+| <img src="docs/screenshots/obs-music-room.gif" width="400" alt="Music Room overlay: cover in a gold frame, title and artist on an indigo panel, sliding in"> | <img src="docs/screenshots/obs-glass.gif" width="400" alt="Glass overlay: rounded translucent panel with cover, title, artist, equalizer and progress bar"> |
 | **`widget-vinyl.html` (Vinyl)** | **`widget-pixel.html` (Pixel)** |
-| <img src="docs/screenshots/obs-vinyl.png" width="400" alt="Vinyl overlay: cover sliding out of a record, with title, artist and progress bar"> | <img src="docs/screenshots/obs-pixel.png" width="400" alt="Pixel overlay: retro pixel frame with cover, title, artist and a block progress bar"> |
+| <img src="docs/screenshots/obs-vinyl.gif" width="400" alt="Vinyl overlay: a record slides out of the cover and spins next to the title, artist and progress bar"> | <img src="docs/screenshots/obs-pixel.gif" width="400" alt="Pixel overlay: retro pixel frame with cover, title, artist and a block progress bar"> |
 
 To add it to OBS:
 
@@ -164,19 +164,66 @@ loses edits made to them; a file with another name, such as
 No server or port is needed: OBS reads local files, and the app only
 writes them when the song, the play state or the position changes.
 
-## Desktop overlay skins
+### Make your own OBS overlay
 
-Turn the overlay on in **Settings > Desktop overlay**. Each look is a skin:
-a folder in `%APPDATA%\SavePoint\overlays` with an `overlay.slint` file,
-written in the [Slint](https://slint.dev) language and loaded while the app
-runs. Two come with the app, `save-point` and `minimal`.
+Every style is one HTML file, so all it takes is a text editor or an AI
+agent:
 
-To make your own, copy one of them to a new folder, change it and press
-**Reload** in Settings. The `AGENTS.md` file in that folder lists the data
-a skin gets (title, artist, album, cover, progress and times) and the
-rules, so you can also ask an AI agent to "make the overlay look like X".
+1. In the `obs` folder, copy the style closest to what you want and give
+   it a new name, for example `widget-mine.html`. **Restore widgets** never
+   touches a file with another name.
+2. Change its colors, fonts and layout. Keep the `<script>` block at the
+   end as it is: it reads the song and moves the progress bar.
+3. In OBS, point the Browser source at `widget-mine.html`.
+
+`AGENTS.md`, in the same folder, has the rules: the data every overlay gets,
+the parts the script fills in, the 600 x 200 size, and what to avoid so the
+overlay stays light during a stream. Give it to an AI agent with a request
+like "Read AGENTS.md and make widget-mine.html look like X" and it has
+everything it needs. To try a design without OBS, see "Testing outside OBS"
+in that file.
+
+For example, **Lily** is a personal overlay made this way (it does not come
+with the app): white lilies over a parchment frame, rusty gears that turn
+while the song plays, a vine that grows as the progress bar, drifting
+petals and the odd glitch.
+
+<p align="center">
+  <img src="docs/screenshots/obs-lily.gif" width="600" alt="Lily, a custom overlay: a large cover over a parchment frame with white lilies, rusty gears turning, and a vine progress bar ending in a lily">
+</p>
+
+## Desktop overlay
+
+A small window that stays above every other app (a game, a video, your
+browser) and shows the song that is playing. Turn it on in **Settings >
+Desktop overlay**, then show or hide it with `Ctrl` + `Alt` + `O`. Drag it
+anywhere or snap it to a corner, set its opacity, and make it click-through
+so it never gets in the way.
+
+Its look is a **skin**. Two come with the app:
+
+| `save-point` | `minimal` |
+| --- | --- |
+| <img src="docs/screenshots/overlay-save-point.png" width="360" alt="save-point skin: dark blue card with the cover, a yellow NOW PLAYING label, title, artist and a progress bar with times"> | <img src="docs/screenshots/overlay-minimal.png" width="320" alt="minimal skin: dark pill with a round cover and the title and artist on one line"> |
+
+### Make your own skin
+
+Anyone can make one. There is nothing to install or compile:
+
+1. Open `%APPDATA%\SavePoint\overlays` (paste it in the File Explorer
+   address bar).
+2. Copy the `save-point` or `minimal` folder and give the copy a new name,
+   for example `neon`.
+3. Edit `neon\overlay.slint`, a short text file in the
+   [Slint](https://slint.dev) language: colors, sizes, fonts and layout.
+4. In **Settings > Desktop overlay**, press **Reload** and pick `neon`.
+
+The `AGENTS.md` file in that folder has the rules and the data a skin gets
+(title, artist, album, cover, progress and times). You can also give it to
+an AI agent and ask: "Read AGENTS.md and make a skin that looks like X".
 If a skin has an error, Settings shows the file, the line and the problem,
-and the overlay keeps the default skin meanwhile.
+and the overlay keeps the default skin meanwhile. To get a bundled skin
+back after editing it, delete its folder and restart Save Point.
 
 ## Importing YouTube playlists (optional)
 
@@ -268,9 +315,8 @@ Run the tests with `cargo test --workspace`.
 
 ## Branches
 
-- `main`: the player.
-- `main-obs` (this branch): the player plus the "Now playing" overlay for
-  OBS.
+- `main` (this branch): the player plus the "Now playing" overlay for OBS.
+- `without-obs`: the player alone, without the OBS overlay.
 
 ## Credits
 

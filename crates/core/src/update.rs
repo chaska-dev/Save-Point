@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 pub const REPOSITORY: &str = "chaska-dev/Save-Point";
 
 /// End of this build's installer name (`SavePoint-<version>-<suffix>`).
-/// The `main-obs` branch builds the installer with the OBS overlay.
+/// The `main` branch builds the installer with the OBS overlay.
 pub const INSTALLER_SUFFIX: &str = "obs-setup.exe";
 
 /// Longest time for the version check, in seconds.
