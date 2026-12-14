@@ -1,0 +1,37 @@
+// Desktop overlay settings: a small always-on-top window with the song that
+// is playing, drawn by a skin loaded from the overlays folder. Rust applies
+// and saves every choice.
+
+export enum OverlayCorner { top-left, top-right, bottom-left, bottom-right, custom }
+
+export global OverlayState {
+    in-out property <bool> visible;
+    // Skin folder names found in the overlays folder, and the chosen one.
+    in-out property <[string]> skins;
+    in-out property <string> skin;
+    // 0.2 to 1.
+    in-out property <float> opacity: 1;
+    in-out property <OverlayCorner> corner: OverlayCorner.bottom-right;
+    in-out property <bool> click-through;
+    // Shortcut as text ("Ctrl+Alt+O"); empty when there is none.
+    in-out property <string> shortcut;
+    // The shortcut could not be registered (another app holds it).
+    in-out property <bool> shortcut-taken;
+    // Why the chosen skin could not be loaded; empty when it loaded.
+    in-out property <string> skin-error;
+
+    callback set-visible(bool);
+    callback set-skin(string);
+    // While the slider moves; `commit-opacity` once it is released.
+    callback set-opacity(float);
+    callback commit-opacity(float);
+    callback set-corner(OverlayCorner);
+    callback set-click-through(bool);
+    // A key pressed while recording: its text and the modifiers held.
+    // Returns false when it cannot be a shortcut (no modifier, unknown key).
+    callback record-shortcut(string, bool, bool, bool, bool) -> bool;
+    callback clear-shortcut();
+    callback open-folder();
+    // Reads the overlays folder again and reloads the chosen skin.
+    callback reload();
+}

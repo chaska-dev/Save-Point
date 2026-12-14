@@ -1835,6 +1835,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "i-slint-backend-qt"
+version = "1.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3be1b378322926cc22e20b18fd7ae5f50434810a4f4da1a9311aec61076a2782"
+dependencies = [
+ "const-field-offset",
+ "i-slint-common",
+ "i-slint-core",
+ "i-slint-core-macros",
+ "vtable",
+]
+
+[[package]]
 name = "i-slint-backend-selector"
 version = "1.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1842,6 +1855,7 @@ checksum = "413d6a72d11da38259d1b53c6a32b60dbf820aef6b95d73fc236bdf76bdae316"
 dependencies = [
  "cfg_aliases",
  "i-slint-backend-linuxkms",
+ "i-slint-backend-qt",
  "i-slint-backend-testing",
  "i-slint-backend-winit",
  "i-slint-common",
@@ -2847,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "music-app"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "log",
  "music-core",
@@ -2855,15 +2869,17 @@ dependencies = [
  "rfd",
  "slint",
  "slint-build",
+ "slint-interpreter",
  "souvlaki",
  "sys-locale",
  "thiserror 2.0.21",
+ "windows-sys 0.59.0",
  "winresource",
 ]
 
 [[package]]
 name = "music-core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "cpal",
  "dirs",
@@ -4477,6 +4493,33 @@ dependencies = [
  "i-slint-compiler",
  "spin_on",
  "toml_edit",
+]
+
+[[package]]
+name = "slint-interpreter"
+version = "1.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4be93211f2882d435dc5db59f6708e50357dbbfaafd031ff0e1e644a88100de"
+dependencies = [
+ "derive_more",
+ "either",
+ "hashbrown 0.16.1",
+ "i-slint-backend-linuxkms",
+ "i-slint-backend-selector",
+ "i-slint-common",
+ "i-slint-compiler",
+ "i-slint-core",
+ "i-slint-core-macros",
+ "js-sys",
+ "lyon_path",
+ "num-traits",
+ "once_cell",
+ "smol_str 0.3.2",
+ "typed-index-collections",
+ "vtable",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

@@ -1,0 +1,67 @@
+// Minimal: a dark pill with a round cover, the song and a thin progress
+// line along the bottom. Dims while paused.
+
+import { NowPlaying } from "../savepoint.slint";
+
+export component Overlay inherits Rectangle {
+    width: 320px;
+    height: 52px;
+
+    Rectangle {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 12px;
+        border-radius: self.height / 2;
+        background: #0b0b0bdd;
+        clip: true;
+        opacity: NowPlaying.playing ? 1 : 0.7;
+        animate opacity { duration: 200ms; }
+
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 16px;
+            spacing: 10px;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: #2a2a2a;
+                    clip: true;
+                    if NowPlaying.has-cover: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: NowPlaying.cover;
+                        image-fit: cover;
+                    }
+                    if !NowPlaying.has-cover: Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: #ffffff;
+                    }
+                }
+            }
+            Text {
+                text: NowPlaying.artist == "" ? NowPlaying.title
+                    : NowPlaying.title + "  ·  " + NowPlaying.artist;
+                font-size: 13px;
+                color: #ffffff;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if NowPlaying.has-time: Rectangle {
+            x: 0;
+            y: parent.height - self.height;
+            width: parent.width * NowPlaying.progress;
+            height: 2px;
+            background: #ffffffb0;
+            animate width { duration: 250ms; }
+        }
+    }
+}

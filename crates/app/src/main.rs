@@ -12,6 +12,7 @@ mod import_bridge;
 mod library_bridge;
 mod logging;
 mod media_controls;
+mod overlay;
 mod update_bridge;
 mod window_chrome;
 
@@ -100,6 +101,14 @@ fn run() -> Result<(), AppError> {
         &library_bridge,
     );
 
+    let overlay = overlay::Overlay::install(&window, config.clone(), paths.config_file.clone());
+    // With the overlay open, closing the main window would leave a window
+    // behind: closing the player always ends the app.
+    window.window().on_close_requested(|| {
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
+    });
+
     let weak_library = Rc::downgrade(&library_bridge);
     bridge.set_track_listener(Box::new(move |track| {
         if let Some(library) = weak_library.upgrade() {
@@ -132,6 +141,7 @@ fn run() -> Result<(), AppError> {
     slint::run_event_loop()?;
     autosave.stop();
     window.hide()?;
+    drop(overlay);
 
     // Persist the session and preferences changed while running.
     library_bridge.save_session(&bridge.session_state());

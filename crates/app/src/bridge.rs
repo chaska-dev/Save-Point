@@ -328,6 +328,8 @@ impl UiBridge {
                 state.set_has_track(true);
                 state.set_title(now.track.title.as_str().into());
                 state.set_subtitle(subtitle(&now.track).into());
+                state.set_artist(now.track.artist.as_deref().unwrap_or_default().into());
+                state.set_album(now.track.album.as_deref().unwrap_or_default().into());
                 state.set_duration(now.duration_secs.unwrap_or(0.0) as f32);
                 state.set_current_index(index_to_i32(now.index));
                 self.current_index.set(Some(now.index));
@@ -340,6 +342,8 @@ impl UiBridge {
                 state.set_has_track(false);
                 state.set_title(SharedString::default());
                 state.set_subtitle(SharedString::default());
+                state.set_artist(SharedString::default());
+                state.set_album(SharedString::default());
                 state.set_duration(0.0);
                 state.set_position(0.0);
                 state.set_current_index(-1);

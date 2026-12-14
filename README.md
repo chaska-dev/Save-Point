@@ -96,6 +96,10 @@ whether to delete your data as well.
   previous).
 - **Mini player:** make the window small (down to 300 x 240) and it becomes
   a compact player with the cover, the song, progress and controls.
+- **Desktop overlay:** a small window above every other app with the song
+  that is playing, in a corner or wherever you drag it, with its own
+  opacity, click-through and a global shortcut (`Ctrl` + `Alt` + `O` by
+  default). Its look is a skin you can swap or make yourself (see below).
 - **English and Spanish:** pick the language in Settings, or let it follow
   Windows.
 - **Appearance:** four color schemes (Dark by default, Indigo, Light and Black), an
@@ -113,6 +117,20 @@ whether to delete your data as well.
 | `Ctrl` + `←` | Previous song |
 | `Esc` | Close the expanded view or the open page |
 | Double click on the title bar | Maximize / restore |
+
+## Desktop overlay skins
+
+Turn the overlay on in **Settings > Desktop overlay**. Each look is a skin:
+a folder in `%APPDATA%\SavePoint\overlays` with an `overlay.slint` file,
+written in the [Slint](https://slint.dev) language and loaded while the app
+runs. Two come with the app, `save-point` and `minimal`.
+
+To make your own, copy one of them to a new folder, change it and press
+**Reload** in Settings. The `AGENTS.md` file in that folder lists the data
+a skin gets (title, artist, album, cover, progress and times) and the
+rules, so you can also ask an AI agent to "make the overlay look like X".
+If a skin has an error, Settings shows the file, the line and the problem,
+and the overlay keeps the default skin meanwhile.
 
 ## Importing YouTube playlists (optional)
 
@@ -147,6 +165,7 @@ Only import content you have the right to download.
 | What | Where |
 | --- | --- |
 | Settings (`config.toml`) | `%APPDATA%\SavePoint` |
+| Desktop overlay skins | `%APPDATA%\SavePoint\overlays` |
 | Library, favorites, playlists, session and log | `%LOCALAPPDATA%\SavePoint` |
 | Imported songs | `Music\Imports` (can be changed in the Import section) |
 

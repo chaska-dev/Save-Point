@@ -8,10 +8,12 @@ import { AppearanceState, AppLanguage } from "../appearance_state.slint";
 import { Icons } from "../icons.slint";
 import { LibraryState, FolderRow } from "../library_state.slint";
 import { UpdateState, UpdatePhase } from "../update_state.slint";
+import { OverlayState, OverlayCorner } from "../overlay_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { Toggle } from "../components/toggle.slint";
 import { MenuWindow } from "../components/menu_window.slint";
 import { ScrollBar } from "../components/scroll_bar.slint";
+import { Slider } from "../components/slider.slint";
 
 component Section inherits MenuWindow {
     in property <string> title;
@@ -337,6 +339,94 @@ component SettingBlock inherits VerticalLayout {
     @children
 }
 
+// A setting with its help text on the left and a switch on the right.
+component ToggleRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> help;
+    in property <bool> checked;
+    callback toggled(bool);
+    spacing: Space.md;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Text {
+            text: root.title;
+            font-size: Typography.body;
+            color: Palette.text-primary;
+        }
+        Text {
+            text: root.help;
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Toggle {
+            label: root.title;
+            checked: root.checked;
+            toggled(value) => { root.toggled(value); }
+        }
+    }
+}
+
+// Records the overlay shortcut: click it, then press the keys. Esc
+// cancels; Backspace or Delete removes the shortcut.
+component ShortcutField inherits Rectangle {
+    property <bool> recording: keys.has-focus;
+
+    width: Size.shortcut-field-width;
+    height: Size.button-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: OverlayState.shortcut-taken ? Palette.danger
+        : root.recording ? Palette.input-focus
+        : touch.has-hover ? Palette.button-border-hover
+        : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: @tr("Overlay shortcut");
+    accessible-value: label.text;
+    accessible-action-default => { keys.focus(); }
+
+    label := Text {
+        text: root.recording ? @tr("Press the keys…")
+            : OverlayState.shortcut != "" ? OverlayState.shortcut
+            : @tr("None");
+        font-family: root.recording ? Typography.family : Typography.number-family;
+        font-size: Typography.body;
+        color: root.recording ? Palette.text-secondary : Palette.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); }
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                self.clear-focus();
+                return accept;
+            }
+            if event.text == Key.Backspace || event.text == Key.Delete {
+                OverlayState.clear-shortcut();
+                self.clear-focus();
+                return accept;
+            }
+            if OverlayState.record-shortcut(event.text, event.modifiers.control,
+                    event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) {
+                self.clear-focus();
+            }
+            accept
+        }
+    }
+}
+
 export component SettingsView inherits Rectangle {
     scroll := ScrollView {
         x: 0;
@@ -460,6 +550,132 @@ export component SettingsView inherits Rectangle {
                             label: @tr("Controls color (hex)");
                             submitted(text) => { return AppearanceState.set-controls-hex(text); }
                         }
+                    }
+                }
+            }
+
+            Section {
+                title: @tr("Desktop overlay");
+
+                ToggleRow {
+                    title: @tr("Show the overlay");
+                    help: @tr("A small window above every other app with the song that is playing. It hides while nothing is loaded.");
+                    checked: OverlayState.visible;
+                    toggled(value) => { OverlayState.set-visible(value); }
+                }
+
+                SettingBlock {
+                    title: @tr("Skin");
+                    help: @tr("Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        for name in OverlayState.skins: TextButton {
+                            text: name;
+                            primary: OverlayState.skin == name;
+                            clicked => { OverlayState.set-skin(name); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        TextButton {
+                            text: @tr("Open folder");
+                            clicked => { OverlayState.open-folder(); }
+                        }
+                        TextButton {
+                            icon: Icons.repeat;
+                            text: @tr("Reload");
+                            clicked => { OverlayState.reload(); }
+                        }
+                    }
+                    if OverlayState.skin-error != "": Text {
+                        text: @tr("This skin has errors, so the default one is shown:") + "\n" + OverlayState.skin-error;
+                        font-size: Typography.caption;
+                        color: Palette.error-text;
+                        wrap: word-wrap;
+                    }
+                }
+
+                SettingBlock {
+                    title: @tr("Opacity");
+                    help: @tr("Applies to the whole overlay, text included.");
+
+                    HorizontalLayout {
+                        spacing: Space.md;
+                        alignment: start;
+                        Slider {
+                            width: Size.overlay-slider-width;
+                            label: @tr("Opacity");
+                            fill: Theme.accent;
+                            value: (OverlayState.opacity - 0.2) / 0.8;
+                            moved(value) => { OverlayState.set-opacity(0.2 + 0.8 * value); }
+                            committed(value) => {
+                                OverlayState.opacity = 0.2 + 0.8 * value;
+                                OverlayState.commit-opacity(OverlayState.opacity);
+                            }
+                        }
+                        Text {
+                            text: round(OverlayState.opacity * 100) + " %";
+                            font-family: Typography.number-family;
+                            font-size: Typography.body;
+                            color: Palette.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                SettingBlock {
+                    title: @tr("Position");
+                    help: @tr("Pick a corner of the main screen, or drag the overlay anywhere.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        TextButton {
+                            text: @tr("Top left");
+                            primary: OverlayState.corner == OverlayCorner.top-left;
+                            clicked => { OverlayState.set-corner(OverlayCorner.top-left); }
+                        }
+                        TextButton {
+                            text: @tr("Top right");
+                            primary: OverlayState.corner == OverlayCorner.top-right;
+                            clicked => { OverlayState.set-corner(OverlayCorner.top-right); }
+                        }
+                        TextButton {
+                            text: @tr("Bottom left");
+                            primary: OverlayState.corner == OverlayCorner.bottom-left;
+                            clicked => { OverlayState.set-corner(OverlayCorner.bottom-left); }
+                        }
+                        TextButton {
+                            text: @tr("Bottom right");
+                            primary: OverlayState.corner == OverlayCorner.bottom-right;
+                            clicked => { OverlayState.set-corner(OverlayCorner.bottom-right); }
+                        }
+                    }
+                }
+
+                ToggleRow {
+                    title: @tr("Let clicks pass through");
+                    help: @tr("Clicks reach the window underneath. The overlay cannot be dragged meanwhile.");
+                    checked: OverlayState.click-through;
+                    toggled(value) => { OverlayState.set-click-through(value); }
+                }
+
+                SettingBlock {
+                    title: @tr("Shortcut");
+                    help: @tr("Shows or hides the overlay from any app. Click the box and press the keys: a letter, a number or an F key, with Ctrl, Alt or Win. Backspace removes it.");
+
+                    HorizontalLayout {
+                        alignment: start;
+                        ShortcutField { }
+                    }
+                    if OverlayState.shortcut-taken: Text {
+                        text: @tr("Another app is using this shortcut. Pick another one.");
+                        font-size: Typography.caption;
+                        color: Palette.error-text;
+                        wrap: word-wrap;
                     }
                 }
             }
