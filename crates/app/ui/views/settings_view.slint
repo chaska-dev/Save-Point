@@ -513,12 +513,12 @@ export component SettingsView inherits Rectangle {
 
                 SettingBlock {
                     title: @tr("Color scheme");
-                    help: @tr("Default is the indigo music room; light, dark and black are calmer grounds.");
+                    help: @tr("Dark is the default; indigo is the original music room, and light and black are other grounds.");
 
                     HorizontalLayout {
                         spacing: Space.lg;
                         alignment: start;
-                        SchemeCard { scheme: AppScheme.indigo; index: 0; label: @tr("Default"); }
+                        SchemeCard { scheme: AppScheme.indigo; index: 0; label: @tr("Indigo"); }
                         SchemeCard { scheme: AppScheme.light; index: 1; label: @tr("Light"); }
                         SchemeCard { scheme: AppScheme.dark; index: 2; label: @tr("Dark"); }
                         SchemeCard { scheme: AppScheme.black; index: 3; label: @tr("Black"); }

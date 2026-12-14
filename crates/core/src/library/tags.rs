@@ -1,8 +1,9 @@
-//! Tag reading with lofty, tolerant of missing, empty or odd values.
+//! Tag reading with lofty, tolerant of missing, empty or odd values, and
+//! the few edits the app makes (renaming a song or an album).
 
 use std::path::Path;
 
-use lofty::config::ParseOptions;
+use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::PictureType;
 use lofty::probe::Probe;
@@ -51,6 +52,41 @@ pub fn read_tags(path: &Path, with_picture: bool) -> Result<TrackTags, LibraryEr
         tags.picture = tagged.tags().iter().find_map(pick_picture);
     }
     Ok(tags)
+}
+
+/// A text tag the user can change from the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextField {
+    Title,
+    Album,
+}
+
+/// Writes `value` into `field` of the file's main tag, creating that tag
+/// when the file has none. Other tags of the file (an old ID3v1, say) are
+/// left alone: [`read_tags`] prefers the main one.
+pub fn write_text_tag(path: &Path, field: TextField, value: &str) -> Result<(), LibraryError> {
+    fn error(e: impl std::fmt::Display) -> LibraryError {
+        LibraryError::TagWrite(e.to_string())
+    }
+    let mut tagged = Probe::open(path)
+        .map_err(error)?
+        .options(ParseOptions::new().read_cover_art(true))
+        .read()
+        .map_err(error)?;
+    if tagged.primary_tag().is_none() {
+        let kind = tagged.primary_tag_type();
+        tagged.insert_tag(Tag::new(kind));
+    }
+    let Some(tag) = tagged.primary_tag_mut() else {
+        return Err(LibraryError::TagWrite("this file cannot hold tags".into()));
+    };
+    match field {
+        TextField::Title => tag.set_title(value.to_owned()),
+        TextField::Album => tag.set_album(value.to_owned()),
+    }
+    tagged
+        .save_to_path(path, WriteOptions::default())
+        .map_err(error)
 }
 
 /// Fills fields that are still empty from `tag`.

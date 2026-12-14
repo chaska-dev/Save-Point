@@ -20,7 +20,7 @@ export enum AppScheme { indigo, light, dark, black }
 // Chosen in Settings and set from Rust at startup. Every color below is
 // derived from these.
 export global Theme {
-    in-out property <AppScheme> scheme: AppScheme.indigo;
+    in-out property <AppScheme> scheme: AppScheme.dark;
     // The one accent: cursor, playing song, progress, selection.
     in-out property <color> accent: #f2c14e;
     // Controls (primary buttons, play key, sliders, switches) follow the
@@ -331,7 +331,7 @@ export global Size {
     out property <length> row-height: 44px;
     out property <length> row-cursor-width: 18px;
     // Hover actions (play next, favorite, add) plus the favorite marker.
-    out property <length> row-actions-width: 104px;
+    out property <length> row-actions-width: 138px;
     out property <length> row-number-width: 44px;
     out property <length> row-duration-width: 52px;
     out property <length> column-header-height: 28px;
@@ -412,6 +412,7 @@ export global Size {
     // Text box (track announcement) and notifications
     out property <length> textbox-width: 440px;
     out property <length> toast-width: 380px;
+    out property <length> rename-width: 440px;
 }
 
 // ---------------------------------------------------------------------------

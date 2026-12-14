@@ -21,17 +21,17 @@ for OBS that shows the song that is playing on your stream (see
 [Slint]: https://slint.dev
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="880" alt="Save Point home: the last album played, its songs, and the album shelf">
+  <img src="docs/screenshots/home.png" width="880" alt="Save Point home in the dark scheme: the playlist played last, its songs, and the collections shelf">
 </p>
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/now-playing.png" alt="Expanded now playing view with a large cover and the queue"></td>
-    <td width="50%"><img src="docs/screenshots/album.png" alt="Album page with its track list"></td>
+    <td width="50%"><img src="docs/screenshots/playlist.png" alt="Playlist page with its songs and the sort menu"></td>
   </tr>
   <tr>
     <td align="center">Now playing, with the queue</td>
-    <td align="center">Album page</td>
+    <td align="center">Playlist page, with its sort menu</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/albums.png" alt="Albums grid with covers"></td>
@@ -88,7 +88,12 @@ whether to delete your data as well.
   Import and Settings, with album, artist and playlist pages and instant
   search.
 - **Expanded "Now playing" view** with a large cover and the queue.
-- **Custom order:** drag songs to sort a list your way.
+- **Sorting:** the Songs view and playlist pages sort by title, artist,
+  album, date added or length, or keep your own order: drag songs to
+  arrange them (a playlist keeps the new order).
+- **Rename songs, albums and playlists** with the pencil button. Song and
+  album names are written into the music files' tags, so other players see
+  them too; the song that is playing gets its file updated once it stops.
 - **Playlists with custom covers.**
 - **Media keys** and the Windows media overlay (play, pause, next,
   previous).
@@ -96,7 +101,7 @@ whether to delete your data as well.
   a compact player with the cover, the song, progress and controls.
 - **English and Spanish:** pick the language in Settings, or let it follow
   Windows.
-- **Appearance:** four color schemes (Default, Light, Dark and Black), an
+- **Appearance:** four color schemes (Dark by default, Indigo, Light and Black), an
   accent color and a controls color of your choice (from a palette or as a
   `#rrggbb` code), and a custom title bar in the theme's colors.
 - The session (queue, song, position and volume) is saved and restored the

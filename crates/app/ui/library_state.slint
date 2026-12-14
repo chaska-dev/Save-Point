@@ -66,6 +66,9 @@ export global LibraryState {
     in-out property <int> track-count;
     in-out property <SongSort> song-sort;
     in-out property <bool> song-sort-descending;
+    // Order of playlist pages; `custom` is the playlist's own order.
+    in-out property <SongSort> playlist-sort: SongSort.custom;
+    in-out property <bool> playlist-sort-descending;
     in-out property <[AlbumCardData]> playlists;
 
     // Home: one shelf of collections (playlists, then recent albums).
@@ -130,6 +133,14 @@ export global LibraryState {
     // second; the view switches to the user's order.
     callback move-song(int, int);
     callback shuffle-all();
+    // Playlist page: reorder, or move the song at the first row so it ends
+    // up at the second (kept as the playlist's order).
+    callback sort-playlist(SongSort, bool);
+    // Opens the rename window for a song of a list / for the album or
+    // playlist shown in the detail page.
+    callback rename-song(SongListKind, int);
+    callback rename-detail();
+    callback move-playlist-song(int, int);
     callback add-folder();
     callback remove-folder(int);
     callback rescan();

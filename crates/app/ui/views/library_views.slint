@@ -67,10 +67,14 @@ component SortOption inherits Rectangle {
     }
 }
 
-// "Sort: Title" button with its menu window, and the direction key.
+// "Sort: Title" button with its menu window, and the direction key. Used by
+// the Songs view and playlist pages, each with its own order.
 component SortControl inherits HorizontalLayout {
-    property <SongSort> sort: LibraryState.song-sort;
-    property <bool> descending: LibraryState.song-sort-descending;
+    in property <SongSort> sort;
+    in property <bool> descending;
+    // Name of the user's own order ("Custom", "Playlist order").
+    in property <string> custom-label: @tr("Custom");
+    callback sort-changed(SongSort, bool);
 
     horizontal-stretch: 0;
 
@@ -88,7 +92,7 @@ component SortControl inherits HorizontalLayout {
             return @tr("Length");
         }
         if sort == SongSort.custom {
-            return @tr("Custom");
+            return root.custom-label;
         }
         return @tr("Title");
     }
@@ -96,7 +100,7 @@ component SortControl inherits HorizontalLayout {
     // Newest and longest first read naturally; names go A to Z.
     function pick(sort: SongSort) {
         menu.close();
-        LibraryState.sort-songs(sort, sort == SongSort.added || sort == SongSort.length);
+        root.sort-changed(sort, sort == SongSort.added || sort == SongSort.length);
     }
 
     spacing: Space.xs;
@@ -113,7 +117,7 @@ component SortControl inherits HorizontalLayout {
             icon: root.descending ? Icons.chevron-down : Icons.chevron-up;
             label: root.descending ? @tr("Descending order") : @tr("Ascending order");
             icon-size: Size.icon-small;
-            clicked => { LibraryState.sort-songs(root.sort, !root.descending); }
+            clicked => { root.sort-changed(root.sort, !root.descending); }
         }
     }
 
@@ -184,7 +188,11 @@ export component SongsView inherits VerticalLayout {
             vertical-alignment: center;
             overflow: elide;
         }
-        SortControl { }
+        SortControl {
+            sort: LibraryState.song-sort;
+            descending: LibraryState.song-sort-descending;
+            sort-changed(sort, descending) => { LibraryState.sort-songs(sort, descending); }
+        }
     }
 
     if LibraryState.track-count > 0: SongList {
@@ -444,8 +452,9 @@ component DetailCover inherits Rectangle {
     }
 }
 
-// Album, artist or playlist page: one window with the header (cover, title,
-// actions) above its numbered track list.
+// Album, artist or playlist page: the header (cover, title, actions) above
+// its numbered track list, straight on the page like the Songs view. A
+// playlist can be sorted, and dragged into its own order.
 export component DetailView inherits VerticalLayout {
     in property <bool> compact;
 
@@ -465,24 +474,23 @@ export component DetailView inherits VerticalLayout {
         }
     }
 
-    MenuWindow {
-        vertical-stretch: 1;
-        inner-padding: Space.xl;
-        inner-spacing: Space.lg;
+    HorizontalLayout {
+        spacing: Space.xl;
 
-        HorizontalLayout {
-            spacing: Space.xl;
+        if root.has-cover: DetailCover {
+            size: root.compact ? Size.detail-cover-compact : Size.detail-cover;
+            editable: root.is-playlist;
+        }
 
-            if root.has-cover: DetailCover {
-                size: root.compact ? Size.detail-cover-compact : Size.detail-cover;
-                editable: root.is-playlist;
-            }
-
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: end;
-                spacing: Space.xs;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: end;
+            spacing: Space.xs;
+            HorizontalLayout {
+                spacing: Space.sm;
+                alignment: start;
                 Text {
+                    min-width: 0;
                     text: LibraryState.detail-title;
                     font-family: Typography.display-family;
                     font-size: root.compact ? Typography.title : Typography.headline;
@@ -490,56 +498,83 @@ export component DetailView inherits VerticalLayout {
                     color: Palette.text-primary;
                     overflow: elide;
                 }
-                Text {
-                    text: LibraryState.detail-subtitle;
-                    font-size: Typography.body;
-                    color: Palette.text-secondary;
-                    overflow: elide;
+                // Albums and playlists can be renamed (artists come from
+                // each song's own tags).
+                if LibraryState.detail != DetailKind.artist: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.edit;
+                        label: root.is-playlist ? @tr("Rename playlist") : @tr("Rename album");
+                        icon-size: Size.icon-small;
+                        clicked => { LibraryState.rename-detail(); }
+                    }
                 }
-                HorizontalLayout {
-                    spacing: Space.sm;
-                    padding-top: Space.md;
-                    alignment: start;
-                    TextButton {
-                        primary: true;
-                        icon: Icons.play;
-                        text: @tr("Play");
-                        enabled: LibraryState.detail-tracks.length > 0;
-                        clicked => { LibraryState.play-from(SongListKind.detail, 0); }
-                    }
-                    TextButton {
-                        icon: Icons.shuffle;
-                        text: @tr("Shuffle");
-                        enabled: LibraryState.detail-tracks.length > 0;
-                        clicked => { LibraryState.shuffle-detail(); }
-                    }
-                    if root.is-playlist && !root.compact: TextButton {
+            }
+            Text {
+                text: LibraryState.detail-subtitle;
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: Space.sm;
+                padding-top: Space.md;
+                TextButton {
+                    primary: true;
+                    icon: Icons.play;
+                    text: @tr("Play");
+                    enabled: LibraryState.detail-tracks.length > 0;
+                    clicked => { LibraryState.play-from(SongListKind.detail, 0); }
+                }
+                TextButton {
+                    icon: Icons.shuffle;
+                    text: @tr("Shuffle");
+                    enabled: LibraryState.detail-tracks.length > 0;
+                    clicked => { LibraryState.shuffle-detail(); }
+                }
+                if root.is-playlist && !root.compact: TextButton {
+                    icon: Icons.image;
+                    text: @tr("Change cover");
+                    clicked => { LibraryState.pick-playlist-cover(); }
+                }
+                if root.is-playlist && root.compact: VerticalLayout {
+                    alignment: center;
+                    IconButton {
                         icon: Icons.image;
-                        text: @tr("Change cover");
+                        label: @tr("Change cover");
+                        icon-size: Size.icon-small;
                         clicked => { LibraryState.pick-playlist-cover(); }
                     }
-                    if root.is-playlist && root.compact: VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            icon: Icons.image;
-                            label: @tr("Change cover");
-                            icon-size: Size.icon-small;
-                            clicked => { LibraryState.pick-playlist-cover(); }
+                }
+                if root.is-playlist && LibraryState.detail-custom-cover: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.close;
+                        label: @tr("Use the first song's cover");
+                        icon-size: Size.icon-small;
+                        clicked => { LibraryState.reset-playlist-cover(); }
+                    }
+                }
+                if root.is-playlist && !root.compact: TextButton {
+                    icon: Icons.trash;
+                    text: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
+                    warning: root.confirm-delete;
+                    clicked => {
+                        if root.confirm-delete {
+                            LibraryState.delete-playlist();
+                        } else {
+                            root.confirm-delete = true;
                         }
                     }
-                    if root.is-playlist && LibraryState.detail-custom-cover: VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            icon: Icons.close;
-                            label: @tr("Use the first song's cover");
-                            icon-size: Size.icon-small;
-                            clicked => { LibraryState.reset-playlist-cover(); }
-                        }
-                    }
-                    if root.is-playlist && !root.compact: TextButton {
+                }
+                if root.is-playlist && root.compact: VerticalLayout {
+                    alignment: center;
+                    IconButton {
                         icon: Icons.trash;
-                        text: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
-                        warning: root.confirm-delete;
+                        label: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
+                        active: root.confirm-delete;
+                        active-color: Palette.danger;
+                        icon-size: Size.icon-small;
                         clicked => {
                             if root.confirm-delete {
                                 LibraryState.delete-playlist();
@@ -548,34 +583,27 @@ export component DetailView inherits VerticalLayout {
                             }
                         }
                     }
-                    if root.is-playlist && root.compact: VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            icon: Icons.trash;
-                            label: root.confirm-delete ? @tr("Click again to delete") : @tr("Delete playlist");
-                            active: root.confirm-delete;
-                            active-color: Palette.danger;
-                            icon-size: Size.icon-small;
-                            clicked => {
-                                if root.confirm-delete {
-                                    LibraryState.delete-playlist();
-                                } else {
-                                    root.confirm-delete = true;
-                                }
-                            }
-                        }
-                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if root.is-playlist && LibraryState.detail-tracks.length > 1: SortControl {
+                    sort: LibraryState.playlist-sort;
+                    descending: LibraryState.playlist-sort-descending;
+                    custom-label: @tr("Playlist order");
+                    sort-changed(sort, descending) => { LibraryState.sort-playlist(sort, descending); }
                 }
             }
         }
+    }
 
-        SongList {
-            vertical-stretch: 1;
-            songs: LibraryState.detail-tracks;
-            kind: SongListKind.detail;
-            fade-edges: false;
-            show-album: LibraryState.detail != DetailKind.album;
-        }
+    SongList {
+        vertical-stretch: 1;
+        songs: LibraryState.detail-tracks;
+        kind: SongListKind.detail;
+        show-album: LibraryState.detail != DetailKind.album;
+        draggable: root.is-playlist;
+        reorder(from, to) => { LibraryState.move-playlist-song(from, to); }
     }
 }
 

@@ -35,6 +35,9 @@ pub enum LibraryError {
     #[error("cannot read tags: {0}")]
     Tags(String),
 
+    #[error("cannot write tags: {0}")]
+    TagWrite(String),
+
     #[error("cannot process cover: {0}")]
     Cover(String),
 
@@ -472,6 +475,90 @@ impl Library {
         )
     }
 
+    /// Gives one song a new title in the index (the file is written apart,
+    /// see [`tags::write_text_tag`]).
+    pub fn set_track_title(&self, path: &Path, title: &str) -> Result<(), LibraryError> {
+        self.connection.execute(
+            "UPDATE tracks SET title = ?2 WHERE path = ?1",
+            params![path_text(path)?, title],
+        )?;
+        Ok(())
+    }
+
+    /// Renames an album in the index and returns the paths of its songs,
+    /// whose files still need the new name.
+    pub fn set_album_name(&self, key: &AlbumKey, name: &str) -> Result<Vec<PathBuf>, LibraryError> {
+        let paths: Vec<PathBuf> = self
+            .album_tracks(key)?
+            .into_iter()
+            .map(|t| t.path)
+            .collect();
+        self.connection.execute(
+            "UPDATE tracks SET album = ?3 \
+             WHERE album_artist = ?1 COLLATE NOCASE AND album = ?2 COLLATE NOCASE",
+            params![key.album_artist, key.album, name],
+        )?;
+        Ok(paths)
+    }
+
+    /// Stores the file's current modification time and size, so the next
+    /// scan does not read a file the app itself just wrote.
+    pub fn refresh_file_stamp(&self, path: &Path) -> Result<(), LibraryError> {
+        let metadata = std::fs::metadata(path).map_err(|e| LibraryError::Io(e.to_string()))?;
+        let mtime = metadata
+            .modified()
+            .map(scanner::system_time_secs)
+            .unwrap_or(0);
+        let size = i64::try_from(metadata.len()).unwrap_or(i64::MAX);
+        self.connection.execute(
+            "UPDATE tracks SET mtime = ?2, size = ?3 WHERE path = ?1",
+            params![path_text(path)?, mtime, size],
+        )?;
+        Ok(())
+    }
+
+    pub fn rename_playlist(&self, id: i64, name: &str) -> Result<(), LibraryError> {
+        self.connection.execute(
+            "UPDATE playlists SET name = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, name, unix_now_millis()],
+        )?;
+        Ok(())
+    }
+
+    /// Rearranges a playlist: its songs take the order of `paths` (the
+    /// songs as shown, repeats included). Entries `paths` does not name,
+    /// such as songs not in the library right now, keep their relative
+    /// order after them, so nothing is dropped from the playlist.
+    pub fn set_playlist_order(&mut self, id: i64, paths: &[PathBuf]) -> Result<(), LibraryError> {
+        let transaction = self.connection.transaction()?;
+        let mut rest: Vec<String> = {
+            let mut statement = transaction.prepare(
+                "SELECT path FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position",
+            )?;
+            statement
+                .query_map([id], |row| row.get::<_, String>(0))?
+                .collect::<Result<_, _>>()?
+        };
+        let mut ordered = Vec::with_capacity(rest.len());
+        for text in paths.iter().filter_map(|path| path.to_str()) {
+            if let Some(index) = rest.iter().position(|entry| entry == text) {
+                ordered.push(rest.remove(index));
+            }
+        }
+        ordered.append(&mut rest);
+        transaction.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id])?;
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO playlist_tracks (playlist_id, position, path) VALUES (?1, ?2, ?3)",
+            )?;
+            for (position, text) in ordered.iter().enumerate() {
+                insert.execute(params![id, position as i64, text])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Deletes a playlist; its songs stay in the library.
     pub fn delete_playlist(&self, id: i64) -> Result<(), LibraryError> {
         let custom = self.custom_cover(id)?;
@@ -686,6 +773,13 @@ fn prefixed_columns(alias: &str) -> String {
 }
 
 /// Milliseconds since the Unix epoch (orders favorites added in a burst).
+/// A path as stored in the index (paths that are not valid UTF-8 are never
+/// indexed).
+fn path_text(path: &Path) -> Result<&str, LibraryError> {
+    path.to_str()
+        .ok_or_else(|| LibraryError::Io(format!("not a UTF-8 path: {}", path.display())))
+}
+
 fn unix_now_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -841,6 +935,55 @@ pub(crate) mod tests {
 
         library.set_favorite(first, false).expect("remove");
         assert_eq!(library.favorite_tracks().expect("favorites").len(), 1);
+    }
+
+    #[test]
+    fn playlist_order_is_rearranged_without_losing_songs() {
+        let mut library = sample();
+        let tracks = library.tracks().expect("tracks");
+        let (a, b, c) = (
+            tracks[0].path.clone(),
+            tracks[1].path.clone(),
+            tracks[2].path.clone(),
+        );
+        let missing = PathBuf::from("C:/m/not-indexed.opus");
+        let id = library
+            .save_imported_playlist(
+                "PL1",
+                "Mix",
+                &[a.clone(), missing.clone(), b.clone(), c.clone(), a.clone()],
+            )
+            .expect("save");
+
+        // Shown order: the indexed songs only; the missing one stays behind.
+        library
+            .set_playlist_order(id, &[c.clone(), a.clone(), b.clone(), a.clone()])
+            .expect("reorder");
+        let shown: Vec<PathBuf> = library
+            .playlist_tracks(id)
+            .expect("tracks")
+            .into_iter()
+            .map(|t| t.path)
+            .collect();
+        assert_eq!(shown, [c, a.clone(), b, a]);
+        let stored: i64 = library
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(stored, 5);
+        let last: String = library
+            .connection()
+            .query_row(
+                "SELECT path FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position DESC LIMIT 1",
+                [id],
+                |row| row.get(0),
+            )
+            .expect("last");
+        assert_eq!(PathBuf::from(last), missing);
     }
 
     #[test]

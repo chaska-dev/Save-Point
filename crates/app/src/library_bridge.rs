@@ -19,6 +19,7 @@ use music_core::files::collect_audio_files;
 use music_core::importer::{ImportedPlaylist, KnownTrack};
 use music_core::library::order::{apply_custom_order, move_item};
 use music_core::library::scanner::{self, ScanPhase, ScanProgress, ScanReport};
+use music_core::library::tags::{TextField, write_text_tag};
 use music_core::library::watcher::LibraryWatcher;
 use music_core::library::{
     AlbumKey, AlbumSummary, ArtistSummary, Library, PlaylistSummary, SessionState, TrackRecord,
@@ -34,7 +35,7 @@ use crate::format::{
 use crate::i18n::{tr, trf};
 use crate::{
     AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, LibraryState, PlayerState,
-    SongListKind, SongRow, SongSort,
+    RenameState, SongListKind, SongRow, SongSort,
 };
 
 /// Pause after the last keystroke before searching.
@@ -54,6 +55,8 @@ const LAST_COLLECTION_KEY: &str = "last_collection";
 
 /// Session value holding the order of the Songs view ("title:asc").
 const SONG_SORT_KEY: &str = "songs_sort";
+/// Session key of the order of playlist pages (one choice for every playlist).
+const PLAYLIST_SORT_KEY: &str = "playlist_sort";
 
 /// Largest image accepted as a playlist cover.
 const MAX_COVER_FILE_BYTES: u64 = 40 * 1024 * 1024;
@@ -71,6 +74,22 @@ fn with_library(action: impl FnOnce(&Rc<LibraryBridge>)) {
     if let Some(bridge) = bridge {
         action(&bridge);
     }
+}
+
+/// What the rename window is editing.
+#[derive(Clone, Debug)]
+enum RenameTarget {
+    Song(PathBuf),
+    Album(AlbumKey),
+    Playlist(i64),
+}
+
+/// A new name to write into a music file.
+#[derive(Clone, Debug)]
+struct TagWrite {
+    path: PathBuf,
+    field: TextField,
+    value: String,
 }
 
 /// A collection of songs: what the album/artist/playlist page shows, and
@@ -137,6 +156,13 @@ pub struct LibraryBridge {
     song_sort: Cell<(SongSort, bool)>,
     /// The user's own order of the Songs view (paths, first song first).
     song_order: RefCell<Vec<PathBuf>>,
+    /// Order of playlist pages; `Custom` is the playlist's own order.
+    playlist_sort: Cell<(SongSort, bool)>,
+    /// What the rename window is editing, while it is open.
+    rename_target: RefCell<Option<RenameTarget>>,
+    /// New names for the song that is playing: its file is written once
+    /// another song plays (or the app closes), not under the decoder.
+    pending_tags: RefCell<Vec<TagWrite>>,
     albums: RefCell<Vec<AlbumSummary>>,
     albums_model: Rc<CardModel>,
     recent: RefCell<Vec<AlbumSummary>>,
@@ -198,6 +224,9 @@ impl LibraryBridge {
             songs: RefCell::new(Vec::new()),
             songs_model: Rc::new(VecModel::default()),
             song_sort: Cell::new((SongSort::Title, false)),
+            playlist_sort: Cell::new((SongSort::Custom, false)),
+            rename_target: RefCell::new(None),
+            pending_tags: RefCell::new(Vec::new()),
             song_order: RefCell::new(Vec::new()),
             albums: RefCell::new(Vec::new()),
             albums_model: card_model(),
@@ -275,6 +304,17 @@ impl LibraryBridge {
             });
         state.set_song_sort(sort.0);
         state.set_song_sort_descending(sort.1);
+        let playlist_sort = bridge
+            .library
+            .borrow()
+            .session_value(PLAYLIST_SORT_KEY)
+            .ok()
+            .flatten()
+            .and_then(|text| decode_sort(&text))
+            .unwrap_or((SongSort::Custom, false));
+        bridge.playlist_sort.set(playlist_sort);
+        state.set_playlist_sort(playlist_sort.0);
+        state.set_playlist_sort_descending(playlist_sort.1);
         bridge.reload();
         bridge.refresh_folders();
         bridge
@@ -476,6 +516,21 @@ impl LibraryBridge {
         state.on_sort_songs(move |sort, descending| call(&w, |b| b.sort_songs(sort, descending)));
         let w = weak.clone();
         state.on_move_song(move |from, to| call(&w, |b| b.move_song(from, to)));
+        let w = weak.clone();
+        state.on_sort_playlist(move |sort, descending| {
+            call(&w, |b| b.sort_playlist(sort, descending));
+        });
+        let w = weak.clone();
+        state.on_move_playlist_song(move |from, to| call(&w, |b| b.move_playlist_song(from, to)));
+        let w = weak.clone();
+        state.on_rename_song(move |kind, index| call(&w, |b| b.rename_song(kind, index)));
+        let w = weak.clone();
+        state.on_rename_detail(move || call(&w, |b| b.rename_detail()));
+        let rename = window.global::<RenameState>();
+        let w = weak.clone();
+        rename.on_commit(move |text| call(&w, |b| b.commit_rename(text.as_str())));
+        let w = weak.clone();
+        rename.on_cancel(move || call(&w, |b| b.close_rename()));
         let w = weak.clone();
         state.on_shuffle_all(move || call(&w, |b| b.shuffle_all()));
         let w = weak.clone();
@@ -905,6 +960,243 @@ impl LibraryBridge {
         }
     }
 
+    /// Orders every playlist page, and shows the open one again.
+    fn sort_playlist(&self, sort: SongSort, descending: bool) {
+        // The playlist's own order has no direction.
+        let descending = descending && sort != SongSort::Custom;
+        self.set_playlist_sort(sort, descending);
+        self.refresh_detail();
+    }
+
+    /// Moves a song of the open playlist so it ends up at row `to`, and
+    /// keeps the result as the playlist's order. A sorted page switches to
+    /// the playlist's order, starting from the order on screen.
+    fn move_playlist_song(&self, from: i32, to: i32) {
+        let Some(DetailSource::Playlist(id)) = self.detail_source.borrow().clone() else {
+            return;
+        };
+        let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
+            return;
+        };
+        if !move_item(&mut self.detail.borrow_mut(), from, to) {
+            return;
+        }
+        let row = self.detail_model.remove(from);
+        self.detail_model.insert(to, row);
+        let paths: Vec<PathBuf> = self
+            .detail
+            .borrow()
+            .iter()
+            .map(|t| t.path.clone())
+            .collect();
+        if let Err(e) = self.library.borrow_mut().set_playlist_order(id, &paths) {
+            log::warn!("cannot save the playlist order: {e}");
+        }
+        if self.playlist_sort.get().0 != SongSort::Custom {
+            self.set_playlist_sort(SongSort::Custom, false);
+        }
+        // The card shows the first song's cover.
+        self.reload_playlists();
+    }
+
+    fn set_playlist_sort(&self, sort: SongSort, descending: bool) {
+        self.playlist_sort.set((sort, descending));
+        if let Err(e) = self
+            .library
+            .borrow()
+            .set_session_value(PLAYLIST_SORT_KEY, &encode_sort(sort, descending))
+        {
+            log::warn!("cannot save the playlist order: {e}");
+        }
+        if let Some(window) = self.window.upgrade() {
+            let state = window.global::<LibraryState>();
+            state.set_playlist_sort(sort);
+            state.set_playlist_sort_descending(descending);
+        }
+    }
+
+    // ----- renaming ----------------------------------------------------------
+
+    fn rename_song(&self, kind: SongListKind, index: i32) {
+        let record = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.list_record(kind, i));
+        if let Some(record) = record {
+            self.open_rename(
+                RenameTarget::Song(record.path),
+                tr("Rename song"),
+                &record.title,
+            );
+        }
+    }
+
+    /// Renames the album or playlist shown in the detail page.
+    fn rename_detail(&self) {
+        let source = self.detail_source.borrow().clone();
+        match source {
+            Some(DetailSource::Album(key)) => {
+                let name = key.album.clone();
+                self.open_rename(RenameTarget::Album(key), tr("Rename album"), &name);
+            }
+            Some(DetailSource::Playlist(id)) => {
+                let name = self
+                    .playlists
+                    .borrow()
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
+                self.open_rename(RenameTarget::Playlist(id), tr("Rename playlist"), &name);
+            }
+            _ => {}
+        }
+    }
+
+    fn open_rename(&self, target: RenameTarget, heading: &str, value: &str) {
+        *self.rename_target.borrow_mut() = Some(target);
+        if let Some(window) = self.window.upgrade() {
+            let state = window.global::<RenameState>();
+            state.set_heading(heading.into());
+            state.set_value(value.into());
+            state.set_open(true);
+        }
+    }
+
+    fn close_rename(&self) {
+        self.rename_target.borrow_mut().take();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<RenameState>().set_open(false);
+        }
+    }
+
+    /// Applies a new name: the index changes at once, the music files are
+    /// written on a worker thread (song and album names live in the files,
+    /// so every player sees them; playlist names live only in the index).
+    fn commit_rename(&self, text: &str) {
+        let target = self.rename_target.borrow_mut().take();
+        self.close_rename();
+        let name = text.trim();
+        let Some(target) = target else {
+            return;
+        };
+        if name.is_empty() {
+            return;
+        }
+        match target {
+            RenameTarget::Song(path) => {
+                if let Err(e) = self.library.borrow().set_track_title(&path, name) {
+                    log::warn!("cannot rename {}: {e}", path.display());
+                    return;
+                }
+                self.reload();
+                self.write_tags(vec![TagWrite {
+                    path,
+                    field: TextField::Title,
+                    value: name.to_owned(),
+                }]);
+            }
+            RenameTarget::Album(key) => {
+                if key.album == name {
+                    return;
+                }
+                let paths = match self.library.borrow().set_album_name(&key, name) {
+                    Ok(paths) => paths,
+                    Err(e) => {
+                        log::warn!("cannot rename album {}: {e}", key.album);
+                        return;
+                    }
+                };
+                let renamed = DetailSource::Album(AlbumKey {
+                    album_artist: key.album_artist.clone(),
+                    album: name.to_owned(),
+                });
+                let old = DetailSource::Album(key);
+                if self.detail_source.borrow().as_ref() == Some(&old) {
+                    *self.detail_source.borrow_mut() = Some(renamed.clone());
+                }
+                if self.last_played.borrow().as_ref() == Some(&old) {
+                    self.last_played.borrow_mut().take();
+                    self.remember_played(Some(renamed));
+                }
+                self.reload();
+                self.write_tags(
+                    paths
+                        .into_iter()
+                        .map(|path| TagWrite {
+                            path,
+                            field: TextField::Album,
+                            value: name.to_owned(),
+                        })
+                        .collect(),
+                );
+            }
+            RenameTarget::Playlist(id) => {
+                if let Err(e) = self.library.borrow().rename_playlist(id, name) {
+                    log::warn!("cannot rename playlist {id}: {e}");
+                    return;
+                }
+                self.reload_playlists();
+                self.refresh_detail();
+                self.refresh_feature();
+            }
+        }
+    }
+
+    /// Writes new names into the music files; the song that is playing
+    /// waits until it stops.
+    fn write_tags(&self, writes: Vec<TagWrite>) {
+        let current = self.current_path.borrow().clone();
+        let (later, now): (Vec<TagWrite>, Vec<TagWrite>) = writes
+            .into_iter()
+            .partition(|w| Some(&w.path) == current.as_ref());
+        self.pending_tags.borrow_mut().extend(later);
+        spawn_tag_writes(now);
+    }
+
+    /// Records the files the worker wrote, so the next scan skips them, and
+    /// reports the first failure.
+    fn tag_writes_done(&self, results: Vec<(PathBuf, Result<(), String>)>) {
+        let mut failed = None;
+        {
+            let library = self.library.borrow();
+            for (path, result) in results {
+                match result {
+                    Ok(()) => {
+                        if let Err(e) = library.refresh_file_stamp(&path) {
+                            log::warn!("cannot update {}: {e}", path.display());
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("cannot write tags to {}: {e}", path.display());
+                        failed.get_or_insert((path, e));
+                    }
+                }
+            }
+        }
+        if let Some((path, e)) = failed {
+            let file = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            self.show_error(trf("Could not save the new name in {}: {}", &[&file, &e]));
+        }
+    }
+
+    /// Writes the names still waiting for their song. Call once playback
+    /// has stopped, when the app closes.
+    pub fn flush_tag_writes(&self) {
+        let pending: Vec<TagWrite> = self.pending_tags.borrow_mut().drain(..).collect();
+        let library = self.library.borrow();
+        for write in pending {
+            match write_text_tag(&write.path, write.field, &write.value) {
+                Ok(()) => {
+                    let _ = library.refresh_file_stamp(&write.path);
+                }
+                Err(e) => log::warn!("cannot write tags to {}: {e}", write.path.display()),
+            }
+        }
+    }
+
     fn delete_open_playlist(&self) {
         let Some(DetailSource::Playlist(id)) = self.detail_source.borrow().clone() else {
             return;
@@ -935,6 +1227,16 @@ impl LibraryBridge {
     pub fn on_track_changed(&self, track: Option<&TrackInfo>) {
         let new = track.map(|t| t.path.clone());
         let old = self.current_path.replace(new.clone());
+        // Names given to the song that was playing can go to its file now.
+        let ready: Vec<TagWrite> = {
+            let mut pending = self.pending_tags.borrow_mut();
+            let (ready, keep) = pending
+                .drain(..)
+                .partition(|w| Some(&w.path) != new.as_ref());
+            *pending = keep;
+            ready
+        };
+        spawn_tag_writes(ready);
         if old != new {
             // Move the gold "playing" mark in every list.
             let changed: Vec<PathBuf> = old.into_iter().chain(new).collect();
@@ -1391,7 +1693,9 @@ impl LibraryBridge {
             DetailSource::Playlist(id) => {
                 let playlists = self.playlists.borrow();
                 let summary = playlists.iter().find(|p| p.id == *id)?;
-                let tracks = library.playlist_tracks(*id).unwrap_or_default();
+                let mut tracks = library.playlist_tracks(*id).unwrap_or_default();
+                let (sort, descending) = self.playlist_sort.get();
+                sort_tracks(&mut tracks, sort, descending);
                 details.push(tr("Playlist").to_owned());
                 (
                     DetailKind::Playlist,
@@ -1576,6 +1880,25 @@ impl LibraryBridge {
 }
 
 /// Runs a bridge action through a weak reference.
+/// Writes new names into music files on a worker thread, then reports back.
+fn spawn_tag_writes(writes: Vec<TagWrite>) {
+    if writes.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let results: Vec<(PathBuf, Result<(), String>)> = writes
+            .into_iter()
+            .map(|w| {
+                let result = write_text_tag(&w.path, w.field, &w.value).map_err(|e| e.to_string());
+                (w.path, result)
+            })
+            .collect();
+        let _ = slint::invoke_from_event_loop(move || {
+            with_library(|b| b.tag_writes_done(results));
+        });
+    });
+}
+
 fn call(weak: &Weak<LibraryBridge>, action: impl FnOnce(&LibraryBridge)) {
     if let Some(bridge) = weak.upgrade() {
         action(&bridge);
@@ -1593,7 +1916,7 @@ fn song_row(track: &TrackRecord, favorite: bool, current: bool) -> SongRow {
     }
 }
 
-/// Orders the Songs view. Names compare without case. The user's own order
+/// Orders the Songs view and playlist pages. Names compare without case. The user's own order
 /// is kept by [`apply_custom_order`] instead, so `Custom` leaves `tracks` as
 /// they are.
 fn sort_tracks(tracks: &mut [TrackRecord], sort: SongSort, descending: bool) {

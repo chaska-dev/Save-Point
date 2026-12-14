@@ -93,12 +93,12 @@ pub enum Language {
 #[serde(rename_all = "lowercase")]
 pub enum ThemeMode {
     /// The original indigo music room. Older files saved it as `dark`.
-    #[default]
     #[serde(rename = "default", alias = "dark")]
     Default,
     Light,
-    /// Neutral graphite. Saved as `graphite` because `dark` already names
-    /// the default in older config files.
+    /// Neutral graphite, the scheme of a new installation. Saved as
+    /// `graphite` because `dark` already names indigo in older config files.
+    #[default]
     #[serde(rename = "graphite")]
     Dark,
     Black,
@@ -448,6 +448,11 @@ mod tests {
             std::fs::read_to_string(&path).expect("read"),
             "this is = = not toml"
         );
+    }
+
+    #[test]
+    fn new_installations_start_dark() {
+        assert_eq!(Config::default().appearance.theme, ThemeMode::Dark);
     }
 
     #[test]

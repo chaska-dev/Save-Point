@@ -360,11 +360,11 @@ msgstr "Automático"
 msgid "Color scheme"
 msgstr "Esquema de color"
 
-msgid "Default is the indigo music room; light, dark and black are calmer grounds."
-msgstr "Predeterminado es la sala de música índigo; claro, oscuro y negro son fondos más sobrios."
+msgid "Dark is the default; indigo is the original music room, and light and black are other grounds."
+msgstr "Oscuro es el predeterminado; índigo es la sala de música original, y claro y negro son otros fondos."
 
-msgid "Default"
-msgstr "Predeterminado"
+msgid "Indigo"
+msgstr "Índigo"
 
 msgid "Light"
 msgstr "Claro"
@@ -524,3 +524,18 @@ msgstr "por"
 
 msgid "chaska on GitHub"
 msgstr "chaska en GitHub"
+
+msgid "Playlist order"
+msgstr "Orden de la playlist"
+
+msgid "Rename"
+msgstr "Renombrar"
+
+msgid "Rename playlist"
+msgstr "Renombrar playlist"
+
+msgid "Rename album"
+msgstr "Renombrar álbum"
+
+msgid "Save"
+msgstr "Guardar"

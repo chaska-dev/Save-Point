@@ -1,0 +1,92 @@
+// Small window over the app that edits one name (a song, an album, a
+// playlist). Enter saves, Escape or a click outside cancels.
+
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { RenameState } from "../rename_state.slint";
+import { MenuWindow } from "menu_window.slint";
+import { TextButton } from "buttons.slint";
+
+export component RenameDialog inherits Rectangle {
+    background: Palette.cover-shade;
+
+    // A click outside the window cancels.
+    TouchArea {
+        clicked => { RenameState.cancel(); }
+    }
+
+    // Clicks inside the window stay there.
+    TouchArea {
+        x: window.x;
+        y: window.y;
+        width: window.width;
+        height: window.height;
+    }
+
+    window := MenuWindow {
+        width: min(Size.rename-width, root.width - 2 * Space.lg);
+        height: self.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        inner-padding: Space.xl;
+        inner-spacing: Space.lg;
+
+        Text {
+            text: RenameState.heading;
+            font-family: Typography.display-family;
+            font-size: Typography.title;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+        }
+
+        keys := FocusScope {
+            height: Size.header-height;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    RenameState.cancel();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                border-radius: Radius.small;
+                border-width: Size.border;
+                border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
+                background: Palette.input-background;
+                animate border-color { duration: Motion.fast; }
+
+                input := TextInput {
+                    x: Space.lg;
+                    width: parent.width - 2 * Space.lg;
+                    height: parent.height;
+                    text: RenameState.value;
+                    single-line: true;
+                    vertical-alignment: center;
+                    font-size: Typography.body;
+                    color: Palette.text-primary;
+                    selection-background-color: Palette.selection;
+                    accessible-label: RenameState.heading;
+                    init => {
+                        self.focus();
+                        self.select-all();
+                    }
+                    accepted => { RenameState.commit(self.text); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: Space.sm;
+            TextButton {
+                text: @tr("Cancel");
+                clicked => { RenameState.cancel(); }
+            }
+            TextButton {
+                primary: true;
+                text: @tr("Save");
+                clicked => { RenameState.commit(input.text); }
+            }
+        }
+    }
+}
