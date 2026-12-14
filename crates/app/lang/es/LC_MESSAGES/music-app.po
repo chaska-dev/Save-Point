@@ -459,6 +459,24 @@ msgstr "Tamaño de la fuente 600 x 200, para todos los estilos. La misma carpeta
 msgid "Restore widgets"
 msgstr "Restaurar widgets"
 
+msgid "Styles"
+msgstr "Estilos"
+
+msgid "To use another style, change widget.html at the end of the path to its file name."
+msgstr "Para usar otro estilo, cambia widget.html al final de la ruta por el nombre de su archivo."
+
+msgid "Music Room"
+msgstr "Sala de música"
+
+msgid "Glass"
+msgstr "Cristal"
+
+msgid "Vinyl"
+msgstr "Vinilo"
+
+msgid "Pixel"
+msgstr "Píxel"
+
 msgid "About"
 msgstr "Acerca de"
 

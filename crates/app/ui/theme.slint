@@ -1,4 +1,4 @@
-// theme.slint — single source of truth for every visual value.
+// theme.slint â€” single source of truth for every visual value.
 //
 // World: the music room of a game. By default a deep indigo ground on one
 // tonal ramp, menu windows with a double hairline frame and small corners,
@@ -178,6 +178,10 @@ export global Palette {
     out property <color> danger: Theme.pick(#ff8a80, #c62828, #ff8a80, #ff8a80);
     out property <color> error-text: Theme.pick(#ffd6d1, #8e1c12, #ffd6d1, #ffd6d1);
     out property <color> error-border: self.danger.with-alpha(0.4);
+
+    // Backdrop behind the OBS overlay previews: stands for the stream
+    // video, so it stays dark in every scheme.
+    out property <color> preview-stage: #11141f;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +289,8 @@ export global Size {
 
     // Settings
     out property <length> settings-field-width: 320px;
+    // OBS overlay previews in Settings (pictures are 3:1, like the source).
+    out property <length> obs-preview-height: 128px;
 
     // Buttons
     out property <length> icon-button: 32px;
