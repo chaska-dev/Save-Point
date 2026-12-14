@@ -26,6 +26,7 @@ import { NowPlayingView } from "views/now_playing_view.slint";
 import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "import_state.slint";
 import { ObsState } from "obs_state.slint";
 import { AppearanceState, AppLanguage } from "appearance_state.slint";
+import { UpdateState, UpdatePhase } from "update_state.slint";
 import { Theme, AppScheme, AccentPresets } from "theme.slint";
 import { Palette as StdPalette } from "std-widgets.slint";
 
@@ -33,7 +34,8 @@ export {
     View, PlayerState, RepeatMode, QueueRow,
     LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind, SongSort,
     ImportState, ImportPhase, ImportRow, ImportRowKind, ObsState,
-    WindowChrome, ResizeEdge, AppearanceState, AppLanguage, Theme, AppScheme, AccentPresets
+    WindowChrome, ResizeEdge, AppearanceState, AppLanguage, Theme, AppScheme, AccentPresets,
+    UpdateState, UpdatePhase
 }
 
 // Thin progress line with a status label, shown while scanning. Shrinks

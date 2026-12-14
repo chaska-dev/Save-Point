@@ -66,8 +66,12 @@ for OBS that shows the song that is playing on your stream (see
 > false positive. You can always build the app yourself from this source
 > code (see [Build from source](#build-from-source)).
 
-To update, run the installer of a newer version over the old one. Your
-library, favorites, playlists and settings are kept.
+To update from version 0.2.3 on, open **Settings > About** and press
+**Check for updates**: if there is a newer version, **Update** downloads
+its installer from this repository's Releases, closes the app, installs
+over it and opens it again. Nothing is sent until you press the button.
+You can also run the installer of a newer version over the old one. Either
+way your library, favorites, playlists and settings are kept.
 
 To uninstall, use **Settings > Apps** in Windows. The uninstaller asks
 whether to delete your data as well.

@@ -14,6 +14,7 @@ pub mod model;
 pub mod now_playing;
 pub mod paths;
 pub mod playback;
+pub mod update;
 
 pub use config::Config;
 pub use error::{CoreError, Result};
