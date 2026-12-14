@@ -36,6 +36,9 @@ export component TransportBar inherits Rectangle {
         // Now playing: opens the expanded view.
         Rectangle {
             horizontal-stretch: 1;
+            // Both sides ask for the same width, never for their content's,
+            // so a long or short title does not move the keys.
+            preferred-width: Size.transport-info-max;
             min-width: Size.transport-info-min;
             max-width: Size.transport-info-max;
             border-radius: Radius.small;
@@ -119,6 +122,7 @@ export component TransportBar inherits Rectangle {
         // Favorite and volume
         HorizontalLayout {
             horizontal-stretch: 1;
+            preferred-width: Size.transport-info-max;
             max-width: Size.transport-info-max;
             alignment: end;
             spacing: Space.xs;

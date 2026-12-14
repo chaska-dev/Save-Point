@@ -26,6 +26,7 @@ export component WindowFrame inherits Rectangle {
 export component MenuWindow inherits Rectangle {
     in property <length> inner-padding: Space.xl;
     in property <length> inner-spacing: Space.md;
+    in property <LayoutAlignment> inner-alignment: stretch;
 
     border-radius: Radius.window;
     background: Palette.menu-fill;
@@ -41,6 +42,7 @@ export component MenuWindow inherits Rectangle {
     VerticalLayout {
         padding: root.inner-padding;
         spacing: root.inner-spacing;
+        alignment: root.inner-alignment;
         @children
     }
 }

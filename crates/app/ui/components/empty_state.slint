@@ -9,7 +9,12 @@ export component EmptyState inherits MenuWindow {
     in property <string> title;
     in property <string> hint;
 
+    // A fixed size, whatever the texts, so the window does not change from
+    // one view to the next. It only shrinks when the view is narrower.
+    preferred-width: Size.empty-state-width;
     max-width: Size.empty-state-width;
+    min-height: Size.empty-state-height;
+    inner-alignment: center;
     inner-padding: Space.xxl;
     inner-spacing: Space.md;
 
