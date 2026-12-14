@@ -247,6 +247,8 @@ Run the tests with `cargo test --workspace`.
 
 ## Credits
 
+Made with ❤️ by [chaska](https://github.com/chaska-dev).
+
 The logo is `crates/app/assets/logo.svg`; the PNG and ICO icons are
 exported from it. The interface is built with [Slint](https://slint.dev) under its royalty-free
 license (which is why Settings shows the "Made with Slint" badge). Audio

@@ -70,6 +70,44 @@ component UpdateBlock inherits VerticalLayout {
     }
 }
 
+// "Made with ❤️ by chaska", the name linking to the author's GitHub.
+component Credit inherits HorizontalLayout {
+    spacing: Space.xs;
+    alignment: start;
+    Text {
+        text: @tr("Made with");
+        font-size: Typography.caption;
+        color: Palette.text-secondary;
+        vertical-alignment: center;
+    }
+    Text {
+        text: "❤️";
+        font-size: Typography.caption;
+        vertical-alignment: center;
+        accessible-label: @tr("love");
+    }
+    Text {
+        text: @tr("by");
+        font-size: Typography.caption;
+        color: Palette.text-secondary;
+        vertical-alignment: center;
+    }
+    author := Text {
+        text: "chaska";
+        font-size: Typography.caption;
+        font-weight: Typography.semibold;
+        color: link.has-hover ? Palette.text-primary : Palette.gold;
+        vertical-alignment: center;
+        accessible-role: button;
+        accessible-label: @tr("chaska on GitHub");
+        accessible-action-default => { UpdateState.open-author-page(); }
+        link := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { UpdateState.open-author-page(); }
+        }
+    }
+}
+
 component FolderItem inherits Rectangle {
     in property <FolderRow> folder;
     in property <int> index;
@@ -787,6 +825,7 @@ export component SettingsView inherits Rectangle {
                             font-size: Typography.caption;
                             color: Palette.text-secondary;
                         }
+                        Credit { }
                         UpdateBlock { }
                     }
                     // Attribution required by the Slint royalty-free license.

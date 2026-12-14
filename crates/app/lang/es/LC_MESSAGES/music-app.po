@@ -512,3 +512,15 @@ msgstr "No se pudo actualizar: {}"
 
 msgid "Looks for a newer version on GitHub. Nothing is sent until you press the button."
 msgstr "Busca una versión más nueva en GitHub. No se envía nada hasta que pulses el botón."
+
+msgid "Made with"
+msgstr "Hecho con"
+
+msgid "love"
+msgstr "amor"
+
+msgid "by"
+msgstr "por"
+
+msgid "chaska on GitHub"
+msgstr "chaska en GitHub"

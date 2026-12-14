@@ -13,6 +13,9 @@ use slint::ComponentHandle;
 
 use crate::{AppWindow, UpdatePhase, UpdateState};
 
+/// The author's GitHub profile, linked from the credit in About.
+const AUTHOR_URL: &str = "https://github.com/chaska-dev";
+
 /// Folder (in the system temp folder) that receives the installer.
 const DOWNLOAD_DIR: &str = "SavePoint-update";
 
@@ -51,6 +54,8 @@ pub fn install(window: &AppWindow) {
             let _ = weak.upgrade_in_event_loop(move |window| run_installer(&window, result));
         });
     });
+
+    state.on_open_author_page(|| open_url(AUTHOR_URL));
 
     let weak = window.as_weak();
     state.on_open_release_page(move || {
