@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="56" viewBox="0 0 280 56">
+  <rect x="1" y="1" width="278" height="54" rx="12" fill="#0d1117" stroke="#3d4a7a" stroke-width="2"/>
+  <path d="M30 18l14 10-14 10z" fill="#f2c14e"/>
+  <text x="58" y="35" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#f0f3f6">See the OBS overlays</text>
+</svg>
