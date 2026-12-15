@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/RAM-%3C60%20MB%20idle-2c3b70" alt="Under 60 MB of RAM while idle">
   <a href="https://slint.dev"><img src="https://img.shields.io/badge/Rust%20%2B%20Slint-native-dea584?logo=rust" alt="Native Rust and Slint"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3da639" alt="MIT license"></a>
+  <a href="https://discord.gg/Vw9HrA229u"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Join the Discord"></a>
 </p>
 
 <p align="center"><b>Your local music, like the music room of a game.</b></p>
@@ -25,7 +26,15 @@
   <a href="https://github.com/chaska-dev/Save-Point/releases/latest"><img src="docs/buttons/download.svg" height="56" alt="Download for Windows"></a>
   &nbsp;
   <a href="#obs-overlay"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/obs-dark.svg"><img src="docs/buttons/obs-light.svg" height="56" alt="See the OBS overlays"></picture></a>
+  &nbsp;
+  <a href="https://discord.gg/Vw9HrA229u"><img src="docs/buttons/discord.svg" height="56" alt="Join the Discord"></a>
 </p>
+
+> [!TIP]
+> **Share your overlays on [our Discord](https://discord.gg/Vw9HrA229u).** Made an OBS overlay (an
+> `.html` file) or a desktop overlay skin (an `overlay.slint` file)? Post it
+> there so anyone can download it and use it in a minute, or grab one someone
+> else made. Questions and ideas are welcome too.
 
 <p align="center">
   <a href="#obs-overlay">OBS overlay</a> ·
@@ -33,7 +42,8 @@
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#build-from-source">Build</a> ·
-  <a href="https://github.com/chaska-dev/Save-Point/releases">Releases</a>
+  <a href="https://github.com/chaska-dev/Save-Point/releases">Releases</a> ·
+  <a href="https://discord.gg/Vw9HrA229u">Discord</a>
 </p>
 
 <p align="center">
@@ -67,7 +77,7 @@ Each style is a single HTML file. Copy one in the `obs` folder with a new
 name (for example `widget-mine.html`), change its colors and layout, and
 point OBS at it. `AGENTS.md`, in the same folder, has the rules, so you can
 also ask an AI agent: *"Read AGENTS.md and make widget-mine.html look like
-X"*.
+X"*. Share it on [Discord](https://discord.gg/Vw9HrA229u) when it is ready.
 
 Here is **Lily**, a personal overlay made that way (not included in the app):
 
@@ -92,7 +102,8 @@ Open `%APPDATA%\SavePoint\overlays`, copy the `save-point` or `minimal`
 folder with a new name, and edit its `overlay.slint`. Then press **Reload**
 in Settings and pick it. `AGENTS.md` in that folder has the rules, for you
 or for an AI agent. If a skin has an error, Settings shows the line and
-keeps the default skin meanwhile.
+keeps the default skin meanwhile. Share your skin folder on
+[Discord](https://discord.gg/Vw9HrA229u), or find more there.
 
 ## Features
 
