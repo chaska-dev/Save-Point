@@ -582,6 +582,12 @@ msgstr "Opacidad"
 msgid "Applies to the whole overlay, text included."
 msgstr "Se aplica a todo el overlay, texto incluido."
 
+msgid "Size"
+msgstr "Tamaño"
+
+msgid "Makes the whole overlay bigger or smaller."
+msgstr "Agranda o achica todo el overlay."
+
 msgid "Position"
 msgstr "Posición"
 

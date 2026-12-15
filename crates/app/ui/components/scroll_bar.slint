@@ -16,6 +16,7 @@ export component ScrollBar inherits Rectangle {
     property <length> thumb-y: root.range <= 0 ? 0
         : (root.height - root.thumb-height) * (-root.content-y / root.range);
     property <length> drag-start-y;
+    property <length> drag-start-pointer;
 
     function scroll-to(y: length) {
         root.content-y = -max(0px, min(root.range, y));
@@ -57,12 +58,13 @@ export component ScrollBar inherits Rectangle {
             pointer-event(event) => {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                     root.drag-start-y = -root.content-y;
+                    root.drag-start-pointer = root.thumb-y + self.mouse-y;
                 }
             }
             moved => {
                 if self.pressed && root.height > root.thumb-height {
                     root.scroll-to(root.drag-start-y
-                        + (self.mouse-y - self.pressed-y) * root.range / (root.height - root.thumb-height));
+                        + (root.thumb-y + self.mouse-y - root.drag-start-pointer) * root.range / (root.height - root.thumb-height));
                 }
             }
         }

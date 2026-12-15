@@ -11,6 +11,8 @@ export global OverlayState {
     in-out property <string> skin;
     // 0.2 to 1.
     in-out property <float> opacity: 1;
+    // Size compared with the skin's own, 0.25 to 2.
+    in-out property <float> scale: 1;
     in-out property <OverlayCorner> corner: OverlayCorner.bottom-right;
     in-out property <bool> click-through;
     // Shortcut as text ("Ctrl+Alt+O"); empty when there is none.
@@ -25,6 +27,9 @@ export global OverlayState {
     // While the slider moves; `commit-opacity` once it is released.
     callback set-opacity(float);
     callback commit-opacity(float);
+    // Same pair for the size.
+    callback set-scale(float);
+    callback commit-scale(float);
     callback set-corner(OverlayCorner);
     callback set-click-through(bool);
     // A key pressed while recording: its text and the modifiers held.
