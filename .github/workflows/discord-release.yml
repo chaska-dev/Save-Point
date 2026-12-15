@@ -1,0 +1,41 @@
+name: Discord release notification
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send release to Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TAG: ${{ github.event.release.tag_name }}
+          NAME: ${{ github.event.release.name }}
+          URL: ${{ github.event.release.html_url }}
+          BODY: ${{ github.event.release.body }}
+          REPO: ${{ github.repository }}
+        run: |
+          TITLE="${NAME:-$TAG}"
+          DESC="$(printf '%s' "$BODY" | head -c 3500)"
+          if [ -z "$DESC" ]; then
+            DESC="Nueva versión disponible / New release available"
+          fi
+
+          jq -n \
+            --arg title "🚀 $TITLE" \
+            --arg url "$URL" \
+            --arg desc "$DESC" \
+            --arg footer "$REPO • $TAG" \
+            '{
+              username: "GitHub Releases",
+              embeds: [{
+                title: $title,
+                url: $url,
+                description: $desc,
+                color: 5814783,
+                footer: { text: $footer }
+              }]
+            }' \
+          | curl -fsS -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
