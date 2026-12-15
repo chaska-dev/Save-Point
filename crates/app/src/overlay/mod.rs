@@ -16,7 +16,9 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use music_core::Config;
-use music_core::config::{MIN_OVERLAY_OPACITY, OverlayCorner};
+use music_core::config::{
+    MAX_OVERLAY_SCALE, MIN_OVERLAY_OPACITY, MIN_OVERLAY_SCALE, OverlayCorner,
+};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use slint_interpreter::{ComponentDefinition, ComponentInstance, Value};
@@ -129,6 +131,7 @@ impl Overlay {
         state.set_visible(overlay.visible);
         state.set_skin(overlay.skin.as_str().into());
         state.set_opacity(overlay.opacity);
+        state.set_scale(overlay.scale);
         state.set_corner(ui_corner(overlay.corner));
         state.set_click_through(overlay.click_through);
         let shortcut = Shortcut::parse(&overlay.shortcut);
@@ -157,6 +160,12 @@ impl Overlay {
             let value = value.clamp(MIN_OVERLAY_OPACITY, 1.0);
             o.edit(|config| config.overlay.opacity = value);
             o.apply_opacity(value);
+        }));
+        state.on_set_scale(self.with(|o, value: f32| o.apply_scale(value)));
+        state.on_commit_scale(self.with(|o, value: f32| {
+            let value = value.clamp(MIN_OVERLAY_SCALE, MAX_OVERLAY_SCALE);
+            o.edit(|config| config.overlay.scale = value);
+            o.apply_scale(value);
         }));
         state.on_set_corner(self.with(|o, corner: UiCorner| o.set_corner(corner)));
         state.on_set_click_through(self.with(|o, on: bool| o.set_click_through(on)));
@@ -365,10 +374,24 @@ impl Overlay {
         }
         let weak = self.self_weak.borrow().clone();
         instance.window().on_winit_window_event(move |_, event| {
-            if let winit::event::WindowEvent::Moved(position) = event
-                && let Some(overlay) = weak.upgrade()
-            {
-                overlay.moved(position.x, position.y);
+            match event {
+                winit::event::WindowEvent::Moved(position) => {
+                    if let Some(overlay) = weak.upgrade() {
+                        overlay.moved(position.x, position.y);
+                    }
+                }
+                // The screen's scale changed (another monitor, new DPI):
+                // Slint takes it as is, then the chosen size goes back on.
+                winit::event::WindowEvent::ScaleFactorChanged { .. } => {
+                    let weak = weak.clone();
+                    Timer::single_shot(Duration::ZERO, move || {
+                        if let Some(overlay) = weak.upgrade() {
+                            let scale = overlay.config.borrow().overlay.scale;
+                            overlay.apply_scale(scale);
+                        }
+                    });
+                }
+                _ => {}
             }
             EventResult::Propagate
         });
@@ -522,14 +545,14 @@ impl Overlay {
                     native::set_shown(hwnd, overlay.shown.get());
                     native::restore_foreground(front);
                     overlay.apply_click_through();
-                    overlay.place();
+                    overlay.apply_saved_scale();
                 }
                 None if attempts_left > 0 && cfg!(windows) => {
                     overlay.finish_setup(front, attempts_left - 1);
                 }
                 None => {
                     overlay.apply_click_through();
-                    overlay.place();
+                    overlay.apply_saved_scale();
                 }
             }
         });
@@ -581,8 +604,58 @@ impl Overlay {
         }
     }
 
+    fn apply_saved_scale(&self) {
+        let scale = self.config.borrow().overlay.scale;
+        self.apply_scale(scale);
+    }
+
+    /// Makes the whole overlay bigger or smaller. The window draws at its
+    /// own scale factor, the screen's times the chosen size, so every skin
+    /// grows as it is and stays sharp. Then it goes back in place: the
+    /// same corner, or the same top-left corner when it was dragged.
+    fn apply_scale(&self, value: f32) {
+        let value = value.clamp(MIN_OVERLAY_SCALE, MAX_OVERLAY_SCALE);
+        let size = {
+            let instance = self.instance.borrow();
+            let Some(instance) = instance.as_ref() else {
+                return;
+            };
+            let window = instance.window();
+            let Some(screen) = window.with_winit_window(|native| native.scale_factor() as f32)
+            else {
+                return;
+            };
+            let current = window.scale_factor();
+            let target = screen * value;
+            let size = window.size();
+            if (target - current).abs() < 0.001 {
+                size
+            } else {
+                let size = size.to_logical(current).to_physical(target);
+                window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
+                    scale_factor: target,
+                });
+                // The skin's fixed size bounds the window too: Slint updates
+                // those bounds a moment later and Windows settles on them.
+                window.set_size(size);
+                size
+            }
+        };
+        self.place_sized(size);
+    }
+
     /// Puts the overlay in its corner, or where it was dragged to.
     fn place(&self) {
+        let size = match self.instance.borrow().as_ref() {
+            Some(instance) => instance.window().size(),
+            None => return,
+        };
+        self.place_sized(size);
+    }
+
+    /// Same as `place` for a window of `size`, which may still be on its
+    /// way.
+    fn place_sized(&self, size: slint::PhysicalSize) {
         let instance = self.instance.borrow();
         let Some(instance) = instance.as_ref() else {
             return;
@@ -607,8 +680,11 @@ impl Overlay {
         } else {
             corner
         };
-        let size = window.size();
-        let margin = (CORNER_MARGIN * window.scale_factor()).round() as i32;
+        // The margin follows the screen, not the overlay's size.
+        let screen = window
+            .with_winit_window(|native| native.scale_factor() as f32)
+            .unwrap_or_else(|| window.scale_factor());
+        let margin = (CORNER_MARGIN * screen).round() as i32;
         let (width, height) = (size.width as i32, size.height as i32);
         let left = matches!(corner, OverlayCorner::TopLeft | OverlayCorner::BottomLeft);
         let top = matches!(corner, OverlayCorner::TopLeft | OverlayCorner::TopRight);

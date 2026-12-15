@@ -30,6 +30,10 @@ pub struct Config {
 /// Lowest overlay opacity: below it the overlay is too faint to find.
 pub const MIN_OVERLAY_OPACITY: f32 = 0.2;
 
+/// Smallest and largest overlay size, as a fraction of the skin's own size.
+pub const MIN_OVERLAY_SCALE: f32 = 0.25;
+pub const MAX_OVERLAY_SCALE: f32 = 2.0;
+
 /// Shortcut that shows or hides the overlay in a new installation.
 pub const DEFAULT_OVERLAY_SHORTCUT: &str = "Ctrl+Alt+O";
 
@@ -47,6 +51,9 @@ pub struct OverlayConfig {
     pub skin: String,
     /// Opacity of the whole overlay, `MIN_OVERLAY_OPACITY` to 1.0.
     pub opacity: f32,
+    /// Size of the whole overlay compared with the skin's own size,
+    /// `MIN_OVERLAY_SCALE` to `MAX_OVERLAY_SCALE`.
+    pub scale: f32,
     /// Where it sits on the screen.
     pub corner: OverlayCorner,
     /// Top-left corner in physical pixels, used when `corner` is custom
@@ -66,6 +73,7 @@ impl Default for OverlayConfig {
             visible: false,
             skin: DEFAULT_OVERLAY_SKIN.to_owned(),
             opacity: 1.0,
+            scale: 1.0,
             corner: OverlayCorner::default(),
             position: None,
             click_through: false,
@@ -325,6 +333,11 @@ impl Config {
         } else {
             1.0
         };
+        overlay.scale = if overlay.scale.is_finite() {
+            overlay.scale.clamp(MIN_OVERLAY_SCALE, MAX_OVERLAY_SCALE)
+        } else {
+            1.0
+        };
         // A skin is a folder right inside the overlays folder, never a path.
         let skin = overlay.skin.trim();
         overlay.skin =
@@ -520,17 +533,21 @@ mod tests {
     fn overlay_values_are_sanitized() {
         let mut config = Config::default();
         config.overlay.opacity = 0.0;
+        config.overlay.scale = 9.0;
         config.overlay.skin = "../outside".into();
         config.overlay.corner = OverlayCorner::Custom;
         config.overlay.shortcut = "  Ctrl+K ".into();
         config.sanitize();
         assert_eq!(config.overlay.opacity, MIN_OVERLAY_OPACITY);
+        assert_eq!(config.overlay.scale, MAX_OVERLAY_SCALE);
         assert_eq!(config.overlay.skin, DEFAULT_OVERLAY_SKIN);
         assert_eq!(config.overlay.corner, OverlayCorner::BottomRight);
         assert_eq!(config.overlay.shortcut, "Ctrl+K");
         config.overlay.opacity = f32::NAN;
+        config.overlay.scale = f32::NAN;
         config.sanitize();
         assert_eq!(config.overlay.opacity, 1.0);
+        assert_eq!(config.overlay.scale, 1.0);
     }
 
     #[test]

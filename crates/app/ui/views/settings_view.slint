@@ -627,6 +627,34 @@ export component SettingsView inherits Rectangle {
                 }
 
                 SettingBlock {
+                    title: @tr("Size");
+                    help: @tr("Makes the whole overlay bigger or smaller.");
+
+                    HorizontalLayout {
+                        spacing: Space.md;
+                        alignment: start;
+                        Slider {
+                            width: Size.overlay-slider-width;
+                            label: @tr("Size");
+                            fill: Theme.accent;
+                            value: (OverlayState.scale - 0.25) / 1.75;
+                            moved(value) => { OverlayState.set-scale(0.25 + 1.75 * value); }
+                            committed(value) => {
+                                OverlayState.scale = 0.25 + 1.75 * value;
+                                OverlayState.commit-scale(OverlayState.scale);
+                            }
+                        }
+                        Text {
+                            text: round(OverlayState.scale * 100) + " %";
+                            font-family: Typography.number-family;
+                            font-size: Typography.body;
+                            color: Palette.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                SettingBlock {
                     title: @tr("Position");
                     help: @tr("Pick a corner of the main screen, or drag the overlay anywhere.");
 
