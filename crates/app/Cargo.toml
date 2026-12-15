@@ -88,14 +88,18 @@ compression = "lzma"
 languages = ["English", "Spanish"]
 # Before installing the app, fetch the two free programs the YouTube import
 # drives (yt-dlp and ffmpeg) with winget, so nobody has to open a terminal.
-# Tools already installed are left as they are (--no-upgrade). Best effort:
-# a missing winget, no network or a failure only logs a line;
+# Only on a first install or a manual one: an update started from the app
+# (`/P`) skips them, and so does a tool that is already there. winget can
+# take minutes or stall, so each run is also cut off after five minutes.
+# Best effort: a missing winget, no network or a failure only logs a line;
 # the app installs anyway and Import explains what is missing.
 preinstall-section = '''
 LangString toolsIntro ${LANG_ENGLISH} "Installing yt-dlp and ffmpeg for YouTube import (this can take a few minutes)..."
 LangString toolsIntro ${LANG_SPANISH} "Instalando yt-dlp y ffmpeg para importar desde YouTube (puede tardar unos minutos)..."
 LangString toolsDone ${LANG_ENGLISH} "winget finished with code"
 LangString toolsDone ${LANG_SPANISH} "winget termino con codigo"
+LangString toolsFound ${LANG_ENGLISH} "already installed"
+LangString toolsFound ${LANG_SPANISH} "ya instalado"
 
 LangString closingApp ${LANG_ENGLISH} "Closing Save Point..."
 LangString closingApp ${LANG_SPANISH} "Cerrando Save Point..."
@@ -123,14 +127,36 @@ Section CloseRunningApp
   close_done:
 SectionEnd
 
+; A tool counts as there when winget's links folder has it or it is on
+; PATH, the same places the app looks.
 Section ImportTools
+  StrCmp $PassiveMode "1" tools_done 0
+
+  IfFileExists "$LOCALAPPDATA\Microsoft\WinGet\Links\yt-dlp.exe" ytdlp_found 0
+  nsExec::Exec 'cmd /c where /q yt-dlp'
+  Pop $0
+  StrCmp $0 "0" ytdlp_found 0
   DetailPrint "$(toolsIntro)"
-  nsExec::ExecToLog 'winget install --id yt-dlp.yt-dlp --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
+  nsExec::ExecToLog /TIMEOUT=300000 'winget install --id yt-dlp.yt-dlp --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
   Pop $0
   DetailPrint "yt-dlp: $(toolsDone) $0"
-  nsExec::ExecToLog 'winget install --id Gyan.FFmpeg --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
+  Goto ytdlp_done
+  ytdlp_found:
+    DetailPrint "yt-dlp: $(toolsFound)"
+  ytdlp_done:
+
+  IfFileExists "$LOCALAPPDATA\Microsoft\WinGet\Links\ffmpeg.exe" ffmpeg_found 0
+  nsExec::Exec 'cmd /c where /q ffmpeg'
+  Pop $0
+  StrCmp $0 "0" ffmpeg_found 0
+  DetailPrint "$(toolsIntro)"
+  nsExec::ExecToLog /TIMEOUT=300000 'winget install --id Gyan.FFmpeg --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
   Pop $0
   DetailPrint "ffmpeg: $(toolsDone) $0"
+  Goto tools_done
+  ffmpeg_found:
+    DetailPrint "ffmpeg: $(toolsFound)"
+  tools_done:
 SectionEnd
 '''
 # Offered (unchecked by default) for removal when uninstalling; never
