@@ -6,6 +6,16 @@
 
 <p align="center">Your local music, like the music room of a game.</p>
 
+<p align="center">
+  <a href="https://discord.gg/Vw9HrA229u"><img src="docs/buttons/discord.svg" height="56" alt="Join the Discord"></a>
+</p>
+
+> [!TIP]
+> **Share your overlays on [our Discord](https://discord.gg/Vw9HrA229u).** Made a desktop overlay
+> skin (an `overlay.slint` file) or an OBS overlay (an `.html` file)? Post it
+> there so anyone can download it and use it in a minute, or grab one someone
+> else made. Questions and ideas are welcome too.
+
 Save Point is a lightweight, native music player for Windows. It is written
 in Rust with a [Slint] interface: no Electron, no embedded browser. It opens
 almost instantly, the program is about 16 MB, and it stays under 60 MB of
@@ -153,6 +163,9 @@ an AI agent and ask: "Read AGENTS.md and make a skin that looks like X".
 If a skin has an error, Settings shows the file, the line and the problem,
 and the overlay keeps the default skin meanwhile. To get a bundled skin
 back after editing it, delete its folder and restart Save Point.
+
+Made one you like? Share its folder on [Discord](https://discord.gg/Vw9HrA229u), or find more
+there.
 
 ## Importing YouTube playlists (optional)
 
