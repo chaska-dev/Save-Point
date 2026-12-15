@@ -18,10 +18,16 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           TITLE="${NAME:-$TAG}"
-          DESC="$(printf '%s' "$BODY" | head -c 3500)"
+          # Keep the summary line and the change lists; drop Download, install notes and footer.
+          DESC="$(printf '%s\n' "$BODY" | tr -d '\r' | awk '
+            !summary && NF { print; summary=1; next }
+            /^## / { sec=substr($0,4); keep=(sec!="Download"); if (keep) printf "\n**%s**\n", sec; next }
+            keep && /^- / { print }
+          ' | head -c 3500)"
           if [ -z "$DESC" ]; then
             DESC="Nueva versión disponible / New release available"
           fi
+          DESC="$(printf '%s\n\n[Download](%s)' "$DESC" "$URL")"
 
           jq -n \
             --arg title "🚀 $TITLE" \
