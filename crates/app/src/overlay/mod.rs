@@ -627,13 +627,31 @@ impl Overlay {
             };
             let current = window.scale_factor();
             let target = screen * value;
-            let size = window.size();
             if (target - current).abs() < 0.001 {
-                size
+                window.size()
             } else {
-                let size = size.to_logical(current).to_physical(target);
+                let length = |name: &str| match instance.get_property(name) {
+                    Ok(Value::Number(n)) if n > 0.0 => Some(n as f32),
+                    _ => None,
+                };
+                // The skin's own size times the new factor, rounded the way
+                // Slint rounds the window's bounds, so both agree.
+                let natural = match (length("natural-width"), length("natural-height")) {
+                    (Some(w), Some(h)) => slint::LogicalSize::new(w, h),
+                    _ => window.size().to_logical(current),
+                };
+                let size = slint::PhysicalSize::new(
+                    (natural.width * target).round() as u32,
+                    (natural.height * target).round() as u32,
+                );
                 window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
                     scale_factor: target,
+                });
+                // Until Windows resizes the window, the next frame is drawn
+                // into the old buffer: the window item must fit it at the
+                // new factor, or the software renderer panics.
+                window.dispatch_event(slint::platform::WindowEvent::Resized {
+                    size: window.size().to_logical(target),
                 });
                 // The skin's fixed size bounds the window too: Slint updates
                 // those bounds a moment later and Windows settles on them.

@@ -160,13 +160,17 @@ export component {WINDOW_COMPONENT} inherits Window {{
     in property <float> skin-opacity: 1;
     in property <bool> movable: true;
     callback drag();
+    // The skin's own size, before any scaling: the overlay's Size setting
+    // multiplies it.
+    out property <length> natural-width: skin-layout.preferred-width;
+    out property <length> natural-height: skin-layout.preferred-height;
 
     title: "Save Point overlay";
     no-frame: true;
     always-on-top: true;
     background: transparent;
 
-    HorizontalLayout {{
+    skin-layout := HorizontalLayout {{
         Overlay {{ opacity: root.skin-opacity; }}
     }}
     TouchArea {{
