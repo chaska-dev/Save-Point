@@ -115,7 +115,7 @@ fn set(weak: &slint::Weak<AppWindow>, phase: UpdatePhase) {
 }
 
 /// Opens a web page in the default browser.
-fn open_url(url: &str) {
+pub(crate) fn open_url(url: &str) {
     #[cfg(windows)]
     let result = std::process::Command::new("explorer.exe").arg(url).spawn();
     #[cfg(not(windows))]

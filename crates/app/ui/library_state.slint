@@ -94,6 +94,13 @@ export global LibraryState {
     in-out property <[SongRow]> detail-tracks;
     // The playlist shown uses a cover picked by the user.
     in-out property <bool> detail-custom-cover;
+    // The playlist shown was imported from YouTube, so it can be refreshed;
+    // its YouTube link.
+    in-out property <bool> detail-imported;
+    in-out property <string> detail-link;
+    // Link of the playlist being refreshed (its page shows the progress);
+    // empty once the user closes the finished report.
+    in-out property <string> refreshing-link;
 
     // Scanning: progress 0..1, negative while the total is unknown.
     in-out property <bool> scanning;
@@ -124,6 +131,10 @@ export global LibraryState {
     // Picks an image as the cover of the playlist shown / goes back to the
     // cover of its first song.
     callback pick-playlist-cover();
+    // Imports the playlist shown again: new songs come in, the order
+    // follows YouTube.
+    callback refresh-playlist();
+    callback open-detail-link();
     callback reset-playlist-cover();
     callback close-detail();
     callback shuffle-detail();

@@ -325,7 +325,7 @@ impl ImportBridge {
         }
     }
 
-    fn on_finished(&self, state: &ImportState<'_>, summary: ImportSummary) {
+    fn on_finished(&self, state: &ImportState<'_>, mut summary: ImportSummary) {
         // The worker sent its last event; joining is immediate.
         self.job.borrow_mut().take();
         for skipped in &summary.skipped {
@@ -334,18 +334,24 @@ impl ImportBridge {
         state.set_skipped_count(count(summary.skipped.len()));
         state.set_failed_count(count(summary.failed.len()));
         state.set_saved_count(count(summary.downloaded.len()));
-        state.set_phase(ImportPhase::Finished);
-        state.set_status(finished_status(&summary).into());
-        if summary.error.is_none() && self.results.row_count() == 0 {
-            state.set_status(tr("Nothing to import.").into());
-        }
         if let Some(library) = self.library.upgrade() {
-            library.save_import(summary.playlist.as_ref(), &summary.videos);
+            // A playlist imported before keeps the name the user gave it:
+            // the report uses that name too.
+            if let Some(name) = library.save_import(summary.playlist.as_ref(), &summary.videos)
+                && let Some(playlist) = summary.playlist.as_mut()
+            {
+                playlist.name = name;
+            }
             if !summary.downloaded.is_empty()
                 && let Some(folder) = self.import_folder()
             {
                 library.include_folder(&folder);
             }
+        }
+        state.set_phase(ImportPhase::Finished);
+        state.set_status(finished_status(&summary).into());
+        if summary.error.is_none() && self.results.row_count() == 0 {
+            state.set_status(tr("Nothing to import.").into());
         }
         // Keep the link after errors or a cancel so the import can resume.
         if summary.error.is_none() && !summary.cancelled {

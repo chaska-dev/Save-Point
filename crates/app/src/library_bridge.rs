@@ -34,8 +34,8 @@ use crate::format::{
 };
 use crate::i18n::{tr, trf};
 use crate::{
-    AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, LibraryState, PlayFrom,
-    PlayerState, RenameState, SongListKind, SongRow, SongSort,
+    AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, ImportPhase, ImportState,
+    LibraryState, PlayFrom, PlayerState, RenameState, SongListKind, SongRow, SongSort,
 };
 
 /// Pause after the last keystroke before searching.
@@ -490,19 +490,32 @@ impl LibraryBridge {
 
     /// Stores what an import produced: the files of its videos and, for a
     /// playlist link, the playlist in its original order.
-    pub fn save_import(&self, playlist: Option<&ImportedPlaylist>, videos: &[(String, PathBuf)]) {
+    /// Saves what an import brought in. Returns the playlist's name as
+    /// stored, which a refresh keeps from before.
+    pub fn save_import(
+        &self,
+        playlist: Option<&ImportedPlaylist>,
+        videos: &[(String, PathBuf)],
+    ) -> Option<String> {
         let mut library = self.library.borrow_mut();
         if let Err(e) = library.remember_imported_videos(videos) {
             log::warn!("cannot remember imported videos: {e}");
         }
-        if let Some(playlist) = playlist
-            && let Err(e) =
-                library.save_imported_playlist(&playlist.source, &playlist.name, &playlist.tracks)
-        {
-            log::warn!("cannot save playlist {}: {e}", playlist.name);
-        }
+        let saved = playlist.and_then(|playlist| {
+            library
+                .save_imported_playlist(&playlist.source, &playlist.name, &playlist.tracks)
+                .map_err(|e| log::warn!("cannot save playlist {}: {e}", playlist.name))
+                .ok()
+        });
         drop(library);
         self.reload_playlists();
+        let name = saved.and_then(|id| {
+            self.playlists
+                .borrow()
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| p.name.clone())
+        });
         self.refresh_feature();
         if matches!(
             *self.detail_source.borrow(),
@@ -510,6 +523,7 @@ impl LibraryBridge {
         ) {
             self.refresh_detail();
         }
+        name
     }
 
     /// Makes sure `folder` is part of the library (adding it when no library
@@ -611,6 +625,16 @@ impl LibraryBridge {
         state.on_pick_playlist_cover(move || call(&w, |b| b.pick_playlist_cover()));
         let w = weak.clone();
         state.on_reset_playlist_cover(move || call(&w, |b| b.reset_playlist_cover()));
+        let w = weak.clone();
+        state.on_refresh_playlist(move || call(&w, |b| b.refresh_playlist()));
+        let w = weak.clone();
+        state.on_open_detail_link(move || {
+            call(&w, |b| {
+                if let Some(link) = b.detail_playlist_link() {
+                    crate::update_bridge::open_url(&link);
+                }
+            });
+        });
         let w = weak.clone();
         state.on_toggle_favorite(move |kind, index| {
             call(&w, |b| b.toggle_favorite_in(kind, index));
@@ -1005,6 +1029,47 @@ impl LibraryBridge {
             *self.detail_source.borrow_mut() = Some(DetailSource::Playlist(playlist.id));
             self.refresh_detail();
         }
+    }
+
+    /// The YouTube link of the playlist shown, when it was imported.
+    fn detail_playlist_link(&self) -> Option<String> {
+        let Some(DetailSource::Playlist(id)) = *self.detail_source.borrow() else {
+            return None;
+        };
+        let source = self
+            .library
+            .borrow()
+            .playlist_source(id)
+            .unwrap_or_else(|e| {
+                log::warn!("cannot read where playlist {id} came from: {e}");
+                None
+            })?;
+        Some(playlist_link(&source))
+    }
+
+    /// Imports the playlist shown again from YouTube: new songs are
+    /// downloaded, songs already there are skipped, and the order follows
+    /// YouTube. The playlist's page shows the progress (so does Import).
+    fn refresh_playlist(&self) {
+        let Some(link) = self.detail_playlist_link() else {
+            return;
+        };
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let import = window.global::<ImportState>();
+        if matches!(
+            import.get_phase(),
+            ImportPhase::Listing | ImportPhase::Downloading
+        ) {
+            self.show_notice(tr("An import is already running.").to_owned());
+            return;
+        }
+        window
+            .global::<LibraryState>()
+            .set_refreshing_link(link.as_str().into());
+        import.set_url(link.as_str().into());
+        import.invoke_start(link.into());
     }
 
     fn play_playlist(&self, index: i32) {
@@ -1501,6 +1566,8 @@ impl LibraryBridge {
             state.set_detail_cover(slint::Image::default());
             state.set_detail_has_cover(false);
             state.set_detail_custom_cover(false);
+            state.set_detail_imported(false);
+            state.set_detail_link(SharedString::default());
         }
     }
 
@@ -1898,6 +1965,9 @@ impl LibraryBridge {
             state.set_detail_has_cover(image.is_some());
             state.set_detail_cover(image.unwrap_or_default());
             state.set_detail_custom_cover(view.custom_cover);
+            let link = self.detail_playlist_link();
+            state.set_detail_imported(link.is_some());
+            state.set_detail_link(link.unwrap_or_default().into());
             state.set_detail_title(view.title.into());
             state.set_detail_subtitle(view.details.join(" · ").into());
             state.set_detail(view.kind);
@@ -2230,6 +2300,16 @@ fn artist_row(artist: &ArtistSummary) -> ArtistRow {
     }
 }
 
+/// Link to import a playlist again: its saved source is a YouTube
+/// playlist ID, or the whole link when the ID was unknown.
+fn playlist_link(source: &str) -> String {
+    if source.starts_with("http://") || source.starts_with("https://") {
+        source.to_owned()
+    } else {
+        format!("https://www.youtube.com/playlist?list={source}")
+    }
+}
+
 /// Small non-cryptographic random index (shuffle start).
 fn pseudo_random(len: usize) -> usize {
     let nanos = std::time::SystemTime::now()
@@ -2314,6 +2394,16 @@ mod tests {
             assert_eq!(DetailSource::decode(&source.encode()), Some(source));
         }
         assert_eq!(DetailSource::decode("playlist\u{1f}x"), None);
+    }
+
+    #[test]
+    fn imported_playlists_link_back_to_youtube() {
+        assert_eq!(
+            playlist_link("PLabc"),
+            "https://www.youtube.com/playlist?list=PLabc"
+        );
+        let link = "https://music.youtube.com/watch?v=x&list=RD1";
+        assert_eq!(playlist_link(link), link);
     }
 
     #[test]

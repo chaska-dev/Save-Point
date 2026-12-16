@@ -155,6 +155,7 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Blocked video, looking for another copy: {}" => "Video bloqueado, buscando otra copia: {}",
         "Download failed" => "Falló la descarga",
         "Nothing to import." => "Nada que importar.",
+        "An import is already running." => "Ya hay una importación en curso.",
         "from another copy on YouTube Music" => "de otra copia en YouTube Music",
         "From another copy on YouTube Music" => "De otra copia en YouTube Music",
         "from a YouTube upload" => "de una subida a YouTube",

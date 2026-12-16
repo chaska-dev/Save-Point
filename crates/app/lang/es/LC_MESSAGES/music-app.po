@@ -575,3 +575,15 @@ msgstr "Artista · {}"
 
 msgid "Playlist · {}"
 msgstr "Playlist · {}"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Remove cover"
+msgstr "Quitar portada"
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Open on YouTube"
+msgstr "Abrir en YouTube"
