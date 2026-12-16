@@ -100,23 +100,40 @@ The skin cannot react to clicks: dragging anywhere on it moves the overlay.
 
 ## Rules
 
-1. **Stay light.** The overlay is on screen all the time. Animate on
-   changes only (`animate width { ... }` on the progress bar is fine). Do
-   not use `animation-tick()` or an always-running animation: it redraws
-   the window sixty times a second and costs CPU for as long as the
-   overlay is shown. Prefer small images.
-2. **Everything in the skin folder.** Images and fonts go next to
+1. **Stay light.** The overlay is on screen all the time, often over a
+   game. Animate on changes only (`animate width { ... }` on the progress
+   bar is fine). Do not use `animation-tick()` or an always-running
+   animation unless the user asked for continuous motion: every frame is
+   drawn by the CPU, and at sixty frames a second a detailed skin can take
+   half a CPU core for as long as a song plays.
+2. **Continuous motion: ask first, then keep the frame rate low.** If the
+   design calls for things that keep moving (turning gears, drifting
+   particles, a scrolling title), an AI agent must ask the user before
+   adding it, saying it costs CPU while the song plays, and offer a still
+   version. If they want it:
+   - drive it from one `Timer` with an `fps` property at the top of the
+     file, **24 by default and never above 30** unless the user asks for
+     more;
+   - run that timer only while `NowPlaying.playing` is true, so a paused
+     or idle overlay costs nothing;
+   - mention the `fps` property to the user so they can lower it.
+3. **Small images, drawn at their own size.** Every picture is decoded
+   into memory (width x height x 4 bytes) and kept while the overlay is
+   on. Export images at the size they appear on screen: a picture drawn
+   larger or smaller than its file is rescaled on every frame. Prefer a
+   few small images over large sprite sheets.
+4. **Everything in the skin folder.** Images and fonts go next to
    `overlay.slint` and are loaded with relative paths:
    `source: @image-url("leaf.png");`, `import "MyFont.ttf";`. Nothing is
    loaded from the internet. Use fonts installed on Windows (Segoe UI,
    Bahnschrift, Consolas...) or ship the font file in the folder.
-3. **Plan for real data.** Titles can be 100 characters long and in any
+5. **Plan for real data.** Titles can be 100 characters long and in any
    script. Artist and album can be empty. Covers can be missing. Length can
    be unknown. Use `overflow: elide` on text and never let text change the
    size of the skin.
-4. **Readable on any background.** The overlay floats over games, videos
+6. **Readable on any background.** The overlay floats over games, videos
    and white documents. Give text its own background with strong contrast.
-5. **Keep the import path.** Import `../savepoint.slint` exactly, from a
+7. **Keep the import path.** Import `../savepoint.slint` exactly, from a
    folder right inside this one. Another copy of the file would be a
    different `NowPlaying` that the player never fills.
 
