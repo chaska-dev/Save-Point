@@ -48,9 +48,31 @@ pub fn install(dir: &Path) -> io::Result<()> {
         if !file.exists() {
             std::fs::create_dir_all(&folder)?;
             std::fs::write(&file, source)?;
+        } else if let Ok(current) = std::fs::read_to_string(&file)
+            && is_outdated_copy(&current, source)
+        {
+            std::fs::write(&file, source)?;
         }
     }
     Ok(())
+}
+
+/// Lines older bundled skins had and the current ones dropped. 0.6.0 and
+/// earlier animated the progress bar, which kept the overlay redrawing.
+const DROPPED_LINES: &[&str] = &["animate width { duration: 250ms; }"];
+
+/// `current` is an untouched copy of an older version of `source`: the
+/// same text once the dropped lines are taken out. Copies the user edited
+/// are never replaced.
+fn is_outdated_copy(current: &str, source: &str) -> bool {
+    if current == source {
+        return false;
+    }
+    let kept: Vec<&str> = current
+        .lines()
+        .filter(|line| !DROPPED_LINES.contains(&line.trim()))
+        .collect();
+    kept.len() < current.lines().count() && kept.into_iter().eq(source.lines())
 }
 
 fn write_if_changed(path: &Path, text: &str) -> io::Result<()> {
@@ -209,6 +231,18 @@ mod tests {
             std::env::temp_dir().join(format!("savepoint-skins-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn only_untouched_old_copies_are_upgraded() {
+        let source = "a\n  b\nc\n";
+        let old = "a\n  b\n    animate width { duration: 250ms; }\nc\n";
+        assert!(is_outdated_copy(old, source));
+        assert!(!is_outdated_copy(source, source));
+        // Edited by the user: kept as it is.
+        let edited = "a\n  b changed\n    animate width { duration: 250ms; }\nc\n";
+        assert!(!is_outdated_copy(edited, source));
+        assert!(!is_outdated_copy("a\n  b\nc\nmore\n", source));
     }
 
     #[test]
