@@ -5,6 +5,7 @@
 //! at the output device's sample rate.
 
 pub mod decoder;
+pub mod levels;
 pub mod output;
 pub mod resampler;
 

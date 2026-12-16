@@ -304,7 +304,9 @@ impl Library {
 
     /// Creates or replaces the playlist imported from `source` (a YouTube
     /// playlist ID). Its songs are stored by path in the given order; a path
-    /// may appear more than once. Returns the playlist ID.
+    /// may appear more than once. Importing it again (a refresh) replaces
+    /// the songs but keeps the name, which the user may have changed.
+    /// Returns the playlist ID.
     pub fn save_imported_playlist(
         &mut self,
         source: &str,
@@ -315,7 +317,7 @@ impl Library {
         let transaction = self.connection.transaction()?;
         transaction.execute(
             "INSERT INTO playlists (name, source, created_at, updated_at) VALUES (?1, ?2, ?3, ?3) \
-             ON CONFLICT(source) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
+             ON CONFLICT(source) DO UPDATE SET updated_at = excluded.updated_at",
             params![name, source, now],
         )?;
         let id: i64 = transaction.query_row(
@@ -335,6 +337,18 @@ impl Library {
         }
         transaction.commit()?;
         Ok(id)
+    }
+
+    /// The YouTube playlist (ID, or link) a playlist was imported from;
+    /// `None` for one the user made.
+    pub fn playlist_source(&self, id: i64) -> Result<Option<String>, LibraryError> {
+        let source = self
+            .connection
+            .query_row("SELECT source FROM playlists WHERE id = ?1", [id], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .optional()?;
+        Ok(source.flatten())
     }
 
     /// Creates an empty playlist made by the user (no YouTube source) and
@@ -1075,7 +1089,9 @@ pub(crate) mod tests {
         assert_eq!((summary.name.as_str(), summary.track_count), ("Mix", 3));
         assert_eq!(summary.duration_ms, 3000);
 
-        // Importing the same playlist again replaces it.
+        // Importing the same playlist again replaces its songs and keeps
+        // the name the user gave it.
+        library.rename_playlist(id, "My mix").expect("rename");
         let again = library
             .save_imported_playlist("PL1", "Mix 2", std::slice::from_ref(&a))
             .expect("save again");
@@ -1084,7 +1100,11 @@ pub(crate) mod tests {
         assert_eq!(playlists.len(), 1);
         assert_eq!(
             (playlists[0].name.as_str(), playlists[0].track_count),
-            ("Mix 2", 1)
+            ("My mix", 1)
+        );
+        assert_eq!(
+            library.playlist_source(id).expect("source").as_deref(),
+            Some("PL1")
         );
 
         library.delete_playlist(id).expect("delete");

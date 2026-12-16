@@ -8,14 +8,17 @@
 mod native;
 mod shortcut;
 mod skins;
+mod sound;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
 use music_core::Config;
+use music_core::audio::levels::SoundLevels;
 use music_core::config::{
     MAX_OVERLAY_SCALE, MIN_OVERLAY_OPACITY, MIN_OVERLAY_SCALE, OverlayCorner,
 };
@@ -27,6 +30,7 @@ use crate::format::format_time;
 use crate::{AppWindow, OverlayCorner as UiCorner, OverlayState, PlayerState};
 
 use shortcut::Shortcut;
+use sound::SoundFeed;
 
 /// Folder next to the config file that holds the skins.
 const OVERLAYS_DIR: &str = "overlays";
@@ -59,6 +63,8 @@ pub struct Overlay {
     save: Timer,
     last: RefCell<Feed>,
     hotkey: RefCell<Option<native::Hotkey>>,
+    /// Sound statistics, for skins that ask for them.
+    sound: SoundFeed,
     self_weak: RefCell<Weak<Self>>,
 }
 
@@ -85,6 +91,7 @@ impl Overlay {
         window: &AppWindow,
         config: Rc<RefCell<Config>>,
         config_file: PathBuf,
+        levels: Arc<SoundLevels>,
     ) -> Rc<Self> {
         let dir = config_file
             .parent()
@@ -106,6 +113,7 @@ impl Overlay {
             save: Timer::default(),
             last: RefCell::default(),
             hotkey: RefCell::default(),
+            sound: SoundFeed::new(levels),
             self_weak: RefCell::default(),
         });
         *overlay.self_weak.borrow_mut() = Rc::downgrade(&overlay);
@@ -320,6 +328,7 @@ impl Overlay {
     /// Closes the skin's window and frees the skin: its compiled tree,
     /// pictures and timers. The next show compiles it again.
     fn release(&self) {
+        self.sound.stop(None);
         // Taken out first so the borrow ends before the instance drops.
         let instance = self.instance.borrow_mut().take();
         if let Some(instance) = instance
@@ -406,6 +415,7 @@ impl Overlay {
             }
             EventResult::Propagate
         });
+        self.sound.start_skin(&instance);
         *self.instance.borrow_mut() = Some(instance);
         let opacity = self.config.borrow().overlay.opacity;
         self.apply_opacity(opacity);
@@ -423,6 +433,7 @@ impl Overlay {
         };
         let player = window.global::<PlayerState>();
         if !player.get_has_track() {
+            self.sync_sound(false);
             self.hide_window();
             return;
         }
@@ -446,8 +457,27 @@ impl Overlay {
             duration: format_time(f64::from(length)),
             remaining: format!("-{}", format_time(f64::from((length - position).max(0.0)))),
         };
+        let playing = next.playing;
         self.push(next);
         self.show_window();
+        self.sync_sound(playing);
+    }
+
+    /// Sound statistics run only for a skin that asks, while a song plays.
+    fn sync_sound(&self, playing: bool) {
+        let instance = self.instance.borrow();
+        let Some(instance) = instance.as_ref() else {
+            return;
+        };
+        let weak = self.self_weak.borrow().clone();
+        self.sound
+            .sync(instance, playing && self.shown.get(), move || {
+                if let Some(overlay) = weak.upgrade()
+                    && let Some(instance) = overlay.instance.borrow().as_ref()
+                {
+                    overlay.sound.tick(instance);
+                }
+            });
     }
 
     fn push(&self, next: Feed) {

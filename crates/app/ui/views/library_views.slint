@@ -10,6 +10,8 @@ import { EmptyState } from "../components/empty_state.slint";
 import { MenuWindow, Cursor } from "../components/menu_window.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { ScrollBar, ScrollFade } from "../components/scroll_bar.slint";
+import { ImportState, ImportPhase } from "../import_state.slint";
+import { ProgressBar, Counter } from "import_view.slint";
 
 // Centered empty state; actions go in as children.
 export component LibraryEmpty inherits HorizontalLayout {
@@ -28,7 +30,7 @@ export component LibraryEmpty inherits HorizontalLayout {
     }
 }
 
-// One choice of the sort menu.
+// One choice of a menu (sort order, cover actions).
 component SortOption inherits Rectangle {
     in property <string> text;
     in property <bool> current;
@@ -416,23 +418,29 @@ export component PlaylistsView inherits Rectangle {
     }
 }
 
-// Cover of the detail page. On a playlist it is a button that picks a new
-// image.
+// Cover of the detail page. Clicking it opens a menu: rename, and on a
+// playlist change or remove its cover.
 component DetailCover inherits Rectangle {
     in property <length> size;
-    in property <bool> editable;
+    in property <bool> is-playlist;
 
     width: size;
     height: size;
 
-    accessible-role: button;
-    accessible-enabled: root.editable;
-    accessible-label: root.editable ? @tr("Change cover") : @tr("Cover");
-    accessible-action-default => {
-        if root.editable {
+    function pick(action: int) {
+        menu.close();
+        if action == 0 {
+            LibraryState.rename-detail();
+        } else if action == 1 {
             LibraryState.pick-playlist-cover();
+        } else {
+            LibraryState.reset-playlist-cover();
         }
     }
+
+    accessible-role: button;
+    accessible-label: @tr("Edit");
+    accessible-action-default => { menu.show(); }
 
     CoverImage {
         width: root.size;
@@ -440,9 +448,8 @@ component DetailCover inherits Rectangle {
         source: LibraryState.detail-cover;
         has-cover: LibraryState.detail-has-cover;
 
-        // Hover plate: "Change cover".
+        // Hover plate: "Edit".
         Rectangle {
-            visible: root.editable;
             opacity: touch.has-hover ? 1 : 0;
             animate opacity { duration: Motion.normal; }
             background: Palette.cover-shade;
@@ -452,14 +459,14 @@ component DetailCover inherits Rectangle {
                 HorizontalLayout {
                     alignment: center;
                     Image {
-                        source: Icons.image;
+                        source: Icons.edit;
                         width: Size.icon;
                         height: Size.icon;
                         colorize: Palette.text-primary;
                     }
                 }
                 Text {
-                    text: @tr("Change cover");
+                    text: @tr("Edit");
                     font-size: Typography.caption;
                     font-weight: Typography.semibold;
                     color: Palette.text-primary;
@@ -475,9 +482,31 @@ component DetailCover inherits Rectangle {
     }
 
     touch := TouchArea {
-        enabled: root.editable;
-        mouse-cursor: root.editable ? pointer : default;
-        clicked => { LibraryState.pick-playlist-cover(); }
+        mouse-cursor: pointer;
+        clicked => { menu.show(); }
+    }
+
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + Space.xs;
+        width: Size.cover-menu-width;
+
+        MenuWindow {
+            inner-padding: Space.sm;
+            inner-spacing: 0;
+            SortOption {
+                text: root.is-playlist ? @tr("Rename playlist") : @tr("Rename album");
+                picked => { root.pick(0); }
+            }
+            if root.is-playlist: SortOption {
+                text: @tr("Change cover");
+                picked => { root.pick(1); }
+            }
+            if root.is-playlist && LibraryState.detail-custom-cover: SortOption {
+                text: @tr("Remove cover");
+                picked => { root.pick(2); }
+            }
+        }
     }
 }
 
@@ -489,6 +518,15 @@ export component DetailView inherits VerticalLayout {
 
     // Deleting a playlist takes a second click.
     property <bool> confirm-delete;
+    // This playlist is being refreshed (or just was): the import running
+    // is its own, or the finished report is still open.
+    property <bool> refresh-busy: ImportState.phase == ImportPhase.listing
+        || ImportState.phase == ImportPhase.downloading;
+    property <bool> refreshing: LibraryState.detail-imported
+        && LibraryState.refreshing-link != ""
+        && LibraryState.refreshing-link == LibraryState.detail-link
+        && (root.refresh-busy ? ImportState.url == LibraryState.refreshing-link
+            : ImportState.phase == ImportPhase.finished);
     property <bool> is-playlist: LibraryState.detail == DetailKind.playlist;
     property <bool> has-cover: LibraryState.detail == DetailKind.album || root.is-playlist;
 
@@ -508,7 +546,7 @@ export component DetailView inherits VerticalLayout {
 
         if root.has-cover: DetailCover {
             size: root.compact ? Size.detail-cover-compact : Size.detail-cover;
-            editable: root.is-playlist;
+            is-playlist: root.is-playlist;
         }
 
         VerticalLayout {
@@ -545,6 +583,20 @@ export component DetailView inherits VerticalLayout {
                 color: Palette.text-secondary;
                 overflow: elide;
             }
+            // Where an imported playlist comes from; opens it on YouTube.
+            if root.is-playlist && LibraryState.detail-imported: link := Text {
+                text: LibraryState.detail-link;
+                font-size: Typography.caption;
+                color: link-touch.has-hover ? Palette.gold : Palette.text-muted;
+                overflow: elide;
+                accessible-role: button;
+                accessible-label: @tr("Open on YouTube");
+                accessible-action-default => { LibraryState.open-detail-link(); }
+                link-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { LibraryState.open-detail-link(); }
+                }
+            }
             HorizontalLayout {
                 spacing: Space.sm;
                 padding-top: Space.md;
@@ -561,27 +613,21 @@ export component DetailView inherits VerticalLayout {
                     enabled: LibraryState.detail-tracks.length > 0;
                     clicked => { LibraryState.shuffle-detail(); }
                 }
-                if root.is-playlist && !root.compact: TextButton {
-                    icon: Icons.image;
-                    text: @tr("Change cover");
-                    clicked => { LibraryState.pick-playlist-cover(); }
+                // Imported playlists can be brought up to date with YouTube.
+                if root.is-playlist && LibraryState.detail-imported && !root.compact: TextButton {
+                    icon: Icons.refresh;
+                    text: @tr("Update");
+                    enabled: !root.refresh-busy;
+                    clicked => { LibraryState.refresh-playlist(); }
                 }
-                if root.is-playlist && root.compact: VerticalLayout {
+                if root.is-playlist && LibraryState.detail-imported && root.compact: VerticalLayout {
                     alignment: center;
                     IconButton {
-                        icon: Icons.image;
-                        label: @tr("Change cover");
+                        icon: Icons.refresh;
+                        label: @tr("Update");
+                        enabled: !root.refresh-busy;
                         icon-size: Size.icon-small;
-                        clicked => { LibraryState.pick-playlist-cover(); }
-                    }
-                }
-                if root.is-playlist && LibraryState.detail-custom-cover: VerticalLayout {
-                    alignment: center;
-                    IconButton {
-                        icon: Icons.close;
-                        label: @tr("Use the first song's cover");
-                        icon-size: Size.icon-small;
-                        clicked => { LibraryState.reset-playlist-cover(); }
+                        clicked => { LibraryState.refresh-playlist(); }
                     }
                 }
                 if root.is-playlist && !root.compact: TextButton {
@@ -622,6 +668,61 @@ export component DetailView inherits VerticalLayout {
                     custom-label: @tr("Playlist order");
                     sort-changed(sort, descending) => { LibraryState.sort-playlist(sort, descending); }
                 }
+            }
+        }
+    }
+
+    // Progress of "Update", right on the playlist's page.
+    if root.refreshing: MenuWindow {
+        vertical-stretch: 0;
+        inner-padding: Space.lg;
+        inner-spacing: Space.sm;
+        HorizontalLayout {
+            spacing: Space.md;
+            Text {
+                horizontal-stretch: 1;
+                min-width: 0;
+                text: ImportState.status;
+                font-size: Typography.body;
+                color: Palette.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.refresh-busy: TextButton {
+                icon: Icons.close;
+                text: @tr("Cancel");
+                clicked => { ImportState.cancel(); }
+            }
+            if !root.refresh-busy: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.close;
+                    label: @tr("Close");
+                    icon-size: Size.icon-small;
+                    clicked => { LibraryState.refreshing-link = ""; }
+                }
+            }
+        }
+        if root.refresh-busy: ProgressBar {
+            value: ImportState.progress;
+        }
+        HorizontalLayout {
+            spacing: Space.lg;
+            alignment: start;
+            Counter {
+                count: ImportState.saved-count;
+                label: @tr("saved");
+                dot: Palette.success;
+            }
+            Counter {
+                count: ImportState.skipped-count;
+                label: @tr("skipped");
+                dot: Palette.text-muted;
+            }
+            Counter {
+                count: ImportState.failed-count;
+                label: @tr("failed");
+                dot: Palette.danger;
             }
         }
     }

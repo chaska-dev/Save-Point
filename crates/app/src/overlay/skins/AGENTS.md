@@ -87,6 +87,85 @@ export component Overlay inherits Rectangle {
 
 The player updates these four times a second while the overlay is shown.
 
+## Sound statistics (optional)
+
+A skin can react to the music itself: grow with the volume, pulse on the
+kick drum, draw bars from bass to treble. These are **statistics, not a
+ready-made visualizer**: plain numbers the skin turns into whatever the
+user asked for.
+
+They are **off unless the skin asks**. Without the line below, the player
+measures nothing and sends nothing, so a skin that does not use them costs
+nothing. Only add it when the user wants the skin to react to the sound.
+
+```slint
+export component Overlay inherits Rectangle {
+    init => { NowPlaying.wants-sound = true; }
+    // ...
+}
+```
+
+While a song plays, the player then updates these values `sound-fps`
+times a second. Paused or stopped, they fall to 0 and stop updating.
+
+| Property | Type | Meaning |
+| --- | --- | --- |
+| `wants-sound` | bool | Set it to `true` in `init` to turn the statistics on. |
+| `sound-fps` | int | Updates a second: 24 by default, 30 at most. Lower is lighter. |
+| `level` | float | Overall loudness, 0 to 1. |
+| `bass` | float | Low frequencies (about 40 to 250 Hz), 0 to 1. |
+| `mid` | float | Middle frequencies (about 250 Hz to 4 kHz), 0 to 1. |
+| `treble` | float | High frequencies (about 4 to 16 kHz), 0 to 1. |
+| `bands` | [float] | Eight bands from bass to treble: about 60, 150, 400, 1000, 2400, 5000, 9000 and 14000 Hz, each 0 to 1. |
+| `beat` | float | Jumps to 1 on a bass hit (a kick drum), then fades to 0 in about a quarter of a second. |
+
+How to read them:
+
+- Values are already smoothed: they rise fast and fall gently. Use them as
+  they are; do not add `animate` on top, it only adds delay.
+- They are real measurements, measured before the user's volume. Most music
+  is louder in the low bands than in the high ones, so `bass` is usually
+  higher than `treble`. That difference is the point: show it as it is, or
+  scale a band (`bands[7] * 2`, clamped to 1) only if the user wants even
+  bars.
+- `bands` always has eight entries. Use as many as the design needs: four
+  bars can each take two bands (`max(bands[0], bands[1])`), one glow can
+  take just `bass`.
+
+Examples:
+
+```slint
+// A cover that grows a little on every kick drum.
+Image {
+    source: NowPlaying.cover;
+    width: 96px * (1 + 0.08 * NowPlaying.beat);
+    height: self.width;
+}
+
+// Eight bars, bass on the left.
+HorizontalLayout {
+    spacing: 3px;
+    alignment: end;
+    for value in NowPlaying.bands: VerticalLayout {
+        alignment: end;
+        Rectangle {
+            width: 6px;
+            height: 4px + 36px * value;
+            background: #4dd6b0;
+        }
+    }
+}
+
+// A glow that follows the overall loudness.
+Rectangle {
+    background: #ff6b8b;
+    opacity: 0.15 + 0.6 * NowPlaying.level;
+}
+```
+
+Every update redraws the overlay, so the cost grows with `sound-fps` and
+with how much of the skin moves. Keep the moving parts small.
+
 ## What the player controls
 
 The player wraps your `Overlay` in its own window and handles:
@@ -101,11 +180,14 @@ The skin cannot react to clicks: dragging anywhere on it moves the overlay.
 ## Rules
 
 1. **Stay light.** The overlay is on screen all the time, often over a
-   game. Animate on changes only (`animate width { ... }` on the progress
-   bar is fine). Do not use `animation-tick()` or an always-running
-   animation unless the user asked for continuous motion: every frame is
-   drawn by the CPU, and at sixty frames a second a detailed skin can take
-   half a CPU core for as long as a song plays.
+   game. Animate only things that change now and then (a new song, a
+   pause), never values the player updates all the time: `animate` on the
+   progress bar, the times or the sound statistics never finishes, because
+   a new value arrives before it ends, and keeps the window redrawing sixty
+   times a second (about 15% of a CPU core even for a tiny skin). Do not
+   use `animation-tick()` or an always-running animation unless the user
+   asked for continuous motion: every frame is drawn by the CPU, and a
+   detailed skin can take half a CPU core for as long as a song plays.
 2. **Continuous motion: ask first, then keep the frame rate low.** If the
    design calls for things that keep moving (turning gears, drifting
    particles, a scrolling title), an AI agent must ask the user before
@@ -117,6 +199,11 @@ The skin cannot react to clicks: dragging anywhere on it moves the overlay.
    - run that timer only while `NowPlaying.playing` is true, so a paused
      or idle overlay costs nothing;
    - mention the `fps` property to the user so they can lower it.
+
+   Reacting to the music (see "Sound statistics") counts as continuous
+   motion: ask first, and leave `wants-sound` out of skins that do not
+   use it. `sound-fps` replaces the skin's own timer for anything driven
+   by the sound.
 3. **Small images, drawn at their own size.** Every picture is decoded
    into memory (width x height x 4 bytes) and kept while the overlay is
    on. Export images at the size they appear on screen: a picture drawn

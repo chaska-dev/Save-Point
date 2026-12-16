@@ -32,4 +32,25 @@ export global NowPlaying {
     in property <string> elapsed: "1:05";
     in property <string> duration: "3:07";
     in property <string> remaining: "-2:02";
+
+    // ---- Sound statistics (optional) ------------------------------------
+    // Off unless the skin asks: set `wants-sound` to true in an `init`
+    // block. Then, while a song plays, the player updates the values below
+    // `sound-fps` times a second (24 by default, 30 at most). Paused, they
+    // fall to 0 and stop updating. Every value goes from 0 (silent) to 1
+    // (very loud) and is measured before the user's volume.
+    in-out property <bool> wants-sound: false;
+    in-out property <int> sound-fps: 24;
+    // Overall loudness.
+    in property <float> level: 0.62;
+    // Loudness of the low, middle and high frequencies.
+    in property <float> bass: 0.7;
+    in property <float> mid: 0.55;
+    in property <float> treble: 0.35;
+    // Eight bands from bass to treble (about 60, 150, 400, 1000, 2400,
+    // 5000, 9000 and 14000 Hz). Real music is usually louder in the low
+    // bands than in the high ones.
+    in property <[float]> bands: [0.72, 0.68, 0.6, 0.55, 0.48, 0.4, 0.33, 0.25];
+    // Jumps to 1 on a bass hit (a kick drum) and fades back to 0.
+    in property <float> beat: 0.0;
 }
