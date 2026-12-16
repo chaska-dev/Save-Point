@@ -251,8 +251,11 @@ impl Overlay {
         if on {
             self.start_showing();
         } else {
+            // Drop the skin, not just its window: a hidden skin keeps its
+            // pictures in memory and its own timers running (it still
+            // thinks a song plays, since nothing feeds it any more).
             self.feed.stop();
-            self.hide_window();
+            self.release();
         }
     }
 
@@ -314,9 +317,12 @@ impl Overlay {
         }
     }
 
-    /// Drops the current window and builds the chosen skin again.
-    fn rebuild(&self) {
-        if let Some(instance) = self.instance.borrow_mut().take()
+    /// Closes the skin's window and frees the skin: its compiled tree,
+    /// pictures and timers. The next show compiles it again.
+    fn release(&self) {
+        // Taken out first so the borrow ends before the instance drops.
+        let instance = self.instance.borrow_mut().take();
+        if let Some(instance) = instance
             && let Err(e) = instance.hide()
         {
             log::debug!("cannot close the overlay window: {e}");
@@ -325,6 +331,11 @@ impl Overlay {
         self.shown.set(false);
         self.created.set(false);
         *self.last.borrow_mut() = Feed::default();
+    }
+
+    /// Drops the current window and builds the chosen skin again.
+    fn rebuild(&self) {
+        self.release();
         if self.config.borrow().overlay.visible {
             self.start_showing();
         }
