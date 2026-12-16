@@ -5,7 +5,6 @@
 import { Palette, Space, Size, Typography } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { PlayerState } from "../player_state.slint";
-import { Screen } from "../navigation.slint";
 import { CoverImage } from "../components/album_card.slint";
 import { IconButton } from "../components/buttons.slint";
 import { FavoriteButton } from "../components/player_controls.slint";
@@ -14,11 +13,16 @@ import { QueueList } from "queue_view.slint";
 export component NowPlayingView inherits VerticalLayout {
     in property <bool> compact;
 
-    property <bool> show-queue: Screen.width >= Size.now-playing-queue-window-min && PlayerState.queue.length > 0;
+    // The queue sits beside the cover whenever both fit, narrower in a
+    // smaller window, so the song can be changed from here.
+    property <bool> show-queue: PlayerState.queue.length > 0 && root.width
+        >= Size.now-playing-cover-min + Space.xxl + Size.now-playing-queue-min;
+    property <length> queue-width: max(Size.now-playing-queue-min,
+        min(Size.now-playing-queue-width, root.width * 0.45));
     // Width and height left for the cover (sizes come from the view, not
     // from its content, so the layout never feeds back into itself).
     property <length> cover-room-width: root.width
-        - (root.show-queue ? Size.now-playing-queue-width + Space.xxl : 0);
+        - (root.show-queue ? root.queue-width + Space.xxl : 0);
     property <length> cover-room-height: root.height - Size.header-height - Space.xl
         - Size.now-playing-info-room;
     property <length> cover-size: max(Size.now-playing-cover-min,
@@ -88,6 +92,14 @@ export component NowPlayingView inherits VerticalLayout {
                 horizontal-alignment: center;
                 overflow: elide;
             }
+            // Where it plays from: a playlist, an album, all songs.
+            if PlayerState.has-track && PlayerState.from-text != "": Text {
+                text: PlayerState.from-text;
+                font-size: Typography.body;
+                color: Palette.gold;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
             HorizontalLayout {
                 alignment: center;
                 FavoriteButton { }
@@ -96,7 +108,7 @@ export component NowPlayingView inherits VerticalLayout {
 
         // The queue
         if root.show-queue: VerticalLayout {
-            width: Size.now-playing-queue-width;
+            width: root.queue-width;
             spacing: Space.md;
             Text {
                 text: @tr("Queue");

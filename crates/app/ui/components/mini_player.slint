@@ -1,87 +1,144 @@
 // Mini player: what the window shows when it is made very small, like a
 // pocket MP3 player. The cover takes whatever room is left and disappears
-// when there is too little; the song, progress, keys and volume always stay.
+// when there is too little; the song, where it plays from, progress, keys
+// and volume always stay. A wide window puts the queue beside the player,
+// a tall one under it, so the song can still be changed.
 
 import { Palette, Space, Size, Typography } from "../theme.slint";
 import { PlayerState } from "../player_state.slint";
 import { CoverImage } from "album_card.slint";
 import { TransportButtons, ProgressRow, VolumeControl, FavoriteButton } from "player_controls.slint";
+import { QueueList } from "../views/queue_view.slint";
 
 export component MiniPlayer inherits Rectangle {
     background: Palette.window-background;
+
+    property <bool> has-queue: PlayerState.queue.length > 0;
+    // Queue beside the player (wide window) or under it (tall window).
+    property <bool> side-queue: root.has-queue && root.width >= Size.mini-side-queue-min;
+    property <bool> bottom-queue: root.has-queue && !root.side-queue
+        && root.height >= Size.mini-bottom-queue-min;
+    // Width of the player column; the queue takes the rest.
+    property <length> player-width: root.side-queue
+        ? max(Size.mini-player-column-min, min(Size.mini-player-column-max,
+            (root.width - 3 * Space.lg) * 0.45))
+        : root.width - 2 * Space.lg;
 
     property <bool> show-volume: root.height >= Size.mini-volume-min-height;
     // Height of everything under the cover (song, progress, keys, volume).
     property <length> controls-height: info.preferred-height + progress.preferred-height
         + keys.preferred-height + (root.show-volume ? Size.icon-button + Space.sm : 0)
         + 3 * Space.sm;
-    property <length> cover-room: min(root.width - 2 * Space.lg,
-        root.height - 2 * Space.lg - root.controls-height - Space.md);
+    property <length> cover-room: min(root.player-width,
+        root.height - 2 * Space.lg - root.controls-height - Space.md
+            - (root.bottom-queue ? Size.mini-bottom-queue + Space.lg : 0));
     property <length> cover-size: min(Size.mini-cover-max, root.cover-room);
     property <bool> show-cover: root.cover-size >= Size.mini-cover-min;
 
-    VerticalLayout {
+    HorizontalLayout {
         padding: Space.lg;
-        spacing: Space.sm;
-        alignment: center;
+        spacing: Space.lg;
 
-        if root.show-cover: HorizontalLayout {
-            alignment: center;
-            padding-bottom: Space.xs;
-            CoverImage {
-                width: root.cover-size;
-                height: root.cover-size;
-                source: PlayerState.has-large-cover ? PlayerState.large-cover : PlayerState.cover;
-                has-cover: PlayerState.has-large-cover || PlayerState.has-cover;
-                placeholder-size: Size.icon-large;
+        VerticalLayout {
+            width: root.player-width;
+            spacing: Space.lg;
+
+            // The player
+            VerticalLayout {
+                vertical-stretch: root.bottom-queue ? 0 : 1;
+                spacing: Space.sm;
+                alignment: center;
+
+                if root.show-cover: HorizontalLayout {
+                    alignment: center;
+                    padding-bottom: Space.xs;
+                    CoverImage {
+                        width: root.cover-size;
+                        height: root.cover-size;
+                        source: PlayerState.has-large-cover ? PlayerState.large-cover : PlayerState.cover;
+                        has-cover: PlayerState.has-large-cover || PlayerState.has-cover;
+                        placeholder-size: Size.icon-large;
+                    }
+                }
+
+                info := VerticalLayout {
+                    spacing: Space.xxs;
+                    Text {
+                        text: PlayerState.has-track ? PlayerState.title : @tr("Nothing playing");
+                        font-family: Typography.display-family;
+                        font-size: Typography.subtitle;
+                        font-weight: Typography.semibold;
+                        color: PlayerState.has-track ? Palette.text-primary : Palette.text-muted;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: PlayerState.has-track
+                            ? PlayerState.subtitle
+                            : @tr("Make the window bigger to browse your library.");
+                        font-size: Typography.caption;
+                        color: Palette.text-secondary;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                    // Where it plays from: a playlist, an album, all songs.
+                    if PlayerState.has-track && PlayerState.from-text != "": Text {
+                        text: PlayerState.from-text;
+                        font-size: Typography.caption;
+                        color: Palette.gold;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                progress := ProgressRow { }
+
+                // Short windows put the volume next to the keys (dropping
+                // shuffle and repeat to make room), so it can always be
+                // changed.
+                keys := HorizontalLayout {
+                    alignment: center;
+                    spacing: Space.sm;
+                    TransportButtons {
+                        compact: root.player-width < Size.transport-controls-min || !root.show-volume;
+                    }
+                    if !root.show-volume: VolumeControl {
+                        compact: true;
+                    }
+                }
+
+                if root.show-volume: HorizontalLayout {
+                    alignment: center;
+                    spacing: Space.xs;
+                    VerticalLayout {
+                        alignment: center;
+                        FavoriteButton { }
+                    }
+                    VolumeControl { }
+                }
+            }
+
+            if root.bottom-queue: QueueList {
+                vertical-stretch: 1;
+                init => { self.reveal-current(); }
             }
         }
 
-        info := VerticalLayout {
-            spacing: Space.xxs;
+        if root.side-queue: VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0;
+            spacing: Space.sm;
             Text {
-                text: PlayerState.has-track ? PlayerState.title : @tr("Nothing playing");
+                text: @tr("Queue");
                 font-family: Typography.display-family;
                 font-size: Typography.subtitle;
                 font-weight: Typography.semibold;
-                color: PlayerState.has-track ? Palette.text-primary : Palette.text-muted;
-                horizontal-alignment: center;
-                overflow: elide;
+                color: Palette.text-primary;
             }
-            Text {
-                text: PlayerState.has-track
-                    ? PlayerState.subtitle
-                    : @tr("Make the window bigger to browse your library.");
-                font-size: Typography.caption;
-                color: Palette.text-secondary;
-                horizontal-alignment: center;
-                overflow: elide;
+            QueueList {
+                vertical-stretch: 1;
+                init => { self.reveal-current(); }
             }
-        }
-
-        progress := ProgressRow { }
-
-        // Short windows put the volume next to the keys (dropping shuffle
-        // and repeat to make room), so it can always be changed.
-        keys := HorizontalLayout {
-            alignment: center;
-            spacing: Space.sm;
-            TransportButtons {
-                compact: root.width < Size.transport-controls-min || !root.show-volume;
-            }
-            if !root.show-volume: VolumeControl {
-                compact: true;
-            }
-        }
-
-        if root.show-volume: HorizontalLayout {
-            alignment: center;
-            spacing: Space.xs;
-            VerticalLayout {
-                alignment: center;
-                FavoriteButton { }
-            }
-            VolumeControl { }
         }
     }
 }

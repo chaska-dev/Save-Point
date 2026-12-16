@@ -629,3 +629,12 @@ msgstr "Ninguno"
 
 msgid "Another app is using this shortcut. Pick another one."
 msgstr "Otra app usa este atajo. Elige otro."
+
+msgid "Album · {}"
+msgstr "Álbum · {}"
+
+msgid "Artist · {}"
+msgstr "Artista · {}"
+
+msgid "Playlist · {}"
+msgstr "Playlist · {}"

@@ -387,13 +387,13 @@ export global Size {
     out property <length> sort-menu-width: 200px;
 
     // Expanded now-playing view: largest cover, room kept under it for the
-    // song's name and keys, the queue column and the narrowest window that
-    // still shows it.
+    // song's name and keys, and the queue column (widest, and narrowest
+    // before it is dropped).
     out property <length> now-playing-cover: 400px;
     out property <length> now-playing-cover-min: 160px;
     out property <length> now-playing-info-room: 150px;
     out property <length> now-playing-queue-width: 440px;
-    out property <length> now-playing-queue-window-min: 980px;
+    out property <length> now-playing-queue-min: 280px;
 
     // Settings: color swatches and the hex field.
     out property <length> swatch: 28px;
@@ -411,6 +411,15 @@ export global Size {
     out property <length> mini-cover-max: 320px;
     // Below this height the volume row is dropped.
     out property <length> mini-volume-min-height: 330px;
+    // From this window width the queue sits beside the player, whose
+    // column stays within these bounds.
+    out property <length> mini-side-queue-min: 600px;
+    out property <length> mini-player-column-min: 260px;
+    out property <length> mini-player-column-max: 360px;
+    // A narrow window this tall puts the queue under the player, at least
+    // this high.
+    out property <length> mini-bottom-queue-min: 640px;
+    out property <length> mini-bottom-queue: 200px;
 
     // Text box (track announcement) and notifications
     out property <length> textbox-width: 440px;

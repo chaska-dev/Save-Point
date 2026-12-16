@@ -34,8 +34,8 @@ use crate::format::{
 };
 use crate::i18n::{tr, trf};
 use crate::{
-    AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, LibraryState, PlayerState,
-    RenameState, SongListKind, SongRow, SongSort,
+    AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, LibraryState, PlayFrom,
+    PlayerState, RenameState, SongListKind, SongRow, SongSort,
 };
 
 /// Pause after the last keystroke before searching.
@@ -52,6 +52,8 @@ const FEATURE_ROWS: usize = 5;
 
 /// Session value naming the collection played last.
 const LAST_COLLECTION_KEY: &str = "last_collection";
+/// Session value naming where the queue playing now came from.
+const PLAYING_FROM_KEY: &str = "playing_from";
 
 /// Session value holding the order of the Songs view ("title:asc").
 const SONG_SORT_KEY: &str = "songs_sort";
@@ -128,6 +130,53 @@ impl DetailSource {
     }
 }
 
+/// Where the queue playing now came from, shown as "playing from".
+#[derive(Debug, Clone, PartialEq)]
+enum PlaySource {
+    Collection(DetailSource),
+    Songs,
+    Favorites,
+    Search,
+    /// Files opened directly: nothing to name.
+    Files,
+}
+
+impl PlaySource {
+    /// Text form kept in the session.
+    fn encode(&self) -> String {
+        match self {
+            Self::Collection(source) => source.encode(),
+            Self::Songs => "songs".to_owned(),
+            Self::Favorites => "favorites".to_owned(),
+            Self::Search => "search".to_owned(),
+            Self::Files => "files".to_owned(),
+        }
+    }
+
+    fn decode(text: &str) -> Option<Self> {
+        match text {
+            "songs" => Some(Self::Songs),
+            "favorites" => Some(Self::Favorites),
+            "search" => Some(Self::Search),
+            "files" => Some(Self::Files),
+            other => DetailSource::decode(other).map(Self::Collection),
+        }
+    }
+
+    /// The source of a song list: a page or the Home feature window plays
+    /// its collection.
+    fn of_list(kind: SongListKind, collection: Option<DetailSource>) -> Self {
+        match kind {
+            SongListKind::All => Self::Songs,
+            SongListKind::Favorites => Self::Favorites,
+            SongListKind::Search => Self::Search,
+            SongListKind::Detail | SongListKind::Feature => {
+                collection.map_or(Self::Files, Self::Collection)
+            }
+        }
+    }
+}
+
 /// Everything a page (or the Home feature window) shows about a collection.
 struct CollectionView {
     kind: DetailKind,
@@ -173,6 +222,8 @@ pub struct LibraryBridge {
     shelf_model: Rc<CardModel>,
     /// Collection the user played last (persisted in the session).
     last_played: RefCell<Option<DetailSource>>,
+    /// Where the queue playing now came from (persisted in the session).
+    playing_from: RefCell<Option<PlaySource>>,
     /// Collection shown in the Home feature window and its songs.
     feature_source: RefCell<Option<DetailSource>>,
     feature: RefCell<Vec<TrackRecord>>,
@@ -236,6 +287,7 @@ impl LibraryBridge {
             shelf: RefCell::new(Vec::new()),
             shelf_model: card_model(),
             last_played: RefCell::new(None),
+            playing_from: RefCell::new(None),
             feature_source: RefCell::new(None),
             feature: RefCell::new(Vec::new()),
             feature_model: Rc::new(VecModel::default()),
@@ -290,6 +342,13 @@ impl LibraryBridge {
                 None
             });
         *bridge.last_played.borrow_mut() = last.as_deref().and_then(DetailSource::decode);
+        let from = bridge
+            .library
+            .borrow()
+            .session_value(PLAYING_FROM_KEY)
+            .ok()
+            .flatten();
+        *bridge.playing_from.borrow_mut() = from.as_deref().and_then(PlaySource::decode);
         let sort = bridge
             .library
             .borrow()
@@ -379,6 +438,7 @@ impl LibraryBridge {
             shuffled: session.shuffle,
             repeat: Some(session.repeat),
         });
+        self.show_playing_from();
     }
 
     /// Persists the session if it changed since the last save. Called
@@ -478,7 +538,7 @@ impl LibraryBridge {
     pub fn play_paths(&self, paths: &[PathBuf]) {
         let tracks = self.tracks_for_paths(paths);
         if !tracks.is_empty() {
-            self.play(tracks, 0);
+            self.play(tracks, 0, PlaySource::Files);
         }
     }
 
@@ -590,18 +650,13 @@ impl LibraryBridge {
         };
         let tracks = self.list_tracks(kind);
         if index < tracks.len() {
-            match kind {
-                SongListKind::Detail => {
-                    let source = self.detail_source.borrow().clone();
-                    self.remember_played(source);
-                }
-                SongListKind::Feature => {
-                    let source = self.feature_source.borrow().clone();
-                    self.remember_played(source);
-                }
-                _ => {}
-            }
-            self.play(tracks, index);
+            let collection = match kind {
+                SongListKind::Detail => self.detail_source.borrow().clone(),
+                SongListKind::Feature => self.feature_source.borrow().clone(),
+                _ => None,
+            };
+            self.remember_played(collection.clone());
+            self.play(tracks, index, PlaySource::of_list(kind, collection));
         }
     }
 
@@ -736,7 +791,11 @@ impl LibraryBridge {
         drop(library);
         if !tracks.is_empty() {
             self.remember_played(Some(DetailSource::Album(key.clone())));
-            self.play(tracks, 0);
+            self.play(
+                tracks,
+                0,
+                PlaySource::Collection(DetailSource::Album(key.clone())),
+            );
         }
     }
 
@@ -816,8 +875,7 @@ impl LibraryBridge {
             return;
         }
         let start = pseudo_random(tracks.len());
-        self.send(PlayerCommand::SetShuffle(true));
-        self.play(tracks, start);
+        self.shuffle(tracks, start, PlaySource::Songs);
     }
 
     // ----- Home feature window ---------------------------------------------
@@ -848,9 +906,12 @@ impl LibraryBridge {
         }
         let start = pseudo_random(tracks.len());
         let source = self.feature_source.borrow().clone();
-        self.remember_played(source);
-        self.send(PlayerCommand::SetShuffle(true));
-        self.play(tracks, start);
+        self.remember_played(source.clone());
+        self.shuffle(
+            tracks,
+            start,
+            PlaySource::of_list(SongListKind::Feature, source),
+        );
     }
 
     fn open_feature(&self) {
@@ -963,7 +1024,11 @@ impl LibraryBridge {
         drop(library);
         if !tracks.is_empty() {
             self.remember_played(Some(DetailSource::Playlist(id)));
-            self.play(tracks, 0);
+            self.play(
+                tracks,
+                0,
+                PlaySource::Collection(DetailSource::Playlist(id)),
+            );
         }
     }
 
@@ -1300,6 +1365,7 @@ impl LibraryBridge {
             .set_items(playlists.iter().map(playlist_card).collect());
         *self.playlists.borrow_mut() = playlists;
         self.rebuild_shelf();
+        self.show_playing_from();
     }
 
     // ----- favorites -------------------------------------------------------
@@ -1445,9 +1511,12 @@ impl LibraryBridge {
         }
         let start = pseudo_random(tracks.len());
         let source = self.detail_source.borrow().clone();
-        self.remember_played(source);
-        self.send(PlayerCommand::SetShuffle(true));
-        self.play(tracks, start);
+        self.remember_played(source.clone());
+        self.shuffle(
+            tracks,
+            start,
+            PlaySource::of_list(SongListKind::Detail, source),
+        );
     }
 
     fn pick_files(&self) {
@@ -1881,7 +1950,20 @@ impl LibraryBridge {
 
     // ----- helpers ---------------------------------------------------------
 
-    fn play(&self, tracks: Vec<TrackInfo>, start: usize) {
+    /// Plays `tracks` in their order from `start`. Shuffle goes off: a
+    /// shuffle left on from before would otherwise reorder every list the
+    /// user plays afterwards.
+    fn play(&self, tracks: Vec<TrackInfo>, start: usize, source: PlaySource) {
+        self.start_queue(tracks, start, false, source);
+    }
+
+    /// Plays `tracks` shuffled, starting with the one at `start`.
+    fn shuffle(&self, tracks: Vec<TrackInfo>, start: usize, source: PlaySource) {
+        self.start_queue(tracks, start, true, source);
+    }
+
+    fn start_queue(&self, tracks: Vec<TrackInfo>, start: usize, shuffle: bool, source: PlaySource) {
+        self.send(PlayerCommand::SetShuffle(shuffle));
         self.send(PlayerCommand::SetQueue {
             tracks,
             start,
@@ -1890,6 +1972,59 @@ impl LibraryBridge {
             shuffled: false,
             repeat: None,
         });
+        self.set_playing_from(source);
+    }
+
+    fn set_playing_from(&self, source: PlaySource) {
+        if self.playing_from.borrow().as_ref() != Some(&source) {
+            if let Err(e) = self
+                .library
+                .borrow()
+                .set_session_value(PLAYING_FROM_KEY, &source.encode())
+            {
+                log::warn!("cannot save where the queue came from: {e}");
+            }
+            *self.playing_from.borrow_mut() = Some(source);
+        }
+        self.show_playing_from();
+    }
+
+    /// Shows where the queue came from (the mini player and the expanded
+    /// view name it). Called again when playlists load or are renamed.
+    fn show_playing_from(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let (kind, name) = match self.playing_from.borrow().as_ref() {
+            None | Some(PlaySource::Files) => (PlayFrom::None, String::new()),
+            Some(PlaySource::Songs) => (PlayFrom::Songs, String::new()),
+            Some(PlaySource::Favorites) => (PlayFrom::Favorites, String::new()),
+            Some(PlaySource::Search) => (PlayFrom::Search, String::new()),
+            Some(PlaySource::Collection(DetailSource::Album(key))) => (
+                PlayFrom::Album,
+                or_unknown(&key.album, UNKNOWN_ALBUM).to_owned(),
+            ),
+            Some(PlaySource::Collection(DetailSource::Artist(name))) => (
+                PlayFrom::Artist,
+                or_unknown(name, UNKNOWN_ARTIST).to_owned(),
+            ),
+            Some(PlaySource::Collection(DetailSource::Playlist(id))) => {
+                let name = self
+                    .playlists
+                    .borrow()
+                    .iter()
+                    .find(|p| p.id == *id)
+                    .map(|p| p.name.clone());
+                match name {
+                    Some(name) => (PlayFrom::Playlist, name),
+                    // Not loaded yet, or deleted.
+                    None => (PlayFrom::None, String::new()),
+                }
+            }
+        };
+        let state = window.global::<PlayerState>();
+        state.set_from_kind(kind);
+        state.set_from_name(name.into());
     }
 
     fn send(&self, command: PlayerCommand) {
@@ -2179,5 +2314,24 @@ mod tests {
             assert_eq!(DetailSource::decode(&source.encode()), Some(source));
         }
         assert_eq!(DetailSource::decode("playlist\u{1f}x"), None);
+    }
+
+    #[test]
+    fn playing_from_round_trips_through_the_session() {
+        for source in [
+            PlaySource::Songs,
+            PlaySource::Favorites,
+            PlaySource::Search,
+            PlaySource::Files,
+            PlaySource::Collection(DetailSource::Playlist(3)),
+            PlaySource::Collection(DetailSource::Artist("Beto".into())),
+        ] {
+            assert_eq!(PlaySource::decode(&source.encode()), Some(source));
+        }
+        assert_eq!(PlaySource::decode("nonsense"), None);
+        assert_eq!(
+            PlaySource::of_list(SongListKind::Detail, None),
+            PlaySource::Files
+        );
     }
 }
