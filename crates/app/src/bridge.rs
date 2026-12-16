@@ -129,6 +129,11 @@ impl UiBridge {
         *self.track_listener.borrow_mut() = Some(listener);
     }
 
+    /// Sound statistics of what is playing (off until a skin asks).
+    pub fn sound_levels(&self) -> std::sync::Arc<music_core::audio::levels::SoundLevels> {
+        self.player.sound_levels()
+    }
+
     /// A command channel for other parts of the UI (e.g. the library).
     pub fn command_sender(&self) -> std::sync::mpsc::Sender<PlayerCommand> {
         self.player.command_sender()

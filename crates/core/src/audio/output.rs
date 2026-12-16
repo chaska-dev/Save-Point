@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 
+use super::levels::{LevelMeter, SoundLevels};
 use super::{AudioError, PIPELINE_CHANNELS};
 
 /// Ring buffer length in seconds of audio.
@@ -41,11 +42,16 @@ pub struct OutputShared {
     /// Set by the error callback when the stream died (device unplugged,
     /// default device changed...). The player then re-opens the output.
     failed: AtomicBool,
+    /// Sound statistics for overlay skins; measured only while enabled.
+    levels: Arc<SoundLevels>,
 }
 
 impl OutputShared {
-    pub fn new(gain: f32) -> Arc<Self> {
-        let shared = Self::default();
+    pub fn new(gain: f32, levels: Arc<SoundLevels>) -> Arc<Self> {
+        let shared = Self {
+            levels,
+            ..Self::default()
+        };
         shared.set_gain(gain);
         Arc::new(shared)
     }
@@ -233,6 +239,7 @@ where
     let channels = usize::from(config.channels).max(1);
     let ramp_step = 1.0 / (config.sample_rate as f32 * GAIN_RAMP_SECONDS).max(1.0);
     let mut gain = 0.0f32;
+    let mut meter = LevelMeter::new(config.sample_rate);
     let error_shared = shared.clone();
 
     let data_callback = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
@@ -250,6 +257,8 @@ where
         let paused = shared.paused.load(Ordering::Acquire);
         let target = if paused { 0.0 } else { shared.gain() };
         let mut consumed = 0u64;
+        // One flag read per callback when no skin wants sound statistics.
+        let metering = shared.levels.is_enabled();
 
         for frame in data.chunks_mut(channels) {
             let delta = (target - gain).clamp(-ramp_step, ramp_step);
@@ -262,6 +271,11 @@ where
                 match (consumer.pop(), consumer.pop()) {
                     (Ok(l), Ok(r)) => {
                         consumed += 1;
+                        // Measured before the volume, so the statistics do
+                        // not depend on how loud the user plays.
+                        if metering {
+                            meter.push((l + r) * 0.5);
+                        }
                         (l * gain, r * gain)
                     }
                     // Underrun: play silence until data arrives.
@@ -284,6 +298,11 @@ where
 
         if consumed > 0 {
             shared.consumed_frames.fetch_add(consumed, Ordering::AcqRel);
+        }
+        if metering {
+            meter.publish(&shared.levels);
+        } else {
+            meter.reset();
         }
         if paused && gain <= 0.0 {
             shared.silent.store(true, Ordering::Release);

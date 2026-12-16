@@ -18,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::audio::decoder::TrackDecoder;
+use crate::audio::levels::SoundLevels;
 use crate::audio::output::{AudioOutput, OutputShared};
 use crate::audio::resampler::StreamResampler;
 use crate::audio::{AudioError, PIPELINE_CHANNELS};
@@ -120,6 +121,7 @@ struct PositionShared {
 pub struct Player {
     commands: Sender<PlayerCommand>,
     position: Arc<PositionShared>,
+    levels: Arc<SoundLevels>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -136,17 +138,26 @@ impl Player {
             .duration_ms
             .store(UNKNOWN_DURATION, Ordering::Relaxed);
         let thread_position = position.clone();
+        let levels = Arc::new(SoundLevels::default());
+        let thread_levels = levels.clone();
         let thread = std::thread::Builder::new()
             .name("player".into())
             .spawn(move || {
-                let mut engine = Engine::new(volume, thread_position, Box::new(on_event));
+                let mut engine =
+                    Engine::new(volume, thread_position, thread_levels, Box::new(on_event));
                 engine.run(receiver);
             })?;
         Ok(Self {
             commands,
             position,
+            levels,
             thread: Some(thread),
         })
+    }
+
+    /// Sound statistics of what is playing (off until enabled).
+    pub fn sound_levels(&self) -> Arc<SoundLevels> {
+        self.levels.clone()
     }
 
     /// A sender other threads (e.g. system media controls) can use.
@@ -231,12 +242,17 @@ struct Engine {
 }
 
 impl Engine {
-    fn new(volume: f32, position: Arc<PositionShared>, events: EventSink) -> Self {
+    fn new(
+        volume: f32,
+        position: Arc<PositionShared>,
+        levels: Arc<SoundLevels>,
+        events: EventSink,
+    ) -> Self {
         Self {
             queue: Queue::new(),
             state: PlaybackState::Stopped,
             volume,
-            output_shared: OutputShared::new(volume_to_gain(volume)),
+            output_shared: OutputShared::new(volume_to_gain(volume), levels),
             output: None,
             source: None,
             segments: VecDeque::new(),
