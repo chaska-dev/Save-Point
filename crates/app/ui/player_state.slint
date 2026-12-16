@@ -7,6 +7,17 @@ export enum RepeatMode {
     one,
 }
 
+// Where the queue playing now came from.
+export enum PlayFrom {
+    none,
+    songs,
+    favorites,
+    search,
+    album,
+    artist,
+    playlist,
+}
+
 export struct QueueRow {
     title: string,
     subtitle: string,
@@ -40,6 +51,18 @@ export global PlayerState {
     // Queue
     in-out property <[QueueRow]> queue;
     in-out property <int> current-index: -1;
+    // Where the queue came from (a playlist, an album, all songs...) and
+    // its name; written by Rust. `from-text` is the line the UI shows.
+    in-out property <PlayFrom> from-kind;
+    in-out property <string> from-name;
+    out property <string> from-text:
+        self.from-kind == PlayFrom.songs ? @tr("Songs")
+        : self.from-kind == PlayFrom.favorites ? @tr("Favorites")
+        : self.from-kind == PlayFrom.search ? @tr("Search")
+        : self.from-kind == PlayFrom.album ? @tr("Album · {}", self.from-name)
+        : self.from-kind == PlayFrom.artist ? @tr("Artist · {}", self.from-name)
+        : self.from-kind == PlayFrom.playlist ? @tr("Playlist · {}", self.from-name)
+        : "";
 
     // Last non-fatal error; empty when none is shown.
     in-out property <string> error-message;
