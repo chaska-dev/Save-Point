@@ -6,6 +6,12 @@
 //! the track or the playback state changes, and after a seek (the overlay
 //! moves its progress bar on its own in between). Bursts (skipping through
 //! songs) collapse into a single write of the latest song.
+//!
+//! With "Sound data for overlays" on (off by default), the sound statistics
+//! also go to `sound.json`, 24 times a second while a song plays, for
+//! overlays that draw an equalizer. The timer is the shared [`SoundHub`];
+//! the writing happens on the same worker thread. Paused or stopped, one
+//! last write of silence, then nothing.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -14,17 +20,24 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
 use music_core::Config;
+use music_core::audio::levels::SoundStats;
 use music_core::model::TrackInfo;
 use music_core::now_playing::{self, NowPlaying, NowPlayingWriter, Timing, WIDGET_FILE};
 use music_core::playback::PlaybackState;
 use slint::ComponentHandle;
 
 use crate::i18n::{tr, trf};
+use crate::sound_hub::{Listener, SoundHub};
 use crate::{AppWindow, ObsState};
 
 /// How far (ms) the overlay's own clock may stray from the player before
 /// the files are rewritten: more means a seek, not timer jitter.
 const DRIFT_MS: i64 = 1500;
+/// `sound.json` writes a second while a song plays.
+const SOUND_FPS: u32 = 24;
+/// Failed `sound.json` writes in a row (a second's worth) before it is
+/// worth a warning: a reader holding the file now and then skips a frame.
+const SOUND_FAILURES_TO_WARN: u32 = SOUND_FPS;
 
 /// Work for the writer thread.
 enum Job {
@@ -34,6 +47,12 @@ enum Job {
     /// Write the overlays and their guide; `true` replaces the user's
     /// copies of the bundled overlays.
     InstallWidgets(bool),
+    /// Whether `sound.json` is kept up to date, as `nowplaying.json` tells
+    /// the overlays from its next write on.
+    SoundData(bool),
+    /// Write `sound.json`: these statistics while playing (`true`), or
+    /// silence.
+    Sound(SoundStats, bool),
 }
 
 /// What the files hold, apart from the moving position.
@@ -86,14 +105,34 @@ fn run_worker(
     window: &slint::Weak<AppWindow>,
 ) {
     let mut failing = false;
+    let mut sound_failures = 0_u32;
     while let Ok(first) = inbox.recv() {
-        // Only the newest song matters; widget installs all run.
+        // Only the newest song and sound matter; widget installs all run.
         let mut show = None;
+        let mut sound = None;
         let mut install = Vec::new();
         for job in std::iter::once(first).chain(inbox.try_iter()) {
             match job {
                 Job::Show(now, format, timing) => show = Some((now, format, timing)),
                 Job::InstallWidgets(overwrite) => install.push(overwrite),
+                Job::SoundData(on) => writer.set_sound(on),
+                Job::Sound(stats, playing) => sound = Some((stats, playing)),
+            }
+        }
+        if let Some((stats, playing)) = sound {
+            // A missed frame is harmless (the next one follows at once):
+            // only a second of failures in a row is logged as a warning, and
+            // nothing is shown in Settings.
+            match writer.write_sound(&stats, playing) {
+                Ok(()) => sound_failures = 0,
+                Err(e) => {
+                    sound_failures = sound_failures.saturating_add(1);
+                    if sound_failures == SOUND_FAILURES_TO_WARN {
+                        log::warn!("cannot write sound.json: {e}");
+                    } else {
+                        log::debug!("sound.json frame skipped: {e}");
+                    }
+                }
             }
         }
         let mut result = Ok(());
@@ -132,6 +171,9 @@ fn post_status(window: &slint::Weak<AppWindow>, status: String) {
 
 pub struct ObsBridge {
     window: slint::Weak<AppWindow>,
+    /// Sound statistics, shared with the desktop overlay.
+    sound: Rc<SoundHub>,
+    self_weak: Weak<Self>,
     config: Rc<RefCell<Config>>,
     config_path: PathBuf,
     /// Folder used when the user did not pick one.
@@ -156,9 +198,12 @@ impl ObsBridge {
         config: Rc<RefCell<Config>>,
         config_path: PathBuf,
         data_dir: &Path,
+        sound: Rc<SoundHub>,
     ) -> Rc<Self> {
-        let bridge = Rc::new(Self {
+        let bridge = Rc::new_cyclic(|self_weak| Self {
             window: window.as_weak(),
+            sound,
+            self_weak: self_weak.clone(),
             config,
             config_path,
             default_folder: program_folder_default(data_dir),
@@ -184,6 +229,8 @@ impl ObsBridge {
         state.on_set_format(move |format| call(&w, |b| b.set_format(format.as_str())));
         let w = weak.clone();
         state.on_set_hide_when_paused(move |on| call(&w, |b| b.set_hide_when_paused(on)));
+        let w = weak.clone();
+        state.on_set_sound_data(move |on| call(&w, |b| b.set_sound_data(on)));
         let w = weak;
         state.on_restore_widget(move || call(&w, |b| b.restore_widget()));
 
@@ -207,12 +254,14 @@ impl ObsBridge {
         self.duration
             .set(track.and_then(|t| t.duration_secs).filter(|d| *d > 0.0));
         self.publish(false);
+        self.sync_sound();
     }
 
     /// Called whenever playback starts, pauses or stops.
     pub fn on_state_changed(&self, state: PlaybackState) {
         self.playing.set(state == PlaybackState::Playing);
         self.publish(false);
+        self.sync_sound();
     }
 
     /// Called with every position refresh. Rewrites the files only when the
@@ -243,6 +292,7 @@ impl ObsBridge {
 
     /// Hides the song and stops the writer (on exit).
     pub fn shutdown(&self) {
+        self.stop_sound();
         if let Some(worker) = self.worker.borrow_mut().take() {
             worker.stop();
         }
@@ -274,6 +324,36 @@ impl ObsBridge {
         worker.send(Job::Show(shown.0, shown.1, timing));
     }
 
+    /// Keeps `sound.json` fed while it is wanted and a song plays; silences
+    /// it once otherwise.
+    fn sync_sound(&self) {
+        let active = self.worker.borrow().is_some()
+            && self.config.borrow().obs.sound_data
+            && self.playing.get()
+            && self.track.borrow().is_some();
+        if !active {
+            self.stop_sound();
+            return;
+        }
+        let weak = self.self_weak.clone();
+        self.sound.listen(Listener::Obs, SOUND_FPS, move |stats| {
+            if let Some(bridge) = weak.upgrade()
+                && let Some(worker) = bridge.worker.borrow().as_ref()
+            {
+                worker.send(Job::Sound(*stats, true));
+            }
+        });
+    }
+
+    /// Stops the `sound.json` updates, with a last write of silence.
+    fn stop_sound(&self) {
+        if self.sound.stop(Listener::Obs)
+            && let Some(worker) = self.worker.borrow().as_ref()
+        {
+            worker.send(Job::Sound(SoundStats::default(), false));
+        }
+    }
+
     /// Where playback is now, from the latest position sample.
     fn timing(&self) -> Timing {
         let (position, at_ms) = self.position.get();
@@ -297,13 +377,16 @@ impl ObsBridge {
             return;
         };
         worker.send(Job::InstallWidgets(false));
+        worker.send(Job::SoundData(self.config.borrow().obs.sound_data));
         *self.worker.borrow_mut() = Some(worker);
         *self.sent.borrow_mut() = None;
         self.sent_timing.set(None);
         self.publish(false);
+        self.sync_sound();
     }
 
     fn stop_worker(&self) {
+        self.stop_sound();
         let worker = self.worker.borrow_mut().take();
         if let Some(worker) = worker {
             worker.stop();
@@ -334,6 +417,18 @@ impl ObsBridge {
         self.update_config(|config| config.obs.hide_when_paused = on);
         self.show_settings();
         self.publish(false);
+    }
+
+    fn set_sound_data(&self, on: bool) {
+        self.update_config(|config| config.obs.sound_data = on);
+        if let Some(worker) = self.worker.borrow().as_ref() {
+            worker.send(Job::SoundData(on));
+        }
+        self.show_settings();
+        // Rewrites nowplaying.json even if the song is the same, so the
+        // overlays learn whether to read sound.json.
+        self.publish(true);
+        self.sync_sound();
     }
 
     fn choose_folder(&self) {
@@ -394,6 +489,7 @@ impl ObsBridge {
         let obs = &config.obs;
         let folder = obs.resolved_folder(&self.default_folder);
         let (enabled, format, hide) = (obs.enabled, obs.format.clone(), obs.hide_when_paused);
+        let sound = obs.sound_data;
         drop(config);
         self.set_ui(|state| {
             state.set_enabled(enabled);
@@ -401,6 +497,7 @@ impl ObsBridge {
             state.set_widget_path(folder.join(WIDGET_FILE).display().to_string().into());
             state.set_format(format.into());
             state.set_hide_when_paused(hide);
+            state.set_sound_data(sound);
             state.set_notice("".into());
         });
     }

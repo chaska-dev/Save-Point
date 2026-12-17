@@ -244,6 +244,10 @@ pub struct ObsConfig {
     pub format: String,
     /// Empty the files while playback is paused, not only when it stops.
     pub hide_when_paused: bool,
+    /// Keep `sound.json` (sound statistics) up to date while a song plays,
+    /// for overlays that draw an equalizer. Off by default: it measures the
+    /// sound and rewrites a small file many times a second.
+    pub sound_data: bool,
 }
 
 impl Default for ObsConfig {
@@ -253,6 +257,7 @@ impl Default for ObsConfig {
             folder: None,
             format: crate::now_playing::DEFAULT_FORMAT.to_owned(),
             hide_when_paused: false,
+            sound_data: false,
         }
     }
 }
@@ -485,6 +490,7 @@ mod tests {
     fn obs_is_on_by_default_and_sanitized() {
         let config = Config::default();
         assert!(config.obs.enabled);
+        assert!(!config.obs.sound_data);
         assert_eq!(config.obs.format, crate::now_playing::DEFAULT_FORMAT);
         let default = Path::new("D:/Save Point/obs");
         assert_eq!(config.obs.resolved_folder(default), default);

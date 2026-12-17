@@ -2,7 +2,9 @@
 <!--
   "Now playing" overlay for OBS, written by Save Point.
   Style: Glass. A frosted card tinted with the cover's colors, a live
-  equalizer and a progress bar with elapsed and remaining time.
+  equalizer and a progress bar with elapsed and remaining time. With
+  "Sound data for overlays" on in Settings > Stream (OBS), the equalizer
+  follows the music itself.
 
   OBS: Sources > + > Browser > check "Local file" > pick this file.
   Source size: 600 x 200 (the same for every style). Tick "Shutdown source when not visible".
@@ -35,6 +37,10 @@
     --marquee-speed: 42;
     --marquee-gap: 56px;
     --dynamic-color: on;
+    /* Sound core settings (see AGENTS.md): the equalizer follows the real
+       sound when the player writes sound.json. */
+    --sound: on;
+    --sound-fps: 24;
     transition: --accent 900ms ease, --accent-2 900ms ease, --base 900ms ease;
   }
   /* Every style fills the same 600 x 200 page; the padding leaves room
@@ -156,6 +162,14 @@
   .box.playing .eq i:nth-child(3) { animation-duration: 1100ms; animation-delay: -500ms; }
   .box.playing .eq i:nth-child(4) { animation-duration: 800ms; animation-delay: -350ms; }
   @keyframes eq { 0% { transform: scaleY(.2); } 50% { transform: scaleY(1); } 100% { transform: scaleY(.45); } }
+  /* Real sound (class "sound", from the Sound core): two bands per bar,
+     bass on the left. The high bands are quieter in most music, so they
+     get a little boost to keep the bars even. */
+  .box.sound .eq i { animation: none; transition: transform 60ms linear; }
+  .box.sound .eq i:nth-child(1) { transform: scaleY(max(.15, var(--band-0), var(--band-1))); }
+  .box.sound .eq i:nth-child(2) { transform: scaleY(max(.15, var(--band-2), var(--band-3))); }
+  .box.sound .eq i:nth-child(3) { transform: scaleY(clamp(.15, max(var(--band-4), var(--band-5)) * 1.3, 1)); }
+  .box.sound .eq i:nth-child(4) { transform: scaleY(clamp(.15, max(var(--band-6), var(--band-7)) * 1.6, 1)); }
   /* Long text scrolls (see the script). */
   .marquee { display: block; }
   .marquee .track { display: inline-flex; gap: var(--marquee-gap); }
@@ -430,6 +444,101 @@
   poll();
   setInterval(poll, POLL_MS);
   setInterval(tick, 250);
+})();
+</script>
+<script>
+/* ---- Sound core (optional) -------------------------------------------
+   Copy it unchanged, after the Widget core, into an overlay that reacts
+   to the music (see AGENTS.md, "Sound statistics"). It does nothing unless
+   :root sets --sound: on. Then, while a song plays and the player writes
+   sound.json (Settings > Stream (OBS) > Sound data for overlays), it reads
+   that file --sound-fps times a second and sets on #box:
+     --level --bass --mid --treble --beat
+     --band-0 ... --band-7   (bass to treble)   all 0 to 1
+     class "sound"           while live values arrive
+   Paused, stopped or off: every value goes back to 0 and reading stops.
+   Each change also fires a "sound" event on document, with detail
+   { level, bass, mid, treble, beat, bands, live }.
+   ---------------------------------------------------------------------- */
+"use strict";
+(() => {
+  const box = document.getElementById("box");
+  const css = getComputedStyle(document.documentElement);
+  const setting = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  if (!box || setting("--sound", "off") !== "on") return;
+  const FPS = Math.min(30, Math.max(1, Number(setting("--sound-fps", "24")) || 24));
+  // Older values mean the player stopped writing (closed, or crashed).
+  const STALE_MS = 1500;
+  const NAMES = ["level", "bass", "mid", "treble", "beat"];
+  const SILENCE = { level: 0, bass: 0, mid: 0, treble: 0, beat: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0] };
+
+  let wanted = false;
+  let timer = 0;
+  let busy = false;
+  const written = {};
+
+  const unit = (value) => Math.min(1, Math.max(0, Number(value) || 0));
+
+  // Sets one variable; returns true when its value changed.
+  function set(name, value) {
+    const text = unit(value).toFixed(3);
+    if (written[name] === text) return false;
+    written[name] = text;
+    box.style.setProperty(name, text);
+    return true;
+  }
+
+  function apply(data, live) {
+    const values = live ? data : SILENCE;
+    let changed = false;
+    for (const name of NAMES) changed = set("--" + name, values[name]) || changed;
+    const bands = Array.isArray(values.bands) ? values.bands : SILENCE.bands;
+    for (let i = 0; i < 8; i++) changed = set("--band-" + i, bands[i]) || changed;
+    changed = box.classList.contains("sound") !== live || changed;
+    box.classList.toggle("sound", live);
+    if (!changed) return;
+    const detail = { live, bands: SILENCE.bands.map((_, i) => unit(bands[i])) };
+    for (const name of NAMES) detail[name] = unit(values[name]);
+    document.dispatchEvent(new CustomEvent("sound", { detail }));
+  }
+
+  async function poll() {
+    timer = 0;
+    // A read still under way schedules the next one itself.
+    if (!wanted || busy) return;
+    busy = true;
+    const started = performance.now();
+    let live = false;
+    try {
+      const response = await fetch("sound.json?t=" + Date.now(), { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        live = !!data.playing && Math.abs(Date.now() - data.at_ms) < STALE_MS;
+        if (wanted) apply(data, live);
+      }
+    } catch (_) {
+      // File being replaced or not written yet: try again next time.
+    } finally {
+      busy = false;
+    }
+    // Keeps the pace whatever the read took; stale or missing values are
+    // checked once a second instead.
+    const wait = (live ? 1000 / FPS : 1000) - (performance.now() - started);
+    if (wanted && !timer) timer = setTimeout(poll, Math.max(0, wait));
+  }
+
+  // nowplaying.json says when sound.json is worth reading.
+  document.addEventListener("nowplaying", (event) => {
+    const state = event.detail.state;
+    wanted = !!(state.visible && state.playing && state.sound);
+    if (wanted && !timer) {
+      poll();
+    } else if (!wanted) {
+      clearTimeout(timer);
+      timer = 0;
+      apply(SILENCE, false);
+    }
+  });
 })();
 </script>
 </body>

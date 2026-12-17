@@ -2,49 +2,47 @@
 //!
 //! Nothing runs for a skin that does not ask: no timer here and no work in
 //! the audio callback. For one that does, values are measured and sent only
-//! while a song plays and the overlay is shown.
+//! while a song plays and the overlay is shown. The measuring itself is
+//! shared with the OBS files ([`SoundHub`]).
 
-use std::cell::{Cell, RefCell};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::cell::RefCell;
+use std::rc::Rc;
 
-use music_core::audio::levels::{SoundLevels, SoundStats, StatsTracker};
-use slint::{ModelRc, Timer, TimerMode, VecModel};
+use music_core::audio::levels::SoundStats;
+use slint::{ModelRc, VecModel};
 use slint_interpreter::{ComponentInstance, Value};
 
 use super::skins::GLOBAL;
+use crate::sound_hub::{self, Listener, SoundHub};
 
-/// Updates a second when the skin does not say, and the most it may ask.
-const DEFAULT_FPS: i32 = 24;
-const MAX_FPS: i32 = 30;
+/// Updates a second when the skin does not say.
+const DEFAULT_FPS: u32 = 24;
 /// Changes smaller than this are not sent (no redraw for nothing).
 const MIN_CHANGE: f32 = 0.004;
 
 pub struct SoundFeed {
-    levels: Arc<SoundLevels>,
-    timer: Timer,
-    fps: Cell<i32>,
-    tracker: RefCell<StatsTracker>,
-    last_at: Cell<Option<Instant>>,
+    hub: Rc<SoundHub>,
     /// Values last sent to the skin.
     sent: RefCell<SoundStats>,
 }
 
 impl SoundFeed {
-    pub fn new(levels: Arc<SoundLevels>) -> Self {
+    pub fn new(hub: Rc<SoundHub>) -> Self {
         Self {
-            levels,
-            timer: Timer::default(),
-            fps: Cell::new(0),
-            tracker: RefCell::default(),
-            last_at: Cell::new(None),
+            hub,
             sent: RefCell::default(),
         }
     }
 
     /// Starts or stops the updates to match the skin's wish and the song.
-    /// `on_tick` runs at the skin's rate while they are on.
-    pub fn sync(&self, instance: &ComponentInstance, active: bool, on_tick: impl Fn() + 'static) {
+    /// `on_stats` gets the values at the skin's rate while they are on, and
+    /// passes them to [`push`](Self::push).
+    pub fn sync(
+        &self,
+        instance: &ComponentInstance,
+        active: bool,
+        on_stats: impl Fn(&SoundStats) + 'static,
+    ) {
         let wants = matches!(
             instance.get_global_property(GLOBAL, "wants-sound"),
             Ok(Value::Bool(true))
@@ -54,26 +52,16 @@ impl SoundFeed {
             return;
         }
         let fps = match instance.get_global_property(GLOBAL, "sound-fps") {
-            Ok(Value::Number(n)) if n.is_finite() => (n as i32).clamp(1, MAX_FPS),
+            // Saturating float-to-int cast, then the hub's own limits.
+            Ok(Value::Number(n)) if n.is_finite() => (n.max(1.0) as u32).min(sound_hub::MAX_FPS),
             _ => DEFAULT_FPS,
         };
-        if self.timer.running() && self.fps.get() == fps {
-            return;
-        }
-        self.fps.set(fps);
-        self.levels.set_enabled(true);
-        self.last_at.set(Some(Instant::now()));
-        let interval = Duration::from_millis(1000 / fps as u64);
-        self.timer.start(TimerMode::Repeated, interval, on_tick);
+        self.hub.listen(Listener::Overlay, fps, on_stats);
     }
 
-    /// Stops measuring and, given the skin, sends it silence.
+    /// Stops the updates and, given the skin, sends it silence.
     pub fn stop(&self, instance: Option<&ComponentInstance>) {
-        let was_on = self.timer.running() || self.levels.is_enabled();
-        self.timer.stop();
-        self.levels.set_enabled(false);
-        self.tracker.borrow_mut().clear();
-        self.last_at.set(None);
+        let was_on = self.hub.stop(Listener::Overlay);
         if was_on && let Some(instance) = instance {
             self.push(instance, SoundStats::default());
         }
@@ -102,19 +90,8 @@ impl SoundFeed {
         }
     }
 
-    /// Measures the sound played since the last tick and sends it.
-    pub fn tick(&self, instance: &ComponentInstance) {
-        let now = Instant::now();
-        let dt = self
-            .last_at
-            .replace(Some(now))
-            .map_or(1.0 / DEFAULT_FPS as f32, |last| (now - last).as_secs_f32());
-        let raw = self.levels.take();
-        let stats = self.tracker.borrow_mut().update(&raw, dt);
-        self.push(instance, stats);
-    }
-
-    fn push(&self, instance: &ComponentInstance, next: SoundStats) {
+    /// Sends the skin the values that changed.
+    pub fn push(&self, instance: &ComponentInstance, next: SoundStats) {
         let mut sent = self.sent.borrow_mut();
         let set = |name: &str, value: Value| {
             if let Err(e) = instance.set_global_property(GLOBAL, name, value) {
@@ -154,6 +131,6 @@ impl SoundFeed {
 
 impl Drop for SoundFeed {
     fn drop(&mut self) {
-        self.levels.set_enabled(false);
+        self.hub.stop(Listener::Overlay);
     }
 }

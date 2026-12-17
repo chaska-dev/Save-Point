@@ -983,6 +983,16 @@ export component SettingsView inherits Rectangle {
                     }
 
                     SettingRow {
+                        name: @tr("Sound data for overlays");
+                        explanation: @tr("For widgets that draw an equalizer from the music. While a song plays it measures the sound and writes sound.json 24 times a second: a little CPU, almost no RAM and no GPU. Paused, stopped or off, it uses nothing. Leave it off if your widget does not use it.");
+                        Toggle {
+                            label: @tr("Sound data for overlays");
+                            checked: ObsState.sound-data;
+                            toggled(value) => { ObsState.set-sound-data(value); }
+                        }
+                    }
+
+                    SettingRow {
                         name: @tr("Widget");
                         explanation: @tr("Source size 600 x 200, for every style. The same folder has three more styles (widget-glass.html, widget-vinyl.html, widget-pixel.html) and AGENTS.md, which explains how to design your own. Restore puts back the bundled styles and loses edits made to them. For plain sources, use nowplaying.txt in a Text source and cover.png in an Image source.");
                         TextButton {

@@ -8,7 +8,11 @@
 //! - `title.txt`, `artist.txt`, `album.txt`: one field each;
 //! - `cover.png`: the album cover, or a transparent pixel when there is none;
 //! - `nowplaying.json`: everything above plus playback timing and a change
-//!   stamp, read by the bundled overlays (`widget*.html`).
+//!   stamp, read by the bundled overlays (`widget*.html`);
+//! - `sound.json` (opt-in): how loud the music is overall and in eight
+//!   bands, rewritten many times a second while a song plays, for overlays
+//!   that draw an equalizer. The caller runs the timer; see
+//!   [`NowPlayingWriter::write_sound`].
 //!
 //! The overlays and `AGENTS.md`, the rules an AI agent (or a person)
 //! follows to restyle them, live in the same folder. By default it is `obs`
@@ -26,6 +30,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use image::{ImageFormat, ImageReader, Limits, RgbaImage};
 
+use crate::audio::levels::SoundStats;
 use crate::error::{CoreError, Result};
 
 /// Default layout of `nowplaying.txt`.
@@ -41,6 +46,7 @@ pub const ARTIST_FILE: &str = "artist.txt";
 pub const ALBUM_FILE: &str = "album.txt";
 pub const COVER_FILE: &str = "cover.png";
 pub const JSON_FILE: &str = "nowplaying.json";
+pub const SOUND_FILE: &str = "sound.json";
 pub const WIDGET_FILE: &str = "widget.html";
 pub const AGENT_GUIDE_FILE: &str = "AGENTS.md";
 
@@ -68,6 +74,12 @@ pub const AGENT_GUIDE: &str = include_str!("widget-guide.md");
 /// (OBS reads these files every second).
 const RENAME_ATTEMPTS: u32 = 4;
 const RENAME_RETRY_DELAY: Duration = Duration::from_millis(50);
+/// `sound.json` is retried only briefly while a song plays: a reader holds
+/// it for a moment many times a second, and the next write comes a few tens
+/// of milliseconds later anyway. The last write (silence) is retried like
+/// the other files.
+const SOUND_RENAME_ATTEMPTS: u32 = 3;
+const SOUND_RETRY_DELAY: Duration = Duration::from_millis(5);
 
 /// Largest decoded allocation accepted when converting a cover.
 const MAX_COVER_DECODE_BYTES: u64 = 64 * 1024 * 1024;
@@ -195,6 +207,9 @@ pub struct NowPlayingWriter {
     /// re-encoding the same image on every pause or resume.
     last_cover: Option<(Option<PathBuf>, bool)>,
     last_stamp: u64,
+    /// Whether `sound.json` is written while a song plays (said in
+    /// `nowplaying.json`, so overlays read it only then).
+    sound: bool,
 }
 
 impl NowPlayingWriter {
@@ -203,7 +218,14 @@ impl NowPlayingWriter {
             folder,
             last_cover: None,
             last_stamp: 0,
+            sound: false,
         }
+    }
+
+    /// Says in the next `nowplaying.json` whether `sound.json` is kept up
+    /// to date while a song plays. Writes nothing by itself.
+    pub fn set_sound(&mut self, on: bool) {
+        self.sound = on;
     }
 
     pub fn folder(&self) -> &Path {
@@ -244,8 +266,29 @@ impl NowPlayingWriter {
         self.replace(LINE_FILE, line.as_bytes())?;
 
         let stamp = self.next_stamp();
-        let json = state_json(now, &line, has_cover, timing, stamp);
+        let json = state_json(now, &line, has_cover, timing, self.sound, stamp);
         self.replace(JSON_FILE, json.as_bytes())
+    }
+
+    /// Writes `sound.json`: the statistics of the sound playing now, or
+    /// silence with `playing` off (the last write when playback pauses or
+    /// stops). Called many times a second, so while playing it waits at
+    /// most 10 ms for a file another program holds; then that write is
+    /// skipped and the error returned. The silence is retried like the other
+    /// files, as nothing follows it.
+    pub fn write_sound(&self, stats: &SoundStats, playing: bool) -> Result<()> {
+        let silence = SoundStats::default();
+        let stats = if playing { stats } else { &silence };
+        let json = sound_json(stats, playing, wall_clock_ms());
+        replace_file_with(
+            &self.folder.join(SOUND_FILE),
+            json.as_bytes(),
+            if playing {
+                (SOUND_RENAME_ATTEMPTS, SOUND_RETRY_DELAY)
+            } else {
+                (RENAME_ATTEMPTS, RENAME_RETRY_DELAY)
+            },
+        )
     }
 
     /// Writes each bundled overlay that is missing (an existing one may
@@ -323,6 +366,11 @@ fn is_writable(folder: &Path) -> bool {
 /// Replaces `path` atomically, retrying briefly when another program has
 /// the file open (Windows refuses the rename then).
 pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace_file_with(path, bytes, (RENAME_ATTEMPTS, RENAME_RETRY_DELAY))
+}
+
+/// [`replace_file`] with its own number of attempts and wait between them.
+fn replace_file_with(path: &Path, bytes: &[u8], (attempts, delay): (u32, Duration)) -> Result<()> {
     let mut temp_name = path.file_name().unwrap_or_default().to_os_string();
     temp_name.push(".tmp");
     let temp = path.with_file_name(temp_name);
@@ -331,9 +379,9 @@ pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<()> {
     loop {
         match std::fs::rename(&temp, path) {
             Ok(()) => return Ok(()),
-            Err(_) if attempt < RENAME_ATTEMPTS => {
+            Err(_) if attempt < attempts => {
                 attempt += 1;
-                std::thread::sleep(RENAME_RETRY_DELAY);
+                std::thread::sleep(delay);
             }
             Err(e) => {
                 let _ = std::fs::remove_file(&temp);
@@ -374,6 +422,7 @@ fn state_json(
     line: &str,
     has_cover: bool,
     timing: Option<&Timing>,
+    sound: bool,
     stamp: u64,
 ) -> String {
     let empty = NowPlaying::default();
@@ -403,8 +452,41 @@ fn state_json(
         None => json.push_str(",\"duration_ms\":null"),
     }
     let _ = write!(json, ",\"at_ms\":{}", timing.at_ms);
+    let _ = write!(json, ",\"sound\":{sound}");
     let _ = write!(json, ",\"stamp\":{stamp}");
     json.push('}');
+    json
+}
+
+/// The JSON in `sound.json`, about 200 bytes. Values have three decimals,
+/// which is finer than any overlay can show.
+fn sound_json(stats: &SoundStats, playing: bool, at_ms: u64) -> String {
+    let unit = |value: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let mut json = String::with_capacity(224);
+    let _ = write!(json, "{{\"playing\":{playing}");
+    for (name, value) in [
+        ("level", stats.level),
+        ("bass", stats.bass),
+        ("mid", stats.mid),
+        ("treble", stats.treble),
+        ("beat", stats.beat),
+    ] {
+        let _ = write!(json, ",\"{name}\":{:.3}", unit(value));
+    }
+    json.push_str(",\"bands\":[");
+    for (index, band) in stats.bands.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        let _ = write!(json, "{:.3}", unit(*band));
+    }
+    let _ = write!(json, "],\"at_ms\":{at_ms}}}");
     json
 }
 
@@ -630,6 +712,103 @@ mod tests {
     }
 
     #[test]
+    fn nowplaying_json_says_whether_sound_is_written() {
+        let dir = temp_dir("sound-flag");
+        let mut writer = NowPlayingWriter::new(dir.clone());
+        let now = song("Intro", None, None);
+        writer
+            .write(Some(&now), DEFAULT_FORMAT, None)
+            .expect("write");
+        assert!(read(&dir, JSON_FILE).contains("\"sound\":false"));
+        writer.set_sound(true);
+        writer
+            .write(Some(&now), DEFAULT_FORMAT, None)
+            .expect("write");
+        let json = read(&dir, JSON_FILE);
+        assert!(json.contains("\"sound\":true"));
+        // The stamp stays last.
+        assert!(json.rsplit(',').next().unwrap().starts_with("\"stamp\":"));
+        // Telling it is not writing it.
+        assert!(!dir.join(SOUND_FILE).exists());
+    }
+
+    #[test]
+    fn sound_json_holds_every_statistic() {
+        let stats = SoundStats {
+            level: 0.5,
+            bass: 0.75,
+            mid: 0.25,
+            treble: 0.125,
+            bands: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2],
+            beat: 1.0,
+        };
+        assert_eq!(
+            sound_json(&stats, true, 1_700_000_000_000),
+            "{\"playing\":true,\"level\":0.500,\"bass\":0.750,\"mid\":0.250,\
+             \"treble\":0.125,\"beat\":1.000,\
+             \"bands\":[0.900,0.800,0.700,0.600,0.500,0.400,0.300,0.200],\
+             \"at_ms\":1700000000000}"
+        );
+    }
+
+    #[test]
+    fn sound_values_stay_between_zero_and_one() {
+        let stats = SoundStats {
+            level: f32::NAN,
+            bass: 3.0,
+            mid: -1.0,
+            treble: f32::INFINITY,
+            bands: [2.0; 8],
+            beat: 0.0004,
+        };
+        let json = sound_json(&stats, true, 0);
+        assert!(json.contains("\"level\":0.000"));
+        assert!(json.contains("\"bass\":1.000"));
+        assert!(json.contains("\"mid\":0.000"));
+        assert!(json.contains("\"treble\":0.000"));
+        assert!(json.contains("\"beat\":0.000"));
+        assert!(json.contains("[1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000]"));
+        assert!(!json.contains("NaN") && !json.contains("inf"));
+    }
+
+    #[test]
+    fn sound_file_is_written_and_silenced() {
+        let dir = temp_dir("sound");
+        let writer = NowPlayingWriter::new(dir.clone());
+        let loud = SoundStats {
+            level: 0.8,
+            bass: 0.9,
+            mid: 0.5,
+            treble: 0.3,
+            bands: [0.6; 8],
+            beat: 1.0,
+        };
+        writer.write_sound(&loud, true).expect("write");
+        let json = read(&dir, SOUND_FILE);
+        assert!(json.starts_with("{\"playing\":true,\"level\":0.800"));
+        let at_ms = |json: &str| -> u64 {
+            json.rsplit("\"at_ms\":")
+                .next()
+                .and_then(|s| s.trim_end_matches('}').parse().ok())
+                .expect("at_ms")
+        };
+        assert!(at_ms(&json) > 1_600_000_000_000);
+
+        // Paused or stopped: one write of silence, whatever the values.
+        writer.write_sound(&loud, false).expect("write");
+        let json = read(&dir, SOUND_FILE);
+        assert!(json.starts_with("{\"playing\":false,\"level\":0.000"));
+        assert!(json.contains("\"beat\":0.000"));
+        assert!(json.contains("[0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000]"));
+        let leftovers = std::fs::read_dir(&dir)
+            .expect("list")
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "tmp"))
+            .count();
+        assert_eq!(leftovers, 0);
+    }
+
+    #[test]
     fn widgets_keep_user_edits_unless_restored() {
         let dir = temp_dir("widget");
         let writer = NowPlayingWriter::new(dir.clone());
@@ -702,12 +881,45 @@ mod tests {
             );
         }
         for field in [
-            "visible", "title", "artist", "album", "line", "cover", "stamp",
+            "visible", "title", "artist", "album", "line", "cover", "sound", "stamp",
         ] {
             assert!(
                 AGENT_GUIDE.contains(&format!("`{field}`")),
                 "AGENTS.md does not document {field}"
             );
         }
+    }
+
+    #[test]
+    fn sound_statistics_are_documented_and_used() {
+        assert!(AGENT_GUIDE.contains(&format!("`{SOUND_FILE}`")));
+        for field in [
+            "playing", "level", "bass", "mid", "treble", "beat", "bands", "at_ms",
+        ] {
+            assert!(
+                AGENT_GUIDE.contains(&format!("| `{field}` |")),
+                "AGENTS.md does not document {field} in {SOUND_FILE}"
+            );
+        }
+        for hook in [
+            "--sound",
+            "--sound-fps",
+            "--band-0",
+            "--band-7",
+            "Sound core",
+        ] {
+            assert!(
+                AGENT_GUIDE.contains(hook),
+                "AGENTS.md does not explain {hook}"
+            );
+        }
+        // Glass follows the real sound; the others keep their own motion.
+        let glass = WIDGETS
+            .iter()
+            .find(|(name, _)| *name == "widget-glass.html")
+            .map(|(_, html)| *html)
+            .expect("glass");
+        assert!(glass.contains(SOUND_FILE) && glass.contains("Sound core"));
+        assert!(glass.contains("--sound: on;"));
     }
 }

@@ -14,11 +14,9 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 use std::time::Duration;
 
 use music_core::Config;
-use music_core::audio::levels::SoundLevels;
 use music_core::config::{
     MAX_OVERLAY_SCALE, MIN_OVERLAY_OPACITY, MIN_OVERLAY_SCALE, OverlayCorner,
 };
@@ -27,6 +25,7 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, Vec
 use slint_interpreter::{ComponentDefinition, ComponentInstance, Value};
 
 use crate::format::format_time;
+use crate::sound_hub::SoundHub;
 use crate::{AppWindow, OverlayCorner as UiCorner, OverlayState, PlayerState};
 
 use shortcut::Shortcut;
@@ -91,7 +90,7 @@ impl Overlay {
         window: &AppWindow,
         config: Rc<RefCell<Config>>,
         config_file: PathBuf,
-        levels: Arc<SoundLevels>,
+        sound: Rc<SoundHub>,
     ) -> Rc<Self> {
         let dir = config_file
             .parent()
@@ -113,7 +112,7 @@ impl Overlay {
             save: Timer::default(),
             last: RefCell::default(),
             hotkey: RefCell::default(),
-            sound: SoundFeed::new(levels),
+            sound: SoundFeed::new(sound),
             self_weak: RefCell::default(),
         });
         *overlay.self_weak.borrow_mut() = Rc::downgrade(&overlay);
@@ -471,11 +470,11 @@ impl Overlay {
         };
         let weak = self.self_weak.borrow().clone();
         self.sound
-            .sync(instance, playing && self.shown.get(), move || {
+            .sync(instance, playing && self.shown.get(), move |stats| {
                 if let Some(overlay) = weak.upgrade()
                     && let Some(instance) = overlay.instance.borrow().as_ref()
                 {
-                    overlay.sound.tick(instance);
+                    overlay.sound.push(instance, *stats);
                 }
             });
     }

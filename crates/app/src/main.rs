@@ -14,6 +14,7 @@ mod logging;
 mod media_controls;
 mod obs_bridge;
 mod overlay;
+mod sound_hub;
 mod update_bridge;
 mod window_chrome;
 
@@ -103,19 +104,19 @@ fn run() -> Result<(), AppError> {
         &library_bridge,
     );
 
+    // One reader of the sound statistics for the overlay and OBS.
+    let sound = sound_hub::SoundHub::new(bridge.sound_levels());
+
     let obs_bridge = ObsBridge::install(
         &window,
         config.clone(),
         paths.config_file.clone(),
         &paths.data_dir,
+        sound.clone(),
     );
 
-    let overlay = overlay::Overlay::install(
-        &window,
-        config.clone(),
-        paths.config_file.clone(),
-        bridge.sound_levels(),
-    );
+    let overlay =
+        overlay::Overlay::install(&window, config.clone(), paths.config_file.clone(), sound);
     // With the overlay open, closing the main window would leave a window
     // behind: closing the player always ends the app.
     window.window().on_close_requested(|| {

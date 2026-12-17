@@ -16,11 +16,12 @@ change. The data contract and the script are not.
 | File | Who writes it | What it is |
 | --- | --- | --- |
 | `widget.html` | Player, once | Music Room style, in the player's own colors. |
-| `widget-glass.html` | Player, once | Glass style: frosted card tinted by the cover, equalizer, elapsed and remaining time. |
+| `widget-glass.html` | Player, once | Glass style: frosted card tinted by the cover, equalizer (it follows the real sound when sound data is on), elapsed and remaining time. |
 | `widget-vinyl.html` | Player, once | Vinyl style: sleeve with a spinning record, dark card with an accent edge. |
 | `widget-pixel.html` | Player, once | Pixel style: retro game frame, scanlines, pixel lettering, segmented bar. |
 | `nowplaying.json` | Player, on every change | The data every overlay reads. |
 | `cover.png` | Player, on every song | The album cover, or a 1 x 1 transparent pixel when there is none. |
+| `sound.json` | Player, 24 times a second while a song plays | Sound statistics, only when **Sound data for overlays** is on (see "Sound statistics"). |
 | `nowplaying.txt`, `title.txt`, `artist.txt`, `album.txt` | Player, on every song | Plain text for OBS Text sources. |
 | `AGENTS.md` | Player, at start-up | This file. |
 
@@ -50,7 +51,7 @@ is never half written. Example:
 {"visible":true,"title":"Neon Rain Drive","artist":"The Paper Satellites",
  "album":"Night Lines","line":"Neon Rain Drive — The Paper Satellites",
  "cover":true,"playing":true,"position_ms":34000,"duration_ms":187000,
- "at_ms":1765584000000,"stamp":1765584000123}
+ "at_ms":1765584000000,"sound":false,"stamp":1765584000123}
 ```
 
 | Field | Type | Meaning |
@@ -65,6 +66,7 @@ is never half written. Example:
 | `position_ms` | number | Position when the file was written. |
 | `duration_ms` | number or null | Song length, or `null` when unknown. Then hide the progress bar. |
 | `at_ms` | number | Wall clock (ms since 1970) when `position_ms` was taken. Position now = `position_ms + (Date.now() - at_ms)` while `playing`. |
+| `sound` | bool | `true` when the player keeps `sound.json` up to date while a song plays (see "Sound statistics"). |
 | `stamp` | number | Grows on every write. Same stamp means nothing changed. |
 
 The player writes the file when the song, the play state or the settings
@@ -162,6 +164,108 @@ code in a separate `<script>` after the core one:
 </script>
 ```
 
+## Sound statistics (optional)
+
+An overlay can react to the music itself: equalizer bars, a cover that
+pulses on the kick drum, a glow that grows with the volume. These are
+**statistics, not a ready-made visualizer**: plain numbers from 0 to 1 that
+the styles turn into whatever the user asked for. `widget-glass.html` uses
+them for its equalizer.
+
+They are **off unless both sides ask**:
+
+1. **The player.** The user turns on **Settings > Stream (OBS) > Sound
+   data for overlays** (off by default). Then, while a song plays, the
+   player measures the sound and rewrites `sound.json` 24 times a second.
+   When the song pauses or stops it writes silence once (`playing:
+   false`, every value 0) and stops writing. `nowplaying.json` says whether
+   the setting is on, in its `sound` field.
+2. **The overlay.** It sets `--sound: on` in `:root` and has the
+   `Sound core` script (below). Without both, the page never reads
+   `sound.json`.
+
+So an overlay that does not use them costs nothing, and one that does only
+reads the file while a song plays with the setting on. Only add them when
+the user wants the overlay to react to the sound.
+
+### The file: `sound.json`
+
+Replaced atomically like the other files. Example:
+
+```json
+{"playing":true,"level":0.612,"bass":0.734,"mid":0.402,"treble":0.201,
+ "beat":0.000,"bands":[0.812,0.655,0.431,0.402,0.377,0.240,0.150,0.066],
+ "at_ms":1765584000040}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `playing` | bool | `true` while a song plays. `false` in the last write after a pause or stop, with every value at 0. |
+| `level` | number | Overall loudness, 0 to 1. |
+| `bass` | number | Low frequencies (about 40 to 250 Hz), 0 to 1. |
+| `mid` | number | Middle frequencies (about 250 Hz to 4 kHz), 0 to 1. |
+| `treble` | number | High frequencies (about 4 to 16 kHz), 0 to 1. |
+| `beat` | number | Jumps to 1 on a bass hit (a kick drum), then fades to 0 in about a quarter of a second. |
+| `bands` | array of 8 numbers | Eight bands from bass to treble: about 60, 150, 400, 1000, 2400, 5000, 9000 and 14000 Hz, each 0 to 1. |
+| `at_ms` | number | Wall clock (ms since 1970) of the write. Much older than `Date.now()` means the player stopped writing (closed or crashed): treat the values as 0. |
+
+These are the same numbers the desktop overlay skins get.
+
+### The `Sound core` script
+
+`widget-glass.html` has a second script block, marked `Sound core`, right
+after the `Widget core`. Copy it unchanged, after the `Widget core`, into an
+overlay that reacts to the sound, and set the settings below in `:root`.
+It reads `sound.json` only while `nowplaying.json` says a song plays with
+`sound` on, and stops by itself on pause.
+
+| Variable in `:root` | Default | Meaning |
+| --- | --- | --- |
+| `--sound` | `off` | `on` turns the script on. Anything else and it does nothing. |
+| `--sound-fps` | `24` | Reads a second, 1 to 30. The player writes 24 a second, so more gains nothing. Lower is lighter (12 is enough for slow effects). |
+
+What the script sets on `#box`:
+
+| Hook | Meaning |
+| --- | --- |
+| `--level`, `--bass`, `--mid`, `--treble`, `--beat` | The fields of the same name, 0 to 1. |
+| `--band-0` ... `--band-7` | The eight `bands`, bass (`--band-0`) to treble (`--band-7`), 0 to 1. |
+| class `sound` | Live values are arriving. Without it every variable is 0: paused, stopped, setting off or player closed. |
+
+Use `.box.sound` to switch from a resting look (or a fake CSS animation) to
+the real values, as `widget-glass.html` does:
+
+```css
+.eq i { transform-origin: bottom; transform: scaleY(.25); }
+.box.playing .eq i { animation: eq 900ms ease-in-out infinite alternate; }
+.box.sound .eq i { animation: none; transition: transform 60ms linear; }
+.box.sound .eq i:nth-child(1) { transform: scaleY(max(.15, var(--band-0), var(--band-1))); }
+```
+
+Each change also fires a `sound` event on `document`, with `detail.level`,
+`detail.bass`, `detail.mid`, `detail.treble`, `detail.beat`, `detail.bands`
+(eight numbers) and `detail.live`, for effects of your own in a separate
+`<script>` (the rules on `requestAnimationFrame` still apply).
+
+How to read them:
+
+- Values are already smoothed: they rise fast and fall gently. Use them as
+  they are. A `transition` longer than one update (about 40 ms) only adds
+  delay.
+- They are real measurements, measured before the user's volume. Most music
+  is louder in the low bands than in the high ones, so `--bass` is usually
+  higher than `--treble`. Show it as it is, or scale a band (`calc(var(--band-7)
+  * 1.6)`, clamped to 1) only if the user wants even bars.
+- Use as many bands as the design needs: four bars can each take two bands
+  (`max(var(--band-0), var(--band-1))`), one glow can take just `--bass`.
+- Animate only `transform`, `opacity` and `clip-path` with them, as rule 7
+  says. They change up to 24 times a second.
+
+Cost: with the setting on, the player measures the sound (eight filters in
+the audio thread, no FFT) and writes about 200 bytes 24 times a second, only
+while a song plays. The overlay reads one small file 24 times a second.
+With the setting off, or paused, neither side does any of it.
+
 ## Rules
 
 1. **Keep the background transparent.** `html` and `body` keep
@@ -174,11 +278,12 @@ code in a separate `<script>` after the core one:
 3. **Everything in one file.** No separate `.css` or `.js` files. Images
    other than `cover.png` go inline as `data:` URLs or as CSS and SVG.
 4. **Do not change the player's files.** Never write, rename or delete
-   `nowplaying.json`, `cover.png` or the `.txt` files. The overlay reads
+   `nowplaying.json`, `sound.json`, `cover.png` or the `.txt` files. The overlay reads
    them; only the player writes them.
-5. **Keep the script.** Do not edit the `Widget core` block. Change only
-   markup and styles, or add a separate script that listens to the
-   `nowplaying` event.
+5. **Keep the script.** Do not edit the `Widget core` block, or the
+   `Sound core` block when the overlay has it. Change only markup and
+   styles, or add a separate script that listens to the `nowplaying` or
+   `sound` event.
 6. **Plan for real data.** Titles can be 100 characters long and in any
    script (Japanese, Arabic, emoji). Artist and album can be empty. Covers
    can be missing, square or not. Length can be unknown. The layout must
@@ -228,3 +333,22 @@ python -m http.server 8000
 Open `http://localhost:8000/widget-mine.html`. To fake a song without the
 player, write a `nowplaying.json` by hand in a copy of this folder. Never
 edit the player's own copy.
+
+To fake the sound too, set `"playing":true` and `"sound":true` in that
+`nowplaying.json` and change its `stamp`, then write `sound.json` with
+`"playing":true` and a current `at_ms` (older than 1.5 seconds counts as
+stopped). A script can keep rewriting it, for example in PowerShell from
+the copied folder:
+
+```
+while ($true) {
+  $t = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); $s = $t / 1000
+  $b = 0..7 | ForEach-Object { '{0:0.000}' -f ((([math]::Sin($s * (2 + $_)) + 1) / 2) * (1 - $_ / 10)) }
+  $beat = '{0:0.000}' -f [math]::Max(0, 1 - ($s % 0.5) * 4)
+  $json = '{"playing":true,"level":' + $b[3] + ',"bass":' + $b[0] + ',"mid":' + $b[3] +
+    ',"treble":' + $b[6] + ',"beat":' + $beat + ',"bands":[' + ($b -join ',') + '],"at_ms":' + $t + '}'
+  [IO.File]::WriteAllText("$PWD\sound.json.tmp", $json)
+  Move-Item -Force sound.json.tmp sound.json
+  Start-Sleep -Milliseconds 42
+}
+```

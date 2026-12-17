@@ -9,6 +9,8 @@ export global ObsState {
     // Layout of nowplaying.txt.
     in-out property <string> format;
     in-out property <bool> hide-when-paused;
+    // Keep sound.json (sound statistics) up to date while a song plays.
+    in-out property <bool> sound-data;
     // Last write error, empty when everything works.
     in-out property <string> status;
     // Short confirmation after restoring the widgets.
@@ -19,5 +21,6 @@ export global ObsState {
     callback open-folder();
     callback set-format(string);
     callback set-hide-when-paused(bool);
+    callback set-sound-data(bool);
     callback restore-widget();
 }

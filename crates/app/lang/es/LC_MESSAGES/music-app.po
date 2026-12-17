@@ -450,6 +450,12 @@ msgstr "Ocultar en pausa"
 msgid "The song disappears from the stream when you pause, not only when playback stops."
 msgstr "La canción desaparece del stream al pausar, no solo cuando se detiene la reproducción."
 
+msgid "Sound data for overlays"
+msgstr "Datos de sonido para overlays"
+
+msgid "For widgets that draw an equalizer from the music. While a song plays it measures the sound and writes sound.json 24 times a second: a little CPU, almost no RAM and no GPU. Paused, stopped or off, it uses nothing. Leave it off if your widget does not use it."
+msgstr "Para widgets que dibujan un ecualizador con la música. Mientras suena una canción mide el sonido y escribe sound.json 24 veces por segundo: un poco de CPU, casi nada de RAM y nada de GPU. En pausa, detenido o apagado no usa nada. Déjalo apagado si tu widget no lo usa."
+
 msgid "Widget"
 msgstr "Widget"
 
