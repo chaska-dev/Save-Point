@@ -2861,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "music-app"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "log",
  "music-core",
@@ -2879,7 +2879,7 @@ dependencies = [
 
 [[package]]
 name = "music-core"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "cpal",
  "dirs",
