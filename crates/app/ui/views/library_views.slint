@@ -738,6 +738,8 @@ export component DetailView inherits VerticalLayout {
 }
 
 export component FavoritesView inherits VerticalLayout {
+    callback open-songs();
+
     if LibraryState.favorites.length > 0: SongList {
         vertical-stretch: 1;
         songs: LibraryState.favorites;
@@ -748,6 +750,12 @@ export component FavoritesView inherits VerticalLayout {
         icon: Icons.favorites;
         title: @tr("No favorites yet");
         hint: @tr("Press the heart on any song to keep it here.");
+        TextButton {
+            primary: true;
+            icon: Icons.add;
+            text: @tr("Add songs");
+            clicked => { root.open-songs(); }
+        }
     }
 }
 

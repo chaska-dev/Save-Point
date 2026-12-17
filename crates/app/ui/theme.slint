@@ -104,6 +104,12 @@ export global Palette {
     out property <color> menu-frame-inner: Theme.pick(Ramp.ink-7, #d6ccb3, Ramp.ink-7, Ramp.ink-7);
     out property <color> menu-shadow: Theme.pick(#03061280, #5a4a2a2e, #00000080, #00000099);
     out property <color> rule: Ramp.ink-6;
+    // Empty views: a blurred halo behind the text and a soft accent glow
+    // behind the icon, both fading into the page.
+    out property <brush> empty-halo: @radial-gradient(circle,
+        Ramp.ink-4.with-alpha(0.9) 0%, Ramp.ink-4.with-alpha(0) 70%);
+    out property <brush> empty-glow: @radial-gradient(circle,
+        Theme.accent.with-alpha(0.18) 0%, Theme.accent.with-alpha(0) 70%);
     // Flat fill for boxes whose content is revealed by a wipe.
     out property <color> menu-solid: Theme.pick(#172147, #faf6ec, #1f1f24, #0e0e0e);
 
@@ -361,8 +367,10 @@ export global Size {
     out property <length> scan-bar-height: 3px;
     out property <length> empty-state-width: 440px;
     // Tall enough for the icon, title, two lines of hint and one action,
-    // so every empty view shows the same window.
+    // so every empty view keeps the same layout.
     out property <length> empty-state-height: 248px;
+    // Accent glow behind an empty view's icon.
+    out property <length> empty-glow: 88px;
 
     // Import
     out property <length> import-row-height: 40px;

@@ -1,53 +1,70 @@
-// Menu window shown while a view has nothing to list yet. Optional actions
-// go in as children, centered under the hint.
+// Shown while a view has nothing to list yet: no box, just the icon in a
+// soft glow, a title and a hint over a blurred halo that fades into the
+// page. Optional actions go in as children, centered under the hint.
 
 import { Palette, Space, Typography, Size } from "../theme.slint";
-import { MenuWindow } from "menu_window.slint";
 
-export component EmptyState inherits MenuWindow {
+export component EmptyState inherits Rectangle {
     in property <image> icon;
     in property <string> title;
     in property <string> hint;
 
-    // A fixed size, whatever the texts, so the window does not change from
-    // one view to the next. It only shrinks when the view is narrower.
+    // A fixed size, whatever the texts, so the halo does not move from one
+    // view to the next. It only shrinks when the view is narrower.
     preferred-width: Size.empty-state-width;
     max-width: Size.empty-state-width;
     min-height: Size.empty-state-height;
-    inner-alignment: center;
-    inner-padding: Space.xxl;
-    inner-spacing: Space.md;
 
-    HorizontalLayout {
+    // Wider and taller than the content so its edge is never seen.
+    Rectangle {
+        width: parent.width * 1.6;
+        height: parent.height * 1.6;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Palette.empty-halo;
+    }
+
+    VerticalLayout {
         alignment: center;
-        Image {
-            source: root.icon;
-            width: Size.icon-hero;
-            height: Size.icon-hero;
-            colorize: Palette.icon-idle;
+        padding: Space.xxl;
+        spacing: Space.md;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: Size.empty-glow;
+                height: Size.empty-glow;
+                background: Palette.empty-glow;
+                Image {
+                    source: root.icon;
+                    width: Size.icon-hero;
+                    height: Size.icon-hero;
+                    colorize: Palette.icon-idle;
+                }
+            }
         }
-    }
 
-    Text {
-        text: root.title;
-        font-family: Typography.display-family;
-        font-size: Typography.title;
-        font-weight: Typography.semibold;
-        color: Palette.text-primary;
-        horizontal-alignment: center;
-    }
+        Text {
+            text: root.title;
+            font-family: Typography.display-family;
+            font-size: Typography.title;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+            horizontal-alignment: center;
+        }
 
-    Text {
-        text: root.hint;
-        font-size: Typography.body;
-        color: Palette.text-secondary;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-    }
+        Text {
+            text: root.hint;
+            font-size: Typography.body;
+            color: Palette.text-secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
 
-    HorizontalLayout {
-        alignment: center;
-        padding-top: Space.sm;
-        @children
+        HorizontalLayout {
+            alignment: center;
+            padding-top: Space.sm;
+            @children
+        }
     }
 }

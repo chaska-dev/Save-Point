@@ -256,6 +256,7 @@ export component AppWindow inherits Window {
                         }
                         if root.current-view == View.favorites: FavoritesView {
                             vertical-stretch: 1;
+                            open-songs => { root.current-view = View.songs; }
                         }
                         if root.current-view == View.playlists: PlaylistsView {
                             vertical-stretch: 1;
@@ -263,6 +264,7 @@ export component AppWindow inherits Window {
                         }
                         if root.current-view == View.queue: QueueView {
                             vertical-stretch: 1;
+                            open-songs => { root.current-view = View.songs; }
                         }
                         if root.current-view == View.imports: ImportView {
                             vertical-stretch: 1;

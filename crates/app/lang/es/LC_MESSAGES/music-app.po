@@ -309,6 +309,9 @@ msgstr "Aún no hay favoritos"
 msgid "Press the heart on any song to keep it here."
 msgstr "Pulsa el corazón de cualquier canción para guardarla aquí."
 
+msgid "Add songs"
+msgstr "Añadir canciones"
+
 msgid "No matches"
 msgstr "Sin resultados"
 
