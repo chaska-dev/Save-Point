@@ -4,6 +4,7 @@ import { ListView } from "std-widgets.slint";
 import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { ImportState, ImportPhase, ImportRow, ImportRowKind } from "../import_state.slint";
+import { PlayerState } from "../player_state.slint";
 import { TextButton } from "../components/buttons.slint";
 import { MenuWindow } from "../components/menu_window.slint";
 import { ScrollBar } from "../components/scroll_bar.slint";
@@ -241,6 +242,32 @@ export component ImportView inherits VerticalLayout {
             font-size: Typography.caption;
             color: Palette.text-muted;
             wrap: word-wrap;
+        }
+    }
+
+    Card {
+        Text {
+            text: @tr("From your computer");
+            font-family: Typography.display-family;
+            font-size: Typography.title;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+        }
+        HorizontalLayout {
+            spacing: Space.sm;
+            Text {
+                text: @tr("Pick audio files from any folder. They go to the end of the queue.");
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            TextButton {
+                icon: Icons.add;
+                text: @tr("Add files");
+                clicked => { PlayerState.add-files(); }
+            }
         }
     }
 
