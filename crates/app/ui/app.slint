@@ -125,10 +125,12 @@ export component AppWindow inherits Window {
 
     init => {
         Screen.width = self.width;
+        Screen.height = self.height;
         root.sync-widget-scheme();
         PlayerState.set-mini(self.mini);
     }
     changed width => { Screen.width = self.width; }
+    changed height => { Screen.height = self.height; }
 
     // The few standard widgets in use (scroll views, the Slint badge) follow
     // the app's scheme: light for the light scheme, dark for the rest.

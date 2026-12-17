@@ -322,22 +322,16 @@ export component QueueView inherits VerticalLayout {
         }
     }
 
-    if PlayerState.queue.length == 0: HorizontalLayout {
-        alignment: center;
+    if PlayerState.queue.length == 0: EmptyState {
         vertical-stretch: 1;
-        VerticalLayout {
-            alignment: center;
-            EmptyState {
-                icon: Icons.queue;
-                title: @tr("Queue is empty");
-                hint: @tr("Add files, or open them with Save Point from the file explorer.");
-                TextButton {
-                    primary: true;
-                    icon: Icons.add;
-                    text: @tr("Add songs");
-                    clicked => { root.open-songs(); }
-                }
-            }
+        icon: Icons.queue;
+        title: @tr("Queue is empty");
+        hint: @tr("Add files, or open them with Save Point from the file explorer.");
+        TextButton {
+            primary: true;
+            icon: Icons.add;
+            text: @tr("Add songs");
+            clicked => { root.open-songs(); }
         }
     }
 

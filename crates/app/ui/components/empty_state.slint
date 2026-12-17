@@ -1,70 +1,90 @@
 // Shown while a view has nothing to list yet: no box, just the icon in a
 // soft glow, a title and a hint over a blurred halo that fades into the
 // page. Optional actions go in as children, centered under the hint.
+//
+// It fills the view but centers its content on the whole window (between
+// the title bar and the player), not on the view: the view starts after the
+// rail and under the page title, so its own center looks off to the eye.
 
 import { Palette, Space, Typography, Size } from "../theme.slint";
+import { Screen } from "../navigation.slint";
 
 export component EmptyState inherits Rectangle {
     in property <image> icon;
     in property <string> title;
     in property <string> hint;
 
-    // A fixed size, whatever the texts, so the halo does not move from one
-    // view to the next. It only shrinks when the view is narrower.
-    preferred-width: Size.empty-state-width;
-    max-width: Size.empty-state-width;
     min-height: Size.empty-state-height;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
 
-    // Wider and taller than the content so its edge is never seen.
-    Rectangle {
-        width: parent.width * 1.6;
-        height: parent.height * 1.6;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        background: Palette.empty-halo;
-    }
+    // Middle of the area between the title bar and the player.
+    property <length> window-center-x: Screen.width / 2;
+    property <length> window-center-y: Size.titlebar-height
+        + (Screen.height - Size.titlebar-height - Size.transport-height) / 2;
 
-    VerticalLayout {
-        alignment: center;
-        padding: Space.xxl;
-        spacing: Space.md;
+    panel := Rectangle {
+        // A fixed width, whatever the texts, so the halo does not move from
+        // one view to the next. It only shrinks when the view is narrower.
+        width: min(Size.empty-state-width, root.width);
+        height: max(Size.empty-state-height, content.preferred-height);
+        // On the window's center, but never out of the view.
+        x: max(0, min(root.width - self.width,
+            root.window-center-x - root.absolute-position.x - self.width / 2));
+        y: max(0, min(root.height - self.height,
+            root.window-center-y - root.absolute-position.y - self.height / 2));
 
-        HorizontalLayout {
+        // Wider and taller than the content so its edge is never seen.
+        Rectangle {
+            width: parent.width * 1.6;
+            height: parent.height * 1.6;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Palette.empty-halo;
+        }
+
+        content := VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: Size.empty-glow;
-                height: Size.empty-glow;
-                background: Palette.empty-glow;
-                Image {
-                    source: root.icon;
-                    width: Size.icon-hero;
-                    height: Size.icon-hero;
-                    colorize: Palette.icon-idle;
+            padding: Space.xxl;
+            spacing: Space.md;
+
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Size.empty-glow;
+                    height: Size.empty-glow;
+                    background: Palette.empty-glow;
+                    Image {
+                        source: root.icon;
+                        width: Size.icon-hero;
+                        height: Size.icon-hero;
+                        colorize: Palette.icon-idle;
+                    }
                 }
             }
-        }
 
-        Text {
-            text: root.title;
-            font-family: Typography.display-family;
-            font-size: Typography.title;
-            font-weight: Typography.semibold;
-            color: Palette.text-primary;
-            horizontal-alignment: center;
-        }
+            Text {
+                text: root.title;
+                font-family: Typography.display-family;
+                font-size: Typography.title;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+                horizontal-alignment: center;
+            }
 
-        Text {
-            text: root.hint;
-            font-size: Typography.body;
-            color: Palette.text-secondary;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
+            Text {
+                text: root.hint;
+                font-size: Typography.body;
+                color: Palette.text-secondary;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
 
-        HorizontalLayout {
-            alignment: center;
-            padding-top: Space.sm;
-            @children
+            HorizontalLayout {
+                alignment: center;
+                padding-top: Space.sm;
+                @children
+            }
         }
     }
 }
