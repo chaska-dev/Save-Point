@@ -303,6 +303,8 @@ export component QueueList inherits Rectangle {
 }
 
 export component QueueView inherits VerticalLayout {
+    callback open-songs();
+
     spacing: Space.lg;
 
     HorizontalLayout {
@@ -329,6 +331,12 @@ export component QueueView inherits VerticalLayout {
                 icon: Icons.queue;
                 title: @tr("Queue is empty");
                 hint: @tr("Add files, or open them with Save Point from the file explorer.");
+                TextButton {
+                    primary: true;
+                    icon: Icons.add;
+                    text: @tr("Add songs");
+                    clicked => { root.open-songs(); }
+                }
             }
         }
     }
