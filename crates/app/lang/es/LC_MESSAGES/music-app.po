@@ -207,6 +207,12 @@ msgstr "Pega el enlace de una playlist de YouTube o YouTube Music"
 msgid "Import from YouTube"
 msgstr "Importar desde YouTube"
 
+msgid "From your computer"
+msgstr "Desde tu computador"
+
+msgid "Pick audio files from any folder. They go to the end of the queue."
+msgstr "Elige archivos de audio de cualquier carpeta. Se agregan al final de la cola."
+
 msgid "Downloads at the best audio quality, with title, artist, album and cover. Songs you already have are skipped."
 msgstr "Descarga con la mejor calidad de audio, con título, artista, álbum y portada. Las canciones que ya tienes se omiten."
 
@@ -333,8 +339,8 @@ msgstr "Vaciar cola"
 msgid "Queue is empty"
 msgstr "La cola está vacía"
 
-msgid "Add files, or open them with Save Point from the file explorer."
-msgstr "Añade archivos o ábrelos con Save Point desde el explorador de archivos."
+msgid "Pick songs from your library, or open files with Save Point from the file explorer."
+msgstr "Elige canciones de tu biblioteca o abre archivos con Save Point desde el explorador de archivos."
 
 msgid "Not available right now"
 msgstr "No disponible ahora"

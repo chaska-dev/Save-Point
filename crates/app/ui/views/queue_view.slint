@@ -307,15 +307,9 @@ export component QueueView inherits VerticalLayout {
 
     spacing: Space.lg;
 
-    HorizontalLayout {
-        spacing: Space.sm;
+    if PlayerState.queue.length > 0: HorizontalLayout {
         alignment: start;
         TextButton {
-            icon: Icons.add;
-            text: @tr("Add files");
-            clicked => { PlayerState.add-files(); }
-        }
-        if PlayerState.queue.length > 0: TextButton {
             icon: Icons.trash;
             text: @tr("Clear queue");
             clicked => { PlayerState.clear-queue(); }
@@ -326,7 +320,7 @@ export component QueueView inherits VerticalLayout {
         vertical-stretch: 1;
         icon: Icons.queue;
         title: @tr("Queue is empty");
-        hint: @tr("Add files, or open them with Save Point from the file explorer.");
+        hint: @tr("Pick songs from your library, or open files with Save Point from the file explorer.");
         TextButton {
             primary: true;
             icon: Icons.add;
