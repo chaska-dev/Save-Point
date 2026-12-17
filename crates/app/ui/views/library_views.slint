@@ -13,20 +13,16 @@ import { ScrollBar, ScrollFade } from "../components/scroll_bar.slint";
 import { ImportState, ImportPhase } from "../import_state.slint";
 import { ProgressBar, Counter } from "import_view.slint";
 
-// Centered empty state; actions go in as children.
+// Empty state filling the view; actions go in as children.
 export component LibraryEmpty inherits HorizontalLayout {
     in property <image> icon;
     in property <string> title;
     in property <string> hint;
-    alignment: center;
-    VerticalLayout {
-        alignment: center;
-        EmptyState {
-            icon: root.icon;
-            title: root.title;
-            hint: root.hint;
-            @children
-        }
+    EmptyState {
+        icon: root.icon;
+        title: root.title;
+        hint: root.hint;
+        @children
     }
 }
 
