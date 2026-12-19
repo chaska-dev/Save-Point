@@ -234,6 +234,18 @@ msgstr "Falta: {}. Instálalo y vuelve a comprobar."
 msgid "Check again"
 msgstr "Comprobar de nuevo"
 
+msgid "YouTube refused the downloads. Your copy of yt-dlp is probably out of date."
+msgstr "YouTube rechazó las descargas. Probablemente tu yt-dlp está desactualizado."
+
+msgid "Repair updates yt-dlp and installs Deno, the helper it needs for YouTube."
+msgstr "Reparar actualiza yt-dlp e instala Deno, el complemento que necesita para YouTube."
+
+msgid "Repair now"
+msgstr "Reparar ahora"
+
+msgid "Repairing…"
+msgstr "Reparando…"
+
 msgid "Only download music you have the right to keep."
 msgstr "Descarga solo música que tengas derecho a conservar."
 

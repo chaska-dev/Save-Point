@@ -35,9 +35,16 @@ export global ImportState {
     in-out property <int> skipped-count;
     in-out property <int> failed-count;
     in-out property <[ImportRow]> results;
+    // YouTube refused most downloads (HTTP 403): offer the repair.
+    in-out property <bool> needs-repair;
+    // The repair (update yt-dlp, install Deno) is running.
+    in-out property <bool> repairing;
+    // Current repair step, or why it failed.
+    in-out property <string> repair-message;
 
     callback start(string);
     callback cancel();
     callback choose-folder();
     callback check-tools();
+    callback repair();
 }

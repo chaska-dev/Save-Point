@@ -1,5 +1,6 @@
 //! Finds the external programs the importer drives (yt-dlp, ffmpeg).
-//! Nothing is downloaded or installed by the app itself.
+//! Nothing is downloaded or installed here; see `repair` for the one
+//! user-started exception.
 
 use std::path::{Path, PathBuf};
 
@@ -8,6 +9,10 @@ pub const YTDLP: &str = "yt-dlp";
 
 /// Program name of the audio/thumbnail post-processor.
 pub const FFMPEG: &str = "ffmpeg";
+
+/// JavaScript runtime recent yt-dlp versions need for YouTube. Optional:
+/// handed to yt-dlp when present.
+pub const DENO: &str = "deno";
 
 /// Command the user can run to install yt-dlp on Windows.
 pub const YTDLP_INSTALL_HINT: &str = "winget install yt-dlp.yt-dlp";

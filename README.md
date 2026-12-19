@@ -62,9 +62,9 @@ has the same player plus a "Now playing" overlay for OBS.
 1. Open the [**latest release**](../../releases/latest).
 2. Download `SavePoint-<version>-setup.exe`.
 3. Run it and follow the steps. It installs for your user only, so it does
-   not ask for administrator rights. It also installs the two free programs
-   the YouTube import needs (`yt-dlp` and `ffmpeg`) with `winget`, which can
-   take a few minutes.
+   not ask for administrator rights. It also installs the free programs
+   the YouTube import needs (`yt-dlp`, `ffmpeg` and `Deno`) with `winget`,
+   which can take a few minutes.
 
 > **Windows SmartScreen or antivirus warnings.** The installer is not code
 > signed yet, so Windows may show "Windows protected your PC" the first time:
@@ -174,9 +174,10 @@ songs: it keeps the best available audio without re-encoding it, cleans up
 titles and tags, adds a square cover, keeps the original order and skips
 songs you already have.
 
-This uses two free external programs, `yt-dlp` and `ffmpeg`. The installer
-sets them up for you with `winget`; versions you already have are left
-alone. If that step failed (for example without internet while
+This uses three free external programs: `yt-dlp`, `ffmpeg` and `Deno`
+(the JavaScript runtime recent `yt-dlp` versions need to read YouTube). The
+installer sets them up for you with `winget` and updates a `yt-dlp` you
+already have. If that step failed (for example without internet while
 installing), the Import section says what is missing, and you can install
 them from a terminal (PowerShell):
 
@@ -187,6 +188,15 @@ winget install yt-dlp.yt-dlp
 ```powershell
 winget install Gyan.FFmpeg
 ```
+
+```powershell
+winget install DenoLand.Deno
+```
+
+YouTube changes its protection every few weeks, and an old `yt-dlp` then
+fails every download with `HTTP Error 403: Forbidden`. When that happens,
+the Import section offers **Repair now**, which updates `yt-dlp` and
+installs `Deno` if it is missing.
 
 The app finds them on its own. If they live in an unusual folder, set their
 paths in `config.toml` (`ytdlp_path` and `ffmpeg_path`, in the `[import]`

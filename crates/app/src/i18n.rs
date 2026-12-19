@@ -153,6 +153,12 @@ fn spanish(text: &str) -> Option<&'static str> {
         "{}: {} to download, {} already here" => "{}: {} por descargar, {} ya están aquí",
         "Downloading {} of {}: {}" => "Descargando {} de {}: {}",
         "Blocked video, looking for another copy: {}" => "Video bloqueado, buscando otra copia: {}",
+        "Updating yt-dlp…" => "Actualizando yt-dlp…",
+        "Installing Deno… this can take a minute" => "Instalando Deno… puede tardar un minuto",
+        "Could not repair: {}" => "No se pudo reparar: {}",
+        "Repaired. Press Download to try again." => {
+            "Reparado. Presiona Descargar para intentarlo de nuevo."
+        }
         "Download failed" => "Falló la descarga",
         "Nothing to import." => "Nada que importar.",
         "An import is already running." => "Ya hay una importación en curso.",

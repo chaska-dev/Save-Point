@@ -86,16 +86,20 @@ installer-mode = "currentUser"
 installer-icon = "assets/app-icon.ico"
 compression = "lzma"
 languages = ["English", "Spanish"]
-# Before installing the app, fetch the two free programs the YouTube import
-# drives (yt-dlp and ffmpeg) with winget, so nobody has to open a terminal.
+# Before installing the app, fetch the free programs the YouTube import
+# drives (yt-dlp, ffmpeg and Deno, the JavaScript runtime yt-dlp needs for
+# YouTube) with winget, so nobody has to open a terminal. A yt-dlp that is
+# already there is updated instead: an old one gets HTTP 403 from YouTube.
 # Only on a first install or a manual one: an update started from the app
-# (`/P`) skips them, and so does a tool that is already there. winget can
+# (`/P`) skips this step, and so does a tool that is already there. winget can
 # take minutes or stall, so each run is also cut off after five minutes.
 # Best effort: a missing winget, no network or a failure only logs a line;
 # the app installs anyway and Import explains what is missing.
 preinstall-section = '''
-LangString toolsIntro ${LANG_ENGLISH} "Installing yt-dlp and ffmpeg for YouTube import (this can take a few minutes)..."
-LangString toolsIntro ${LANG_SPANISH} "Instalando yt-dlp y ffmpeg para importar desde YouTube (puede tardar unos minutos)..."
+LangString toolsIntro ${LANG_ENGLISH} "Installing yt-dlp, ffmpeg and Deno for YouTube import (this can take a few minutes)..."
+LangString toolsIntro ${LANG_SPANISH} "Instalando yt-dlp, ffmpeg y Deno para importar desde YouTube (puede tardar unos minutos)..."
+LangString toolsUpdate ${LANG_ENGLISH} "Updating yt-dlp..."
+LangString toolsUpdate ${LANG_SPANISH} "Actualizando yt-dlp..."
 LangString toolsDone ${LANG_ENGLISH} "winget finished with code"
 LangString toolsDone ${LANG_SPANISH} "winget termino con codigo"
 LangString toolsFound ${LANG_ENGLISH} "already installed"
@@ -132,18 +136,42 @@ SectionEnd
 Section ImportTools
   StrCmp $PassiveMode "1" tools_done 0
 
-  IfFileExists "$LOCALAPPDATA\Microsoft\WinGet\Links\yt-dlp.exe" ytdlp_found 0
+  ; yt-dlp from winget is upgraded with winget; one found elsewhere on
+  ; PATH updates itself.
+  IfFileExists "$LOCALAPPDATA\Microsoft\WinGet\Links\yt-dlp.exe" ytdlp_winget 0
   nsExec::Exec 'cmd /c where /q yt-dlp'
   Pop $0
-  StrCmp $0 "0" ytdlp_found 0
+  StrCmp $0 "0" ytdlp_path 0
   DetailPrint "$(toolsIntro)"
   nsExec::ExecToLog /TIMEOUT=300000 'winget install --id yt-dlp.yt-dlp --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
   Pop $0
   DetailPrint "yt-dlp: $(toolsDone) $0"
   Goto ytdlp_done
-  ytdlp_found:
-    DetailPrint "yt-dlp: $(toolsFound)"
+  ytdlp_winget:
+    DetailPrint "$(toolsUpdate)"
+    nsExec::ExecToLog /TIMEOUT=300000 'winget upgrade --id yt-dlp.yt-dlp --exact --source winget --silent --accept-package-agreements --accept-source-agreements'
+    Pop $0
+    DetailPrint "yt-dlp: $(toolsDone) $0"
+    Goto ytdlp_done
+  ytdlp_path:
+    DetailPrint "$(toolsUpdate)"
+    nsExec::ExecToLog /TIMEOUT=300000 'cmd /c yt-dlp -U'
+    Pop $0
+    DetailPrint "yt-dlp -U: $0"
   ytdlp_done:
+
+  IfFileExists "$LOCALAPPDATA\Microsoft\WinGet\Links\deno.exe" deno_found 0
+  nsExec::Exec 'cmd /c where /q deno'
+  Pop $0
+  StrCmp $0 "0" deno_found 0
+  DetailPrint "$(toolsIntro)"
+  nsExec::ExecToLog /TIMEOUT=300000 'winget install --id DenoLand.Deno --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements'
+  Pop $0
+  DetailPrint "Deno: $(toolsDone) $0"
+  Goto deno_done
+  deno_found:
+    DetailPrint "Deno: $(toolsFound)"
+  deno_done:
 
   IfFileExists "$LOCALAPPDATA\Microsoft\WinGet\Links\ffmpeg.exe" ffmpeg_found 0
   nsExec::Exec 'cmd /c where /q ffmpeg'
