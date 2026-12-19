@@ -301,6 +301,43 @@ export component ImportView inherits VerticalLayout {
                 dot: Palette.danger;
             }
         }
+        if ImportState.needs-repair: Rectangle {
+            border-radius: Radius.medium;
+            border-width: Size.border;
+            border-color: Palette.error-border;
+            HorizontalLayout {
+                padding: Space.lg;
+                spacing: Space.lg;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Space.xs;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: @tr("YouTube refused the downloads. Your copy of yt-dlp is probably out of date.");
+                        font-size: Typography.body;
+                        color: Palette.text-primary;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: ImportState.repair-message != "" ? ImportState.repair-message
+                            : @tr("Repair updates yt-dlp and installs Deno, the helper it needs for YouTube.");
+                        font-size: Typography.caption;
+                        color: Palette.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    TextButton {
+                        primary: true;
+                        icon: Icons.refresh;
+                        text: ImportState.repairing ? @tr("Repairing…") : @tr("Repair now");
+                        enabled: !ImportState.repairing;
+                        clicked => { ImportState.repair(); }
+                    }
+                }
+            }
+        }
         Rectangle {
             vertical-stretch: 1;
             results-list := ListView {

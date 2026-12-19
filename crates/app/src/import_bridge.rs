@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use music_core::Config;
-use music_core::importer::tools::{self, FFMPEG, YTDLP, YTDLP_INSTALL_HINT};
+use music_core::importer::repair::{self, RepairStep};
+use music_core::importer::tools::{self, DENO, FFMPEG, YTDLP, YTDLP_INSTALL_HINT};
 use music_core::importer::{
     ImportEvent, ImportHandle, ImportRequest, ImportSummary, SkipReason, SkippedEntry, Source,
     start_import,
@@ -85,8 +86,10 @@ impl ImportBridge {
         state.on_cancel(move || call(&w, |b| b.cancel()));
         let w = weak.clone();
         state.on_choose_folder(move || call(&w, |b| b.choose_folder()));
-        let w = weak;
+        let w = weak.clone();
         state.on_check_tools(move || call(&w, |b| b.check_tools()));
+        let w = weak;
+        state.on_repair(move || call(&w, |b| b.repair()));
 
         IMPORT.with(|cell| *cell.borrow_mut() = Some(bridge.clone()));
         bridge
@@ -206,6 +209,7 @@ impl ImportBridge {
             url: url.to_string(),
             ytdlp,
             ffmpeg,
+            deno: tools::find_tool(DENO, None),
             dest_dir,
             archive_file: self.archive_file.clone(),
             library: known,
@@ -222,6 +226,7 @@ impl ImportBridge {
                 state.set_skipped_count(0);
                 state.set_failed_count(0);
                 state.set_progress(-1.0);
+                state.set_needs_repair(false);
                 state.set_phase(ImportPhase::Listing);
                 state.set_status(tr("Reading the playlist…").into());
             }
@@ -239,6 +244,69 @@ impl ImportBridge {
                 window
                     .global::<ImportState>()
                     .set_status(tr("Cancelling…").into());
+            }
+        }
+    }
+
+    /// Updates yt-dlp and installs Deno on a worker thread, after YouTube
+    /// refused the downloads. The thread ends with the repair.
+    fn repair(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let state = window.global::<ImportState>();
+        if state.get_repairing() || self.job.borrow().is_some() {
+            return;
+        }
+        let ytdlp = self.tools.borrow().as_ref().map(|(ytdlp, _)| ytdlp.clone());
+        let Some(ytdlp) = ytdlp else {
+            self.check_tools();
+            return;
+        };
+        state.set_repairing(true);
+        state.set_repair_message(repair_step_label(RepairStep::UpdatingYtdlp));
+        let spawned = std::thread::Builder::new()
+            .name("repair".into())
+            .spawn(move || {
+                let result = repair::repair(&ytdlp, |step| {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        with_import(|b| b.on_repair_step(step));
+                    });
+                });
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_import(|b| b.on_repaired(result));
+                });
+            });
+        if let Err(e) = spawned {
+            state.set_repairing(false);
+            state.set_repair_message(trf("Could not repair: {}", &[&e]).into());
+        }
+    }
+
+    fn on_repair_step(&self, step: RepairStep) {
+        if let Some(window) = self.window.upgrade() {
+            window
+                .global::<ImportState>()
+                .set_repair_message(repair_step_label(step));
+        }
+    }
+
+    fn on_repaired(&self, result: Result<repair::RepairReport, String>) {
+        self.check_tools();
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let state = window.global::<ImportState>();
+        state.set_repairing(false);
+        match result {
+            Ok(_) => {
+                state.set_needs_repair(false);
+                state.set_repair_message("".into());
+                state.set_status(tr("Repaired. Press Download to try again.").into());
+            }
+            Err(e) => {
+                log::warn!("repair failed: {e}");
+                state.set_repair_message(trf("Could not repair: {}", &[&e]).into());
             }
         }
     }
@@ -348,13 +416,18 @@ impl ImportBridge {
                 library.include_folder(&folder);
             }
         }
+        // Most downloads refused: offer the repair, and keep the link so
+        // the import can run again right after it.
+        let blocked = summary.downloader_blocked();
+        state.set_needs_repair(blocked);
+        state.set_repair_message("".into());
         state.set_phase(ImportPhase::Finished);
         state.set_status(finished_status(&summary).into());
         if summary.error.is_none() && self.results.row_count() == 0 {
             state.set_status(tr("Nothing to import.").into());
         }
         // Keep the link after errors or a cancel so the import can resume.
-        if summary.error.is_none() && !summary.cancelled {
+        if summary.error.is_none() && !summary.cancelled && !blocked {
             state.set_url("".into());
         }
     }
@@ -404,6 +477,14 @@ fn saved_detail(artist: Option<String>, alternative: Option<Source>) -> String {
         Some(artist) => format!("{artist} · {origin}"),
         None => capitalized.to_string(),
     }
+}
+
+fn repair_step_label(step: RepairStep) -> slint::SharedString {
+    match step {
+        RepairStep::UpdatingYtdlp => tr("Updating yt-dlp…"),
+        RepairStep::InstallingDeno => tr("Installing Deno… this can take a minute"),
+    }
+    .into()
 }
 
 fn skipped_row(skipped: &SkippedEntry) -> ImportRow {

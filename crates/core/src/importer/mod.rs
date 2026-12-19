@@ -15,6 +15,7 @@ pub mod alternatives;
 pub mod names;
 pub mod plan;
 pub mod protocol;
+pub mod repair;
 pub mod tagging;
 pub mod tools;
 
@@ -75,6 +76,10 @@ pub struct ImportRequest {
     pub url: String,
     pub ytdlp: PathBuf,
     pub ffmpeg: PathBuf,
+    /// JavaScript runtime yt-dlp uses for YouTube, when installed. Its
+    /// folder is put first on yt-dlp's `PATH`, so a Deno installed while
+    /// the app runs is found too.
+    pub deno: Option<PathBuf>,
     pub dest_dir: PathBuf,
     /// yt-dlp download archive: IDs of every video imported so far.
     pub archive_file: PathBuf,
@@ -171,6 +176,32 @@ pub struct ImportSummary {
     pub error: Option<String>,
 }
 
+impl ImportSummary {
+    /// Songs YouTube refused with HTTP 403.
+    pub fn forbidden(&self) -> usize {
+        self.failed
+            .iter()
+            .filter(|f| f.message.contains(HTTP_FORBIDDEN))
+            .count()
+    }
+
+    /// YouTube refused most downloads (HTTP 403): yt-dlp is most likely out
+    /// of date or missing the JavaScript runtime, and a repair should help.
+    /// A few refusals among many saved songs are throttling, not this.
+    pub fn downloader_blocked(&self) -> bool {
+        if self
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains(HTTP_FORBIDDEN))
+        {
+            return true;
+        }
+        let forbidden = self.forbidden();
+        let attempted = self.downloaded.len() + self.failed.len();
+        forbidden > 0 && forbidden * 2 >= attempted
+    }
+}
+
 /// A running import. Dropping it cancels the import and waits for the
 /// worker to stop.
 pub struct ImportHandle {
@@ -228,8 +259,8 @@ fn run_import(
     on_event(ImportEvent::Listing);
     let mut entries = Vec::new();
     let mut last_error = None;
-    let listing = run_process(
-        &request.ytdlp,
+    let listing = run_ytdlp(
+        request,
         &list_args(&request.url),
         cancel,
         |line| match line {
@@ -324,7 +355,7 @@ fn download(
     let total = plan.to_download.len();
     let mut downloads = Downloads::new(&plan.to_download, request.dest_dir.join(&folder));
     let args = download_args(request, &batch_file, &folder, total);
-    let download = run_process(&request.ytdlp, &args, cancel, |line| {
+    let download = run_ytdlp(request, &args, cancel, |line| {
         downloads.handle(line, None, summary, on_event);
     });
 
@@ -661,7 +692,7 @@ fn try_source<'a>(
     };
     let target = alternatives::search_target(&alternatives::search_query(entry), source);
     let mut results = Vec::new();
-    let search = run_process(&request.ytdlp, &search_args(&target), cancel, |line| {
+    let search = run_ytdlp(request, &search_args(&target), cancel, |line| {
         if let Line::Entry(result) = line {
             results.push(result);
         }
@@ -702,7 +733,7 @@ fn try_source<'a>(
     let args = alternative_args(request, batch_file, folder, entry.duration_secs);
     for _ in 0..ALTERNATIVE_ATTEMPTS {
         downloads.alternative_error = None;
-        let download = run_process(&request.ytdlp, &args, cancel, |line| {
+        let download = run_ytdlp(request, &args, cancel, |line| {
             downloads.handle(line, Some(source), summary, on_event);
         });
         if matches!(download, Err(RunError::Cancelled)) {
@@ -1057,15 +1088,19 @@ enum RunError {
     Spawn(String),
 }
 
-/// Runs a program, feeding every understood output line (stdout and stderr)
+/// Runs yt-dlp, feeding every understood output line (stdout and stderr)
 /// to `on_line`, until it exits or `cancel` is set (then it is killed).
-fn run_process(
-    program: &Path,
+fn run_ytdlp(
+    request: &ImportRequest,
     args: &[String],
     cancel: &AtomicBool,
     mut on_line: impl FnMut(Line),
 ) -> Result<ExitStatus, RunError> {
+    let program = &request.ytdlp;
     let mut command = Command::new(program);
+    if let Some(path) = request.deno.as_deref().and_then(path_with_deno) {
+        command.env("PATH", path);
+    }
     command
         .args(args)
         .stdin(Stdio::null())
@@ -1099,6 +1134,13 @@ fn run_process(
     child
         .wait()
         .map_err(|e| RunError::Spawn(format!("{} failed: {e}", program.display())))
+}
+
+/// This process's `PATH` with the folder of `deno` first.
+fn path_with_deno(deno: &Path) -> Option<std::ffi::OsString> {
+    let folder = deno.parent()?.to_path_buf();
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest))).ok()
 }
 
 /// Delivers lines until both pipes close; `Err` means cancelled.
@@ -1168,11 +1210,58 @@ mod tests {
             url: "https://www.youtube.com/playlist?list=PL1".into(),
             ytdlp: dir.join("yt-dlp.exe"),
             ffmpeg: dir.join("ffmpeg").join("bin").join("ffmpeg.exe"),
+            deno: None,
             dest_dir: dir.join("Imports"),
             archive_file: dir.join("archive.txt"),
             library: Vec::new(),
             known_videos: HashMap::new(),
         }
+    }
+
+    fn failure(message: &str) -> FailedEntry {
+        FailedEntry {
+            title: String::new(),
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn mostly_forbidden_downloads_mean_a_blocked_downloader() {
+        let forbidden = "unable to download video data: HTTP Error 403: Forbidden";
+        let all_blocked = ImportSummary {
+            failed: vec![failure(forbidden); 54],
+            ..ImportSummary::default()
+        };
+        assert_eq!(all_blocked.forbidden(), 54);
+        assert!(all_blocked.downloader_blocked());
+
+        let throttled = ImportSummary {
+            downloaded: vec!["a".into(); 20],
+            failed: vec![failure(forbidden), failure("Video unavailable")],
+            ..ImportSummary::default()
+        };
+        assert!(!throttled.downloader_blocked());
+
+        let other_errors = ImportSummary {
+            failed: vec![failure("Video unavailable"); 3],
+            ..ImportSummary::default()
+        };
+        assert!(!other_errors.downloader_blocked());
+        assert!(!ImportSummary::default().downloader_blocked());
+
+        let listing_refused = ImportSummary {
+            error: Some("ERROR: HTTP Error 403: Forbidden".into()),
+            ..ImportSummary::default()
+        };
+        assert!(listing_refused.downloader_blocked());
+    }
+
+    #[test]
+    fn deno_folder_goes_first_on_path() {
+        let deno = Path::new("C:/tools/deno/deno.exe");
+        let path = path_with_deno(deno).expect("path");
+        let first = std::env::split_paths(&path).next().expect("first");
+        assert_eq!(first, Path::new("C:/tools/deno"));
     }
 
     #[test]

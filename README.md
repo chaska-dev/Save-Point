@@ -169,8 +169,9 @@ Requires 64-bit Windows 10 or 11. To update, press **Check for updates** in
 
 The **Import** section turns a YouTube or YouTube Music playlist into local
 songs, with the best audio, clean tags and a cover, skipping songs you
-already have. It uses `yt-dlp` and `ffmpeg`, which the installer sets up.
-If they are missing, install them in PowerShell:
+already have. It uses `yt-dlp`, `ffmpeg` and `Deno` (the JavaScript runtime
+`yt-dlp` needs for YouTube), which the installer sets up. If they are
+missing, install them in PowerShell:
 
 ```powershell
 winget install yt-dlp.yt-dlp
@@ -179,6 +180,14 @@ winget install yt-dlp.yt-dlp
 ```powershell
 winget install Gyan.FFmpeg
 ```
+
+```powershell
+winget install DenoLand.Deno
+```
+
+YouTube changes its protection every few weeks, and an old `yt-dlp` then
+fails every download with `HTTP Error 403: Forbidden`. The Import section
+then offers **Repair now**, which updates `yt-dlp` and installs `Deno`.
 
 The app never streams: everything it plays is a file on your PC. Only
 import content you have the right to download.
