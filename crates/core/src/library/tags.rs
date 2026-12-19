@@ -89,6 +89,31 @@ pub fn write_text_tag(path: &Path, field: TextField, value: &str) -> Result<(), 
         .map_err(error)
 }
 
+/// Removes the album, album artist and track number from every tag of the
+/// file. Used once on songs imported with their playlist's name as album.
+pub fn clear_album_tags(path: &Path) -> Result<(), LibraryError> {
+    fn error(e: impl std::fmt::Display) -> LibraryError {
+        LibraryError::TagWrite(e.to_string())
+    }
+    let mut tagged = Probe::open(path)
+        .map_err(error)?
+        .options(ParseOptions::new().read_cover_art(true))
+        .read()
+        .map_err(error)?;
+    let kinds: Vec<_> = tagged.tags().iter().map(Tag::tag_type).collect();
+    for kind in kinds {
+        if let Some(tag) = tagged.tag_mut(kind) {
+            tag.remove_album();
+            tag.remove_key(ItemKey::AlbumArtist);
+            tag.remove_track();
+            tag.remove_track_total();
+        }
+    }
+    tagged
+        .save_to_path(path, WriteOptions::default())
+        .map_err(error)
+}
+
 /// Fills fields that are still empty from `tag`.
 fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     fill(&mut tags.title, tag.title().as_deref());

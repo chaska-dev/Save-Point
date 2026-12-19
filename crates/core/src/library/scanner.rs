@@ -18,10 +18,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
-use super::covers::{cover_file_name, find_folder_image, write_thumbnail};
-use super::tags::{TrackTags, read_tags};
+use super::covers::{cover_file_name, find_folder_image, picture_cover_name, write_thumbnail};
+use super::tags::{TrackTags, clear_album_tags, read_tags};
 use super::{LibraryError, db};
 use crate::model::{file_title, is_supported_audio};
 
@@ -104,6 +104,9 @@ pub(crate) fn scan_with_connection(
         done: 0,
         total: 0,
     });
+    if let Err(e) = clear_playlist_albums(connection) {
+        log::warn!("cannot clear playlist albums: {e}");
+    }
 
     // 1. Discover.
     let available_roots: Vec<&PathBuf> = folders.iter().filter(|f| f.is_dir()).collect();
@@ -245,6 +248,92 @@ pub(crate) fn scan_with_connection(
     Ok(report)
 }
 
+/// Marks [`clear_playlist_albums`] as done in `session_values`.
+const PLAYLIST_ALBUMS_CLEARED: &str = "playlist_albums_cleared";
+
+/// Removes the album tag older imports gave songs without an album of their
+/// own: the playlist's name, with the playlist position as track number.
+/// Those songs all looked like one album and shared one cover. Runs once.
+///
+/// Only imported files qualify (recorded as imported, or named the way the
+/// importer names files, for imports older than that record), and only
+/// while the album still matches the folder the playlist was saved in and
+/// a track number is set, so a real album (YouTube Music gives no track
+/// number) or one the user renamed is left alone. Changed files are read
+/// again by the scan that follows.
+fn clear_playlist_albums(connection: &Connection) -> Result<usize, LibraryError> {
+    let done: Option<String> = connection
+        .query_row(
+            "SELECT value FROM session_values WHERE key = ?1",
+            [PLAYLIST_ALBUMS_CLEARED],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let candidates: Vec<(String, String)> = connection
+        .prepare(
+            "SELECT t.path, t.album, \
+                    EXISTS (SELECT 1 FROM imported_videos AS v WHERE v.path = t.path) \
+             FROM tracks AS t \
+             WHERE t.album <> '' AND t.track_no IS NOT NULL",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .filter_map(|row: rusqlite::Result<(String, String, bool)>| match row {
+            Ok((path, album, recorded)) => {
+                (recorded || has_video_id_suffix(Path::new(&path))).then_some(Ok((path, album)))
+            }
+            Err(e) => Some(Err(e)),
+        })
+        .collect::<Result<_, _>>()?;
+    let mut cleared = 0;
+    for (path, album) in candidates {
+        let path = Path::new(&path);
+        if !album_is_playlist_folder(path, &album) {
+            continue;
+        }
+        match clear_album_tags(path) {
+            Ok(()) => cleared += 1,
+            Err(e) => log::warn!("cannot clear album of {}: {e}", path.display()),
+        }
+    }
+    connection.execute(
+        "INSERT OR REPLACE INTO session_values (key, value) VALUES (?1, '1')",
+        [PLAYLIST_ALBUMS_CLEARED],
+    )?;
+    if cleared > 0 {
+        log::info!("cleared the playlist album of {cleared} imported songs");
+    }
+    Ok(cleared)
+}
+
+/// File named the way the importer saves songs: `Title [<video id>].ext`,
+/// where a YouTube video ID is 11 letters, digits, `-` or `_`.
+fn has_video_id_suffix(path: &Path) -> bool {
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let Some(inner) = stem.strip_suffix(']') else {
+        return false;
+    };
+    let Some((_, id)) = inner.rsplit_once(" [") else {
+        return false;
+    };
+    id.len() == 11
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The file sits in the folder an import named after `album`.
+fn album_is_playlist_folder(path: &Path, album: &str) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .is_some_and(|folder| folder.eq_ignore_ascii_case(&crate::importer::folder_name(album)))
+}
+
 /// Gives tracks without a cover the cover of another track of the same
 /// album (embedded art is often present on only one track).
 fn share_album_covers(connection: &Connection) -> Result<(), LibraryError> {
@@ -277,14 +366,24 @@ fn read_one(
         }
     };
 
-    let (album_artist, album) = album_identity(&tags);
-    let name = cover_file_name(&album_artist, &album);
+    // An embedded picture is cached under its own bytes, so songs that
+    // share an album tag but carry different art (a playlist imported as
+    // one "album") each keep theirs, while an album whose tracks embed the
+    // same image still stores it once. Without a picture, the album's
+    // folder image is used.
     let picture = tags.picture.take();
+    let name = match picture.as_deref() {
+        Some(data) => picture_cover_name(data),
+        None => {
+            let (album_artist, album) = album_identity(&tags);
+            cover_file_name(&album_artist, &album)
+        }
+    };
 
-    // Once an album has a cover, later tracks reuse it. A track without
-    // artwork does not block a later track that has some; albums whose
-    // tracks were read before their cover existed are fixed up at the end
-    // of the scan (`share_album_covers`).
+    // Once a cover file exists, later tracks reuse it. A track without
+    // artwork does not block a later track that has some; tracks left
+    // without a cover get one from their album at the end of the scan
+    // (`share_album_covers`).
     let dest = covers_dir.join(&name);
     let known = lock(covers_done).get(&name).copied();
     let has_cover = match known {
@@ -500,6 +599,27 @@ mod tests {
         std::fs::create_dir_all(dest.parent().expect("parent")).expect("dir");
         std::fs::copy(source, &dest).expect("copy");
         dest
+    }
+
+    #[test]
+    fn playlist_albums_match_their_import_folder() {
+        let song = Path::new("C:/Music/Imports/Stremeando 2026/Song [id].opus");
+        assert!(album_is_playlist_folder(song, "Stremeando 2026"));
+        assert!(album_is_playlist_folder(song, "stremeando  2026"));
+        assert!(!album_is_playlist_folder(song, "Marine Ch."));
+        let odd = Path::new("C:/Music/Imports/Rap Hits/Song [id].opus");
+        assert!(album_is_playlist_folder(odd, "Rap: Hits"));
+    }
+
+    #[test]
+    fn imported_file_names_are_recognized() {
+        assert!(has_video_id_suffix(Path::new(
+            "D/Joji - COME THRU (Official Audio) [7QrEkeXZJLg].opus"
+        )));
+        assert!(has_video_id_suffix(Path::new("D/Song [-1mgA2wKQF8].m4a")));
+        assert!(!has_video_id_suffix(Path::new("D/Song [Live].mp3")));
+        assert!(!has_video_id_suffix(Path::new("D/01 Song.flac")));
+        assert!(!has_video_id_suffix(Path::new("D/Song [7QrEkeXZJL!].opus")));
     }
 
     fn run(fixture: &Fixture, folders: &[PathBuf]) -> ScanReport {

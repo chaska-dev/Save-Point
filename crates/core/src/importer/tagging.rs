@@ -66,8 +66,10 @@ pub fn album_artists<'a>(
 ///
 /// YouTube Music credits (artist + track) win; otherwise the video title is
 /// parsed (`Artist - Song`, `ARTIST 'Song'`), and the channel is the last
-/// resort for the artist. The playlist name stands in for a missing album,
-/// with the playlist position as track number.
+/// resort for the artist. Songs without a YouTube Music album get no album:
+/// the imported playlist already keeps them together, in order, and a
+/// playlist name used as album made every song of the playlist share one
+/// cover in the library.
 pub fn resolve_tags(file: &DownloadedFile, entry: Option<&PlaylistEntry>) -> ResolvedTags {
     let video_title = if file.title.is_empty() {
         entry.map(|e| e.title.clone()).unwrap_or_default()
@@ -94,16 +96,7 @@ pub fn resolve_tags(file: &DownloadedFile, entry: Option<&PlaylistEntry>) -> Res
         }
     };
 
-    let playlist_title = entry.and_then(|e| e.playlist_title.clone());
-    let (album, track_no) = match &file.album {
-        Some(album) => (Some(album.clone()), None),
-        None => (
-            playlist_title.clone(),
-            playlist_title
-                .as_ref()
-                .and_then(|_| entry.and_then(|e| e.playlist_index)),
-        ),
-    };
+    let (album, track_no) = (file.album.clone(), None);
 
     ResolvedTags {
         title,
@@ -304,15 +297,15 @@ mod tests {
     }
 
     #[test]
-    fn plain_videos_are_parsed_and_use_playlist_as_album() {
+    fn plain_videos_are_parsed_without_album() {
         let tags = resolve_tags(
             &file("Eminem - Mockingbird (Official Music Video)"),
             Some(&entry_in("Rap", 12)),
         );
         assert_eq!(tags.title, "Mockingbird");
         assert_eq!(tags.artist.as_deref(), Some("Eminem"));
-        assert_eq!(tags.album.as_deref(), Some("Rap"));
-        assert_eq!(tags.track_no, Some(12));
+        assert_eq!(tags.album, None);
+        assert_eq!(tags.track_no, None);
     }
 
     #[test]
@@ -382,6 +375,33 @@ mod tests {
         let mut decoder = crate::audio::decoder::TrackDecoder::open(&path).expect("open");
         let mut out = Vec::new();
         assert!(decoder.next_chunk(&mut out).expect("decode").is_some());
+    }
+
+    /// Older imports wrote the playlist as album; clearing it must keep the
+    /// rest of the tags and the cover.
+    fn assert_album_cleared(name: &str) {
+        let path = fixture_copy(name, "clear-album");
+        embed_cover(&path);
+        write_tags(&path, &sample_tags()).expect("write");
+        crate::library::tags::clear_album_tags(&path).expect("clear");
+
+        let read = crate::library::tags::read_tags(&path, true).expect("read");
+        assert_eq!(read.album, None, "album kept in {name}");
+        assert_eq!(read.album_artist, None, "album artist kept in {name}");
+        assert_eq!(read.track_no, None, "track number kept in {name}");
+        assert_eq!(read.title.as_deref(), Some("Hype Boy"));
+        assert_eq!(read.artist.as_deref(), Some("NewJeans"));
+        assert!(read.picture.is_some(), "cover lost in {name}");
+    }
+
+    #[test]
+    fn opus_album_is_cleared_and_cover_kept() {
+        assert_album_cleared("tone.opus");
+    }
+
+    #[test]
+    fn m4a_album_is_cleared_and_cover_kept() {
+        assert_album_cleared("tone.m4a");
     }
 
     #[test]
