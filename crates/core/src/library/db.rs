@@ -113,6 +113,11 @@ const MIGRATIONS: &[&str] = &[
         path     TEXT    NOT NULL UNIQUE
     );
     "#,
+    // v6: covers are cached per embedded picture instead of per album. Every
+    // file is read again once, on the next scan, to pick up its own cover.
+    r#"
+    UPDATE tracks SET mtime = -1;
+    "#,
 ];
 
 /// Opens (creating if needed) and migrates the library database.

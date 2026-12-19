@@ -1,8 +1,9 @@
 //! Album cover thumbnails cached on disk.
 //!
-//! Covers are stored once per album as small square JPEGs, so the UI never
-//! decodes full-size embedded artwork and memory stays flat no matter how
-//! large the library is.
+//! Covers are stored once per distinct image as small square JPEGs, so the
+//! UI never decodes full-size embedded artwork and memory stays flat no
+//! matter how large the library is. Tracks of an album that embed the same
+//! picture share one file; tracks with their own picture keep it.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -28,18 +29,29 @@ const FOLDER_IMAGE_STEMS: &[&str] = &["cover", "folder", "front", "album", "albu
 const FOLDER_IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
 
 /// Stable cache file name for an album (FNV-1a over the lowercase key).
+/// Used for artwork that belongs to the album as a whole (a folder image).
 pub fn cover_file_name(album_artist: &str, album: &str) -> String {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
     let key = format!(
         "{}\u{1f}{}",
         album_artist.to_lowercase(),
         album.to_lowercase()
     );
-    let hash = key.bytes().fold(OFFSET, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
-    });
-    format!("{hash:016x}.jpg")
+    format!("{:016x}.jpg", fnv1a(key.as_bytes()))
+}
+
+/// Stable cache file name for an embedded picture (FNV-1a over its bytes):
+/// the same image always maps to the same file, different images never
+/// share one.
+pub fn picture_cover_name(data: &[u8]) -> String {
+    format!("img-{:016x}.jpg", fnv1a(data))
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    bytes.iter().fold(OFFSET, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(PRIME)
+    })
 }
 
 /// Decodes `data`, crops it square, scales it and writes a JPEG to `dest`
@@ -172,6 +184,14 @@ mod tests {
         );
         assert_ne!(cover_file_name("A", "B"), cover_file_name("B", "A"));
         assert!(cover_file_name("x", "y").ends_with(".jpg"));
+    }
+
+    #[test]
+    fn picture_names_follow_the_image_bytes() {
+        assert_eq!(picture_cover_name(b"abc"), picture_cover_name(b"abc"));
+        assert_ne!(picture_cover_name(b"abc"), picture_cover_name(b"abd"));
+        assert_ne!(picture_cover_name(b"abc"), cover_file_name("abc", ""));
+        assert!(picture_cover_name(b"x").ends_with(".jpg"));
     }
 
     #[test]
