@@ -1,0 +1,33 @@
+// The "move to an album / change artist" window: Rust fills the choices as
+// the user types and applies the one picked.
+
+import { AlbumCardData, SongListKind } from "library_state.slint";
+
+export enum AssignKind {
+    album,
+    artist,
+}
+
+export global AssignState {
+    in-out property <bool> open;
+    in-out property <AssignKind> kind;
+    // "Move to an album", "Change artist".
+    in-out property <string> heading;
+    // "3 songs", what is being moved.
+    in-out property <string> subject;
+    // Albums or artists matching the text typed, all of them at first.
+    in-out property <[AlbumCardData]> options;
+    // The text typed when no choice has exactly that name: offered as a
+    // new album or artist.
+    in-out property <string> new-name;
+
+    // Opens the window for one song of a list, or for every song of the
+    // album page.
+    callback start-song(SongListKind, int, AssignKind);
+    callback start-detail(AssignKind);
+
+    callback edited(string);
+    callback pick(int);
+    callback create(string);
+    callback cancel();
+}

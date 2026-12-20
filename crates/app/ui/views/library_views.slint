@@ -3,7 +3,7 @@
 import { ListView } from "std-widgets.slint";
 import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { LibraryState, SongListKind, DetailKind, ArtistRow, AlbumCardData, SongSort } from "../library_state.slint";
+import { LibraryState, SongListKind, DetailKind, ArtistRow, AlbumCardData, SongSort, CollectionView } from "../library_state.slint";
 import { SongList } from "../components/song_list.slint";
 import { AlbumCard, CoverImage, NewPlaylistCard } from "../components/album_card.slint";
 import { EmptyState } from "../components/empty_state.slint";
@@ -12,6 +12,7 @@ import { IconButton, TextButton } from "../components/buttons.slint";
 import { ScrollBar, ScrollFade } from "../components/scroll_bar.slint";
 import { ImportState, ImportPhase } from "../import_state.slint";
 import { ProgressBar, Counter } from "import_view.slint";
+import { AssignState, AssignKind } from "../assign_state.slint";
 
 // Empty state filling the view; actions go in as children.
 export component LibraryEmpty inherits HorizontalLayout {
@@ -214,6 +215,8 @@ component CardGrid inherits Rectangle {
     in property <[AlbumCardData]> cards;
     // Starts the grid with a "New playlist" tile.
     in property <bool> new-card;
+    // Round covers (artists).
+    in property <bool> round;
     callback clicked(int);
     callback new-clicked();
 
@@ -251,6 +254,7 @@ component CardGrid inherits Rectangle {
                     y: 0;
                     size: root.card;
                     visible: parent.slot >= root.lead;
+                    round: root.round;
                     data: root.cards[parent.slot - root.lead];
                     clicked => { root.clicked(parent.slot - root.lead); }
                 }
@@ -266,14 +270,155 @@ component CardGrid inherits Rectangle {
     }
 }
 
-export component AlbumsView inherits Rectangle {
+// Count of a collection view and the grid / list switch.
+component CollectionHeader inherits HorizontalLayout {
+    in property <string> count;
+    in property <CollectionView> view;
+    callback view-changed(CollectionView);
+
+    spacing: Space.xs;
+    Text {
+        horizontal-stretch: 1;
+        min-width: 0;
+        text: root.count;
+        font-size: Typography.body;
+        color: Palette.text-muted;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    IconButton {
+        icon: Icons.grid;
+        label: @tr("Show as grid");
+        icon-size: Size.icon-small;
+        active: root.view == CollectionView.grid;
+        clicked => { root.view-changed(CollectionView.grid); }
+    }
+    IconButton {
+        icon: Icons.list;
+        label: @tr("Show as list");
+        icon-size: Size.icon-small;
+        active: root.view == CollectionView.list;
+        clicked => { root.view-changed(CollectionView.list); }
+    }
+}
+
+// One album of the list layout: small cover, title over artist, year.
+component AlbumRow inherits Rectangle {
+    in property <AlbumCardData> album;
+    callback clicked();
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    background: touch.has-hover ? Palette.row-hover : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: list-item;
+    accessible-label: root.album.artist == "" ? root.album.title : root.album.title + ", " + root.album.artist;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: Space.md;
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            width: Size.row-cursor-width;
+            Cursor {
+                active: touch.has-hover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            CoverImage {
+                width: Size.avatar;
+                height: Size.avatar;
+                source: root.album.cover;
+                has-cover: root.album.has-cover;
+                placeholder-size: Size.icon-small;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.xxs;
+            horizontal-stretch: 1;
+            Text {
+                text: root.album.title;
+                font-size: Typography.body;
+                font-weight: Typography.medium;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.album.artist;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+        Text {
+            width: Size.row-year-width;
+            text: root.album.year;
+            font-size: Typography.caption;
+            color: Palette.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component AlbumList inherits Rectangle {
+    album-list := ListView {
+        x: 0;
+        width: parent.width - Size.scroll-gutter;
+        height: parent.height;
+        vertical-scrollbar-policy: always-off;
+        for album[index] in LibraryState.albums: AlbumRow {
+            album: album;
+            clicked => { LibraryState.open-album(index); }
+        }
+    }
+    ScrollFade {
+        x: 0;
+        width: album-list.width;
+        height: parent.height;
+        content-y: album-list.content-y;
+        content-height: album-list.content-height;
+        visible-height: album-list.visible-height;
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> album-list.content-y;
+        content-height: album-list.content-height;
+        visible-height: album-list.visible-height;
+    }
+}
+
+export component AlbumsView inherits VerticalLayout {
     property <int> count: LibraryState.albums.length;
 
-    if root.count > 0: CardGrid {
+    spacing: Space.lg;
+
+    if root.count > 0: CollectionHeader {
+        count: root.count == 1 ? @tr("1 album") : @tr("{} albums", root.count);
+        view: LibraryState.album-view;
+        view-changed(view) => { LibraryState.set-album-view(view); }
+    }
+    if root.count > 0 && LibraryState.album-view == CollectionView.grid: CardGrid {
+        vertical-stretch: 1;
         cards: LibraryState.albums;
         clicked(index) => { LibraryState.open-album(index); }
     }
+    if root.count > 0 && LibraryState.album-view == CollectionView.list: AlbumList {
+        vertical-stretch: 1;
+    }
     if root.count == 0: LibraryEmpty {
+        vertical-stretch: 1;
         icon: Icons.albums;
         title: LibraryState.scanning ? @tr("Reading your music…") : @tr("No albums yet");
         hint: @tr("Albums appear once your library is scanned.");
@@ -348,7 +493,22 @@ component ArtistItem inherits Rectangle {
 }
 
 export component ArtistsView inherits VerticalLayout {
-    if LibraryState.artists.length > 0: Rectangle {
+    property <int> count: LibraryState.artists.length;
+
+    spacing: Space.lg;
+
+    if root.count > 0: CollectionHeader {
+        count: root.count == 1 ? @tr("1 artist") : @tr("{} artists", root.count);
+        view: LibraryState.artist-view;
+        view-changed(view) => { LibraryState.set-artist-view(view); }
+    }
+    if root.count > 0 && LibraryState.artist-view == CollectionView.grid: CardGrid {
+        vertical-stretch: 1;
+        cards: LibraryState.artist-cards;
+        round: true;
+        clicked(index) => { LibraryState.open-artist(index); }
+    }
+    if root.count > 0 && LibraryState.artist-view == CollectionView.list: Rectangle {
         vertical-stretch: 1;
         artist-list := ListView {
             x: 0;
@@ -427,6 +587,10 @@ component DetailCover inherits Rectangle {
         menu.close();
         if action == 0 {
             LibraryState.rename-detail();
+        } else if action == 3 {
+            AssignState.start-detail(AssignKind.album);
+        } else if action == 4 {
+            AssignState.start-detail(AssignKind.artist);
         } else if action == 1 {
             LibraryState.pick-playlist-cover();
         } else {
@@ -493,6 +657,14 @@ component DetailCover inherits Rectangle {
             SortOption {
                 text: root.is-playlist ? @tr("Rename playlist") : @tr("Rename album");
                 picked => { root.pick(0); }
+            }
+            if !root.is-playlist: SortOption {
+                text: @tr("Move songs to an album…");
+                picked => { root.pick(3); }
+            }
+            if !root.is-playlist: SortOption {
+                text: @tr("Change artist…");
+                picked => { root.pick(4); }
             }
             if root.is-playlist: SortOption {
                 text: @tr("Change cover");

@@ -30,6 +30,19 @@ export struct FolderRow {
     available: bool,
 }
 
+// How songs without an album show up among the albums.
+export enum AlbumlessSongs {
+    unknown,
+    artist,
+    hidden,
+}
+
+// Layout of a collection view: cover tiles or compact rows.
+export enum CollectionView {
+    grid,
+    list,
+}
+
 // Which song list a row index refers to.
 export enum SongListKind {
     all,
@@ -62,6 +75,10 @@ export global LibraryState {
     in-out property <[SongRow]> songs;
     in-out property <[AlbumCardData]> albums;
     in-out property <[ArtistRow]> artists;
+    // Artists as cover tiles, for the grid layout.
+    in-out property <[AlbumCardData]> artist-cards;
+    in-out property <CollectionView> album-view: CollectionView.grid;
+    in-out property <CollectionView> artist-view: CollectionView.list;
     in-out property <[SongRow]> search-results;
     in-out property <int> track-count;
     in-out property <SongSort> song-sort;
@@ -111,6 +128,7 @@ export global LibraryState {
     in-out property <string> app-version;
     in-out property <[FolderRow]> folders;
     in-out property <bool> watch-folders;
+    in-out property <AlbumlessSongs> albumless;
 
     callback play-from(SongListKind, int);
     callback enqueue(SongListKind, int, bool);
@@ -162,4 +180,7 @@ export global LibraryState {
     callback remove-folder(int);
     callback rescan();
     callback set-watch(bool);
+    callback set-albumless(AlbumlessSongs);
+    callback set-album-view(CollectionView);
+    callback set-artist-view(CollectionView);
 }

@@ -4,20 +4,26 @@ import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../th
 import { Icons } from "../icons.slint";
 import { AlbumCardData } from "../library_state.slint";
 import { Cursor } from "menu_window.slint";
+import { AppearanceState } from "../appearance_state.slint";
 
 // Cover art inside a hairline frame; an indigo plate with a disc when the
-// collection has no art.
+// collection has no art. Round for artists.
 export component CoverImage inherits Rectangle {
     in property <image> source;
     in property <bool> has-cover;
+    in property <bool> round;
+    // Now-playing covers ignore the "round covers" setting.
+    in property <bool> keep-square;
+    in property <image> placeholder: Icons.albums;
     in property <length> placeholder-size: Size.icon-hero;
 
-    border-radius: Radius.tiny;
+    border-radius: root.round || (AppearanceState.round-covers && !root.keep-square)
+        ? min(self.width, self.height) / 2 : Radius.tiny;
     clip: true;
     background: Palette.cover-placeholder;
 
     if !root.has-cover: Image {
-        source: Icons.albums;
+        source: root.placeholder;
         width: root.placeholder-size;
         height: root.placeholder-size;
         x: (parent.width - self.width) / 2;
@@ -45,6 +51,8 @@ export component CoverImage inherits Rectangle {
 export component AlbumCard inherits Rectangle {
     in property <AlbumCardData> data;
     in property <length> size: Size.card-target;
+    // Round cover with an artist placeholder.
+    in property <bool> round;
     // Drawn with the cursor (keyboard or hover elsewhere).
     in property <bool> selected;
     callback clicked();
@@ -61,16 +69,18 @@ export component AlbumCard inherits Rectangle {
 
     layout := VerticalLayout {
         spacing: Space.sm;
-        CoverImage {
+        cover := CoverImage {
             width: root.size;
             height: root.size;
             source: root.data.cover;
             has-cover: root.data.has-cover;
+            round: root.round;
+            placeholder: root.round ? Icons.artists : Icons.albums;
             opacity: touch.pressed ? Opacity.pressed : 1.0;
 
             // Cursor frame
             Rectangle {
-                border-radius: Radius.tiny;
+                border-radius: cover.border-radius;
                 border-width: Size.cursor-frame;
                 border-color: Palette.gold;
                 opacity: root.pointed ? 1 : 0;

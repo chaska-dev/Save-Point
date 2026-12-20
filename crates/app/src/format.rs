@@ -7,6 +7,9 @@ use crate::i18n::tr;
 /// Shown when a track has no album tag (English key, see [`or_unknown`]).
 pub const UNKNOWN_ALBUM: &str = "Unknown album";
 
+/// Under an artist's name when it stands for their songs without an album.
+pub const NO_ALBUM: &str = "No album";
+
 /// Shown when a track has no artist tag.
 pub const UNKNOWN_ARTIST: &str = "Unknown artist";
 

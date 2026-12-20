@@ -103,6 +103,12 @@ pub struct LibraryConfig {
     pub folders: Vec<PathBuf>,
     /// Watch folders for changes while the app is running.
     pub watch: bool,
+    /// How the Albums view lays out its albums.
+    pub album_view: CollectionView,
+    /// How the Artists view lays out its artists.
+    pub artist_view: CollectionView,
+    /// How songs without an album tag show up among the albums.
+    pub albumless: AlbumlessSongs,
 }
 
 impl Default for LibraryConfig {
@@ -110,8 +116,30 @@ impl Default for LibraryConfig {
         Self {
             folders: dirs::audio_dir().into_iter().collect(),
             watch: true,
+            album_view: CollectionView::Grid,
+            artist_view: CollectionView::List,
+            albumless: AlbumlessSongs::Unknown,
         }
     }
+}
+
+/// Songs without an album tag are grouped per album artist. Each group is
+/// shown as "Unknown album", named after the artist, or left out of the
+/// album lists (the songs stay in Songs and Artists).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlbumlessSongs {
+    Unknown,
+    Artist,
+    Hidden,
+}
+
+/// Layout of a collection view: cover tiles or compact rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CollectionView {
+    Grid,
+    List,
 }
 
 /// Playback preferences.
@@ -142,6 +170,17 @@ pub struct AppearanceConfig {
     pub controls: Option<String>,
     /// Interface language.
     pub language: Language,
+    /// Shape of collection and song covers (now-playing covers stay square).
+    pub cover_shape: CoverShape,
+}
+
+/// Shape of covers in lists and grids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CoverShape {
+    #[default]
+    Square,
+    Round,
 }
 
 /// Interface language. Automatic follows the Windows display language.
@@ -548,6 +587,25 @@ mod tests {
     }
 
     #[test]
+    fn collection_views_read_from_the_library_section() {
+        let defaults = LibraryConfig::default();
+        assert_eq!(defaults.album_view, CollectionView::Grid);
+        assert_eq!(defaults.artist_view, CollectionView::List);
+        let text = "[library]\nalbum_view = \"list\"\nartist_view = \"grid\"\n";
+        let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
+        assert_eq!(config.library.album_view, CollectionView::List);
+        assert_eq!(config.library.artist_view, CollectionView::Grid);
+    }
+
+    #[test]
+    fn albumless_songs_setting_reads_from_the_library_section() {
+        assert_eq!(LibraryConfig::default().albumless, AlbumlessSongs::Unknown);
+        let text = "[library]\nalbumless = \"hidden\"\n";
+        let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
+        assert_eq!(config.library.albumless, AlbumlessSongs::Hidden);
+    }
+
+    #[test]
     fn new_installations_start_dark() {
         assert_eq!(Config::default().appearance.theme, ThemeMode::Dark);
     }
@@ -588,6 +646,14 @@ mod tests {
             Config::from_toml_str(&config.to_toml_string().expect("serialize"), Path::new("c"))
                 .expect("parse");
         assert_eq!(back.appearance.language, Language::Spanish);
+    }
+
+    #[test]
+    fn cover_shape_defaults_to_square_and_parses_round() {
+        assert_eq!(Config::default().appearance.cover_shape, CoverShape::Square);
+        let text = "[appearance]\ncover_shape = \"round\"\n";
+        let config = Config::from_toml_str(text, Path::new("config.toml")).expect("parse");
+        assert_eq!(config.appearance.cover_shape, CoverShape::Round);
     }
 
     #[test]

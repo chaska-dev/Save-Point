@@ -112,6 +112,11 @@ fn spanish(text: &str) -> Option<&'static str> {
         "album" => "álbum",
         "albums" => "álbumes",
         "Unknown album" => "Álbum desconocido",
+        "No album" => "Sin álbum",
+        "Move to an album" => "Mover a un álbum",
+        "Change artist" => "Cambiar artista",
+        "Moved to {}" => "Movida a {}",
+        "Credited to {}" => "Ahora de {}",
         "Unknown artist" => "Artista desconocido",
 
         // Library
