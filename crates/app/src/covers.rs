@@ -6,12 +6,14 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use music_core::library::AlbumSummary;
+use music_core::config::AlbumlessSongs;
 use music_core::library::covers::load_thumbnail;
+use music_core::library::{AlbumKey, AlbumSummary};
 use slint::{Image, Model, ModelNotify, ModelTracker, Rgb8Pixel, SharedPixelBuffer};
 
 use crate::AlbumCardData;
-use crate::format::{UNKNOWN_ALBUM, UNKNOWN_ARTIST, or_unknown};
+use crate::format::{NO_ALBUM, UNKNOWN_ALBUM, UNKNOWN_ARTIST, or_unknown};
+use crate::i18n::tr;
 
 /// Decoded covers kept in memory (~192 KB each at 256 px RGB).
 const COVER_CACHE_CAPACITY: usize = 48;
@@ -71,14 +73,30 @@ pub struct CardItem {
 }
 
 impl CardItem {
-    /// Card for an album (title, album artist, year).
-    pub fn album(album: &AlbumSummary) -> Self {
+    /// Card for an album (title, album artist, year). Songs without an
+    /// album are titled as the setting asks.
+    pub fn album(album: &AlbumSummary, albumless: AlbumlessSongs) -> Self {
+        let named_after_artist = album.key.album.is_empty() && albumless == AlbumlessSongs::Artist;
         Self {
-            title: or_unknown(&album.key.album, UNKNOWN_ALBUM).to_owned(),
-            subtitle: or_unknown(&album.key.album_artist, UNKNOWN_ARTIST).to_owned(),
+            title: album_title(&album.key, albumless),
+            subtitle: if named_after_artist {
+                tr(NO_ALBUM).to_owned()
+            } else {
+                or_unknown(&album.key.album_artist, UNKNOWN_ARTIST).to_owned()
+            },
             detail: album.year.map(|y| y.to_string()).unwrap_or_default(),
             cover: album.cover.clone(),
         }
+    }
+}
+
+/// Name shown for an album: its tag, or for songs without one "Unknown
+/// album" or the album artist, as the setting asks.
+pub fn album_title(key: &AlbumKey, albumless: AlbumlessSongs) -> String {
+    if key.album.is_empty() && albumless == AlbumlessSongs::Artist {
+        or_unknown(&key.album_artist, UNKNOWN_ARTIST).to_owned()
+    } else {
+        or_unknown(&key.album, UNKNOWN_ALBUM).to_owned()
     }
 }
 

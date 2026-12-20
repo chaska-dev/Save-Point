@@ -13,6 +13,11 @@ export global AppearanceState {
     // Fired once the language switched, so texts built in Rust are rebuilt.
     callback language-applied();
 
+    // Collection and song covers are circles instead of squares (the
+    // now-playing covers always stay square).
+    in-out property <bool> round-covers;
+    callback set-round-covers(bool);
+
     // Hex text of the current colors ("#rrggbb"), shown in the fields.
     in-out property <string> accent-hex;
     in-out property <string> controls-hex;

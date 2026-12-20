@@ -608,3 +608,69 @@ msgstr "Actualizar"
 
 msgid "Open on YouTube"
 msgstr "Abrir en YouTube"
+
+msgid "Show as grid"
+msgstr "Ver como cuadrícula"
+
+msgid "Show as list"
+msgstr "Ver como lista"
+
+msgid "1 album"
+msgstr "1 álbum"
+
+msgid "{} albums"
+msgstr "{} álbumes"
+
+msgid "1 artist"
+msgstr "1 artista"
+
+msgid "{} artists"
+msgstr "{} artistas"
+
+msgid "Songs without an album"
+msgstr "Canciones sin álbum"
+
+msgid "Many YouTube videos have no album. Show them as \"Unknown album\", under the artist's name, or only in Songs and Artists."
+msgstr "Muchos videos de YouTube no tienen álbum. Muéstralos como \"Álbum desconocido\", con el nombre del artista, o solo en Canciones y Artistas."
+
+msgid "Unknown album"
+msgstr "Álbum desconocido"
+
+msgid "Artist name"
+msgstr "Nombre del artista"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Cover shape"
+msgstr "Forma de las carátulas"
+
+msgid "Round covers apply everywhere except the song that is playing."
+msgstr "Las carátulas redondas se usan en todas partes menos en la canción que está sonando."
+
+msgid "Square"
+msgstr "Cuadradas"
+
+msgid "Round"
+msgstr "Redondas"
+
+msgid "Search or type an artist"
+msgstr "Busca o escribe un artista"
+
+msgid "Search or type an album"
+msgstr "Busca o escribe un álbum"
+
+msgid "New artist: {}"
+msgstr "Nuevo artista: {}"
+
+msgid "New album: {}"
+msgstr "Nuevo álbum: {}"
+
+msgid "Move to an album…"
+msgstr "Mover a un álbum…"
+
+msgid "Change artist…"
+msgstr "Cambiar artista…"
+
+msgid "Move songs to an album…"
+msgstr "Mover canciones a un álbum…"

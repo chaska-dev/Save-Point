@@ -57,6 +57,7 @@ export component MiniPlayer inherits Rectangle {
                         height: root.cover-size;
                         source: PlayerState.has-large-cover ? PlayerState.large-cover : PlayerState.cover;
                         has-cover: PlayerState.has-large-cover || PlayerState.has-cover;
+                        keep-square: true;
                         placeholder-size: Size.icon-large;
                     }
                 }

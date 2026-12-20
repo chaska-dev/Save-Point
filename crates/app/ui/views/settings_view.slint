@@ -6,7 +6,7 @@ import {
 } from "../theme.slint";
 import { AppearanceState, AppLanguage } from "../appearance_state.slint";
 import { Icons } from "../icons.slint";
-import { LibraryState, FolderRow } from "../library_state.slint";
+import { LibraryState, FolderRow, AlbumlessSongs } from "../library_state.slint";
 import { UpdateState, UpdatePhase } from "../update_state.slint";
 import { OverlayState, OverlayCorner } from "../overlay_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
@@ -468,6 +468,26 @@ export component SettingsView inherits Rectangle {
                 }
 
                 SettingBlock {
+                    title: @tr("Cover shape");
+                    help: @tr("Round covers apply everywhere except the song that is playing.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        TextButton {
+                            text: @tr("Square");
+                            primary: !AppearanceState.round-covers;
+                            clicked => { AppearanceState.set-round-covers(false); }
+                        }
+                        TextButton {
+                            text: @tr("Round");
+                            primary: AppearanceState.round-covers;
+                            clicked => { AppearanceState.set-round-covers(true); }
+                        }
+                    }
+                }
+
+                SettingBlock {
                     title: @tr("Color scheme");
                     help: @tr("Dark is the default; indigo is the original music room, and light and black are other grounds.");
 
@@ -765,6 +785,31 @@ export component SettingsView inherits Rectangle {
                             label: @tr("Watch folders for changes");
                             checked: LibraryState.watch-folders;
                             toggled(value) => { LibraryState.set-watch(value); }
+                        }
+                    }
+                }
+
+                SettingBlock {
+                    title: @tr("Songs without an album");
+                    help: @tr("Many YouTube videos have no album. Show them as \"Unknown album\", under the artist's name, or only in Songs and Artists.");
+
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        TextButton {
+                            text: @tr("Unknown album");
+                            primary: LibraryState.albumless == AlbumlessSongs.unknown;
+                            clicked => { LibraryState.set-albumless(AlbumlessSongs.unknown); }
+                        }
+                        TextButton {
+                            text: @tr("Artist name");
+                            primary: LibraryState.albumless == AlbumlessSongs.artist;
+                            clicked => { LibraryState.set-albumless(AlbumlessSongs.artist); }
+                        }
+                        TextButton {
+                            text: @tr("Hide");
+                            primary: LibraryState.albumless == AlbumlessSongs.hidden;
+                            clicked => { LibraryState.set-albumless(AlbumlessSongs.hidden); }
                         }
                     }
                 }

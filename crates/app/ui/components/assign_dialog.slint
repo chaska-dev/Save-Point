@@ -1,0 +1,243 @@
+// Window over the app that moves songs into an album or credits them to an
+// artist. The library's albums or artists show at once and narrow as the
+// user types; Enter takes the first match, or the typed name when nothing
+// matches. Escape or a click outside cancels.
+
+import { ListView } from "std-widgets.slint";
+import { Palette, Space, Radius, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { AssignState, AssignKind } from "../assign_state.slint";
+import { AlbumCardData } from "../library_state.slint";
+import { CoverImage } from "album_card.slint";
+import { Cursor, MenuWindow } from "menu_window.slint";
+import { TextButton } from "buttons.slint";
+import { ScrollBar } from "scroll_bar.slint";
+
+// One album or artist to pick, or the "new" line.
+component Choice inherits Rectangle {
+    in property <AlbumCardData> data;
+    in property <bool> round;
+    // The "new album / new artist" line: an add icon instead of a cover.
+    in property <bool> create;
+    in property <bool> selected;
+    callback picked();
+
+    height: Size.row-height;
+    border-radius: Radius.small;
+    background: touch.has-hover || root.selected ? Palette.row-hover : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-action-default => { root.picked(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.xs;
+        padding-right: Space.md;
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Cursor {
+                active: touch.has-hover || root.selected;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.create: Rectangle {
+                width: Size.avatar;
+                height: Size.avatar;
+                Image {
+                    source: Icons.add;
+                    width: Size.icon-small;
+                    height: Size.icon-small;
+                    colorize: Palette.icon-idle;
+                }
+            }
+            if !root.create: CoverImage {
+                width: Size.avatar;
+                height: Size.avatar;
+                source: root.data.cover;
+                has-cover: root.data.has-cover;
+                round: root.round;
+                placeholder: root.round ? Icons.artists : Icons.albums;
+                placeholder-size: Size.icon-small;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.xxs;
+            Text {
+                text: root.data.title;
+                font-size: Typography.body;
+                font-weight: Typography.medium;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            if root.data.artist != "": Text {
+                text: root.data.artist;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component AssignDialog inherits Rectangle {
+    property <bool> artists: AssignState.kind == AssignKind.artist;
+    property <bool> has-new: AssignState.new-name != "";
+    property <int> rows: AssignState.options.length + (root.has-new ? 1 : 0);
+
+    // Enter: the first match, else the typed name as a new one.
+    function submit(text: string) {
+        if AssignState.options.length > 0 {
+            AssignState.pick(0);
+        } else if text != "" {
+            AssignState.create(text);
+        }
+    }
+
+    background: Palette.cover-shade;
+
+    // A click outside the window cancels.
+    TouchArea {
+        clicked => { AssignState.cancel(); }
+    }
+
+    // Clicks inside the window stay there.
+    TouchArea {
+        x: window.x;
+        y: window.y;
+        width: window.width;
+        height: window.height;
+    }
+
+    window := MenuWindow {
+        width: min(Size.rename-width, root.width - 2 * Space.lg);
+        height: self.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        inner-padding: Space.xl;
+        inner-spacing: Space.lg;
+
+        VerticalLayout {
+            spacing: Space.xxs;
+            Text {
+                text: AssignState.heading;
+                font-family: Typography.display-family;
+                font-size: Typography.title;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+            }
+            Text {
+                text: AssignState.subject;
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        keys := FocusScope {
+            height: Size.header-height;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    AssignState.cancel();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                border-radius: Radius.small;
+                border-width: Size.border;
+                border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
+                background: Palette.input-background;
+                animate border-color { duration: Motion.fast; }
+
+                // Hint while the field is empty.
+                Text {
+                    x: Space.lg;
+                    visible: input.text == "";
+                    text: root.artists ? @tr("Search or type an artist") : @tr("Search or type an album");
+                    font-size: Typography.body;
+                    color: Palette.text-muted;
+                    vertical-alignment: center;
+                }
+
+                input := TextInput {
+                    x: Space.lg;
+                    width: parent.width - 2 * Space.lg;
+                    height: parent.height;
+                    single-line: true;
+                    vertical-alignment: center;
+                    font-size: Typography.body;
+                    color: Palette.text-primary;
+                    selection-background-color: Palette.selection;
+                    accessible-label: AssignState.heading;
+                    init => { self.focus(); }
+                    edited => { AssignState.edited(self.text); }
+                    accepted => { root.submit(self.text); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            height: Size.assign-list-height;
+
+          if root.has-new: Choice {
+            create: true;
+            // Enter takes it when nothing else matches.
+            selected: AssignState.options.length == 0;
+            data: {
+                title: root.artists ? @tr("New artist: {}", AssignState.new-name)
+                    : @tr("New album: {}", AssignState.new-name),
+            };
+            picked => { AssignState.create(AssignState.new-name); }
+          }
+
+          Rectangle {
+            vertical-stretch: 1;
+            list := ListView {
+                x: 0;
+                width: parent.width - Size.scroll-gutter;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                for option[index] in AssignState.options: Choice {
+                    data: option;
+                    round: root.artists;
+                    // Enter takes this one.
+                    selected: index == 0 && input.text != "";
+                    picked => { AssignState.pick(index); }
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                content-y <=> list.content-y;
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+            }
+            if root.rows == 0: Text {
+                text: root.artists ? @tr("No artists yet") : @tr("No albums yet");
+                font-size: Typography.body;
+                color: Palette.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+          }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            TextButton {
+                text: @tr("Cancel");
+                clicked => { AssignState.cancel(); }
+            }
+        }
+    }
+}

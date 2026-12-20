@@ -59,6 +59,8 @@ pub fn read_tags(path: &Path, with_picture: bool) -> Result<TrackTags, LibraryEr
 pub enum TextField {
     Title,
     Album,
+    Artist,
+    AlbumArtist,
 }
 
 /// Writes `value` into `field` of the file's main tag, creating that tag
@@ -83,6 +85,10 @@ pub fn write_text_tag(path: &Path, field: TextField, value: &str) -> Result<(), 
     match field {
         TextField::Title => tag.set_title(value.to_owned()),
         TextField::Album => tag.set_album(value.to_owned()),
+        TextField::Artist => tag.set_artist(value.to_owned()),
+        TextField::AlbumArtist => {
+            tag.insert_text(ItemKey::AlbumArtist, value.to_owned());
+        }
     }
     tagged
         .save_to_path(path, WriteOptions::default())

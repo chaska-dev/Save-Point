@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use music_core::Config;
-use music_core::config::{Language, ThemeMode, format_hex_color, parse_hex_color};
+use music_core::config::{CoverShape, Language, ThemeMode, format_hex_color, parse_hex_color};
 use slint::{Color, ComponentHandle};
 
 use crate::{AccentPresets, AppLanguage, AppScheme, AppWindow, AppearanceState, Theme, i18n};
@@ -25,6 +25,7 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
     let language = config.borrow().appearance.language;
     i18n::apply(language);
     state.set_language(app_language(language));
+    state.set_round_covers(config.borrow().appearance.cover_shape == CoverShape::Round);
 
     {
         let weak = window.as_weak();
@@ -48,6 +49,32 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
             let state = window.global::<AppearanceState>();
             state.set_language(choice);
             state.invoke_language_applied();
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        let config = config.clone();
+        let config_file = config_file.clone();
+        state.on_set_round_covers(move |round| {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let shape = if round {
+                CoverShape::Round
+            } else {
+                CoverShape::Square
+            };
+            let mut config = config.borrow_mut();
+            if config.appearance.cover_shape == shape {
+                return;
+            }
+            config.appearance.cover_shape = shape;
+            if let Err(e) = config.save(&config_file) {
+                log::warn!("cannot save config: {e}");
+            }
+            drop(config);
+            window.global::<AppearanceState>().set_round_covers(round);
         });
     }
 

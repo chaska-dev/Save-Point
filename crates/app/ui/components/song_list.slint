@@ -8,6 +8,7 @@ import { Palette, Space, Radius, Size, Typography, Motion, Columns, Opacity } fr
 import { Icons } from "../icons.slint";
 import { PlayerState } from "../player_state.slint";
 import { LibraryState, SongRow, SongListKind } from "../library_state.slint";
+import { AssignState, AssignKind } from "../assign_state.slint";
 import { Screen } from "../navigation.slint";
 import { IconButton } from "buttons.slint";
 import { Cursor, MenuWindow } from "menu_window.slint";
@@ -255,9 +256,9 @@ export component SongRowItem inherits Rectangle {
                 alignment: center;
                 edit := IconButton {
                     icon: Icons.edit;
-                    label: @tr("Rename");
+                    label: @tr("Edit");
                     icon-size: Size.icon-small;
-                    clicked => { LibraryState.rename-song(root.kind, root.index); }
+                    clicked => { edit-menu.show(); }
                 }
             }
             VerticalLayout {
@@ -310,6 +311,42 @@ export component SongRowItem inherits Rectangle {
             color: root.song.current ? Palette.gold : Palette.text-muted;
             horizontal-alignment: right;
             vertical-alignment: center;
+        }
+    }
+
+    // Edit: rename, move to an album or credit another artist.
+    edit-menu := PopupWindow {
+        x: root.width - Size.playlist-menu-width - Space.sm;
+        y: root.height;
+        width: Size.playlist-menu-width;
+
+        MenuWindow {
+            inner-padding: Space.sm;
+            inner-spacing: 0;
+            PlaylistChoice {
+                icon: Icons.edit;
+                text: @tr("Rename");
+                picked => {
+                    edit-menu.close();
+                    LibraryState.rename-song(root.kind, root.index);
+                }
+            }
+            PlaylistChoice {
+                icon: Icons.albums;
+                text: @tr("Move to an album…");
+                picked => {
+                    edit-menu.close();
+                    AssignState.start-song(root.kind, root.index, AssignKind.album);
+                }
+            }
+            PlaylistChoice {
+                icon: Icons.artists;
+                text: @tr("Change artist…");
+                picked => {
+                    edit-menu.close();
+                    AssignState.start-song(root.kind, root.index, AssignKind.artist);
+                }
+            }
         }
     }
 

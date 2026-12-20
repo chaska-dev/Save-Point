@@ -542,6 +542,34 @@ impl Library {
         Ok(paths)
     }
 
+    /// Moves a song into an album: its album and album artist become the
+    /// album's own.
+    pub fn set_track_album(&self, path: &Path, key: &AlbumKey) -> Result<(), LibraryError> {
+        self.connection.execute(
+            "UPDATE tracks SET album = ?2, album_artist = ?3 WHERE path = ?1",
+            params![path_text(path)?, key.album, key.album_artist],
+        )?;
+        Ok(())
+    }
+
+    /// Credits a song to `artist`. The album artist follows when the song
+    /// has no album or its album artist was the old artist (the scanner's
+    /// fallback); it is returned when it changed, as the file needs it too.
+    pub fn set_track_artist(&self, path: &Path, artist: &str) -> Result<bool, LibraryError> {
+        let path = path_text(path)?;
+        let follows: bool = self.connection.query_row(
+            "SELECT album = '' OR album_artist = artist COLLATE NOCASE FROM tracks WHERE path = ?1",
+            params![path],
+            |row| row.get(0),
+        )?;
+        self.connection.execute(
+            "UPDATE tracks SET artist = ?2, \
+             album_artist = CASE WHEN ?3 THEN ?2 ELSE album_artist END WHERE path = ?1",
+            params![path, artist, follows],
+        )?;
+        Ok(follows)
+    }
+
     /// Stores the file's current modification time and size, so the next
     /// scan does not read a file the app itself just wrote.
     pub fn refresh_file_stamp(&self, path: &Path) -> Result<(), LibraryError> {
@@ -911,6 +939,49 @@ pub(crate) mod tests {
         assert_eq!(artists.len(), 2);
         assert_eq!(artists[1].track_count, 2);
         assert_eq!(artists[1].album_count, 1);
+    }
+
+    #[test]
+    fn songs_move_into_an_album_with_its_artist() {
+        let library = sample();
+        insert(&library, "Loose", "Juanin", "", 1);
+        let city = AlbumKey {
+            album_artist: "Beto".into(),
+            album: "City".into(),
+        };
+        let path = Path::new("C:/m/Juanin//Loose.mp3");
+        library.set_track_album(path, &city).expect("move");
+        assert_eq!(library.album_tracks(&city).expect("tracks").len(), 3);
+    }
+
+    #[test]
+    fn album_artist_follows_a_new_artist_only_when_it_was_the_fallback() {
+        let library = sample();
+        insert(&library, "Loose", "Juanin", "", 1);
+        // No album: the album artist follows.
+        let loose = Path::new("C:/m/Juanin//Loose.mp3");
+        assert!(library.set_track_artist(loose, "Marina").expect("set"));
+        // Album artist was the artist (scanner fallback): it follows too.
+        let brisa = Path::new("C:/m/Ana/Olas/Brisa.mp3");
+        assert!(library.set_track_artist(brisa, "Ana & Beto").expect("set"));
+        // A real album artist stays.
+        library
+            .connection()
+            .execute(
+                "UPDATE tracks SET album_artist = 'Various' WHERE title = 'Morning'",
+                [],
+            )
+            .expect("update");
+        let morning = Path::new("C:/m/beto/CITY/Morning.mp3");
+        assert!(!library.set_track_artist(morning, "Carla").expect("set"));
+        let artists: Vec<String> = library
+            .artists()
+            .expect("artists")
+            .into_iter()
+            .map(|a| a.name)
+            .collect();
+        assert!(artists.contains(&"Marina".to_owned()));
+        assert!(artists.contains(&"Carla".to_owned()));
     }
 
     #[test]

@@ -29,6 +29,8 @@ import { UpdateState, UpdatePhase } from "update_state.slint";
 import { RenameState } from "rename_state.slint";
 import { OverlayState, OverlayCorner } from "overlay_state.slint";
 import { RenameDialog } from "components/rename_dialog.slint";
+import { AssignState, AssignKind } from "assign_state.slint";
+import { AssignDialog } from "components/assign_dialog.slint";
 import { Theme, AppScheme, AccentPresets } from "theme.slint";
 import { Palette as StdPalette } from "std-widgets.slint";
 
@@ -37,7 +39,7 @@ export {
     LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind, SongSort,
     ImportState, ImportPhase, ImportRow, ImportRowKind,
     WindowChrome, ResizeEdge, AppearanceState, AppLanguage, Theme, AppScheme, AccentPresets,
-    UpdateState, UpdatePhase, RenameState, OverlayState, OverlayCorner
+    UpdateState, UpdatePhase, RenameState, OverlayState, OverlayCorner, AssignState, AssignKind
 }
 
 // Thin progress line with a status label, shown while scanning. Shrinks
@@ -355,6 +357,12 @@ export component AppWindow inherits Window {
     }
 
     if RenameState.open: RenameDialog {
+        y: Size.titlebar-height;
+        width: root.width;
+        height: root.height - Size.titlebar-height;
+    }
+
+    if AssignState.open: AssignDialog {
         y: Size.titlebar-height;
         width: root.width;
         height: root.height - Size.titlebar-height;

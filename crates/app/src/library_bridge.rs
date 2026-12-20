@@ -15,6 +15,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use music_core::Config;
+use music_core::config::{AlbumlessSongs, CollectionView as ViewMode};
 use music_core::files::collect_audio_files;
 use music_core::importer::{ImportedPlaylist, KnownTrack};
 use music_core::library::order::{apply_custom_order, move_item};
@@ -28,14 +29,15 @@ use music_core::model::{SUPPORTED_EXTENSIONS, TrackInfo};
 use music_core::playback::PlayerCommand;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use crate::covers::{CardItem, CardModel, CoverCache, load_cover};
+use crate::covers::{CardItem, CardModel, CoverCache, album_title, load_cover};
 use crate::format::{
     UNKNOWN_ALBUM, UNKNOWN_ARTIST, count_label, format_duration_ms, initial, or_unknown,
 };
 use crate::i18n::{tr, trf};
 use crate::{
-    AppWindow, AppearanceState, ArtistRow, DetailKind, FolderRow, ImportPhase, ImportState,
-    LibraryState, PlayFrom, PlayerState, RenameState, SongListKind, SongRow, SongSort,
+    AlbumlessSongs as UiAlbumless, AppWindow, AppearanceState, ArtistRow, AssignKind, AssignState,
+    CollectionView as UiView, DetailKind, FolderRow, ImportPhase, ImportState, LibraryState,
+    PlayFrom, PlayerState, RenameState, SongListKind, SongRow, SongSort,
 };
 
 /// Pause after the last keystroke before searching.
@@ -86,6 +88,48 @@ enum RenameTarget {
     Playlist(i64),
     /// Names a new playlist; the song (if any) goes in it right away.
     NewPlaylist(Option<PathBuf>),
+}
+
+/// Songs the assign window is moving, and the choices it shows now.
+struct AssignJob {
+    kind: AssignKind,
+    tracks: Vec<TrackRecord>,
+    /// Opened from an album page: that page follows the songs.
+    from_detail: bool,
+    /// Every album (with a name) or artist of the library.
+    all: Vec<AssignChoice>,
+    /// The choices matching the text typed, in the window's order.
+    shown: Vec<usize>,
+}
+
+#[derive(Clone, Debug)]
+enum AssignChoice {
+    Album(AlbumSummary),
+    Artist(ArtistSummary),
+}
+
+impl AssignChoice {
+    fn name(&self) -> &str {
+        match self {
+            Self::Album(album) => &album.key.album,
+            Self::Artist(artist) => &artist.name,
+        }
+    }
+
+    fn card(&self) -> CardItem {
+        match self {
+            Self::Album(album) => CardItem::album(album, AlbumlessSongs::Unknown),
+            Self::Artist(artist) => artist_card(artist),
+        }
+    }
+
+    /// Matches `query` (lowercase) by name, or for albums by artist too.
+    fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || self.name().to_lowercase().contains(query)
+            || matches!(self, Self::Album(album)
+                if album.key.album_artist.to_lowercase().contains(query))
+    }
 }
 
 /// A new name to write into a music file.
@@ -211,6 +255,8 @@ pub struct LibraryBridge {
     playlist_sort: Cell<(SongSort, bool)>,
     /// What the rename window is editing, while it is open.
     rename_target: RefCell<Option<RenameTarget>>,
+    assign: RefCell<Option<AssignJob>>,
+    assign_model: Rc<CardModel>,
     /// New names for the song that is playing: its file is written once
     /// another song plays (or the app closes), not under the decoder.
     pending_tags: RefCell<Vec<TagWrite>>,
@@ -237,6 +283,7 @@ pub struct LibraryBridge {
     saved_session: RefCell<Option<SessionState>>,
     artists: RefCell<Vec<ArtistSummary>>,
     artists_model: Rc<VecModel<ArtistRow>>,
+    artist_cards: Rc<CardModel>,
     playlists: RefCell<Vec<PlaylistSummary>>,
     playlists_model: Rc<CardModel>,
     search_results: RefCell<Vec<TrackRecord>>,
@@ -279,6 +326,8 @@ impl LibraryBridge {
             song_sort: Cell::new((SongSort::Title, false)),
             playlist_sort: Cell::new((SongSort::Custom, false)),
             rename_target: RefCell::new(None),
+            assign: RefCell::new(None),
+            assign_model: card_model(),
             pending_tags: RefCell::new(Vec::new()),
             song_order: RefCell::new(Vec::new()),
             albums: RefCell::new(Vec::new()),
@@ -299,6 +348,7 @@ impl LibraryBridge {
             saved_session: RefCell::new(None),
             artists: RefCell::new(Vec::new()),
             artists_model: Rc::new(VecModel::default()),
+            artist_cards: card_model(),
             playlists: RefCell::new(Vec::new()),
             playlists_model: card_model(),
             search_results: RefCell::new(Vec::new()),
@@ -323,12 +373,19 @@ impl LibraryBridge {
         state.set_favorites(ModelRc::from(bridge.favorites_model.clone()));
         state.set_favorite_cards(ModelRc::from(bridge.favorite_cards.clone()));
         state.set_artists(ModelRc::from(bridge.artists_model.clone()));
+        state.set_artist_cards(ModelRc::from(bridge.artist_cards.clone()));
+        window
+            .global::<AssignState>()
+            .set_options(ModelRc::from(bridge.assign_model.clone()));
         state.set_playlists(ModelRc::from(bridge.playlists_model.clone()));
         state.set_search_results(ModelRc::from(bridge.search_model.clone()));
         state.set_detail_tracks(ModelRc::from(bridge.detail_model.clone()));
         state.set_feature_tracks(ModelRc::from(bridge.feature_model.clone()));
         state.set_folders(ModelRc::from(bridge.folders_model.clone()));
         state.set_watch_folders(bridge.config.borrow().library.watch);
+        state.set_album_view(ui_view(bridge.config.borrow().library.album_view));
+        state.set_albumless(ui_albumless(bridge.config.borrow().library.albumless));
+        state.set_artist_view(ui_view(bridge.config.borrow().library.artist_view));
         state.set_app_version(env!("CARGO_PKG_VERSION").into());
 
         bridge.wire_callbacks(window);
@@ -612,6 +669,21 @@ impl LibraryBridge {
         });
         let w = weak.clone();
         state.on_new_playlist(move || call(&w, |b| b.new_playlist()));
+        let assign = window.global::<AssignState>();
+        let w = weak.clone();
+        assign.on_start_song(move |list, index, kind| {
+            call(&w, |b| b.assign_song(list, index, kind));
+        });
+        let w = weak.clone();
+        assign.on_start_detail(move |kind| call(&w, |b| b.assign_detail(kind)));
+        let w = weak.clone();
+        assign.on_edited(move |text| call(&w, |b| b.filter_assign(text.as_str())));
+        let w = weak.clone();
+        assign.on_pick(move |index| call(&w, |b| b.pick_assign(index)));
+        let w = weak.clone();
+        assign.on_create(move |text| call(&w, |b| b.create_assign(text.as_str())));
+        let w = weak.clone();
+        assign.on_cancel(move || call(&w, |b| b.close_assign()));
         let rename = window.global::<RenameState>();
         let w = weak.clone();
         rename.on_commit(move |text| call(&w, |b| b.commit_rename(text.as_str())));
@@ -655,6 +727,12 @@ impl LibraryBridge {
         state.on_rescan(move || call(&w, |b| b.request_scan()));
         let w = weak.clone();
         state.on_set_watch(move |enabled| call(&w, |b| b.set_watch(enabled)));
+        let w = weak.clone();
+        state.on_set_albumless(move |choice| call(&w, |b| b.set_albumless(choice)));
+        let w = weak.clone();
+        state.on_set_album_view(move |view| call(&w, |b| b.set_album_view(view)));
+        let w = weak.clone();
+        state.on_set_artist_view(move |view| call(&w, |b| b.set_artist_view(view)));
         let w = weak.clone();
         window
             .global::<AppearanceState>()
@@ -786,7 +864,7 @@ impl LibraryBridge {
         }
         for album in self.recent.borrow().iter() {
             sources.push(DetailSource::Album(album.key.clone()));
-            cards.push(CardItem::album(album));
+            cards.push(CardItem::album(album, self.albumless()));
         }
         self.shelf_model.set_items(cards);
         *self.shelf.borrow_mut() = sources;
@@ -1353,6 +1431,241 @@ impl LibraryBridge {
         }
     }
 
+    // ----- move to an album / change artist --------------------------------
+
+    fn assign_song(&self, list: SongListKind, index: i32, kind: AssignKind) {
+        let record = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.list_record(list, i));
+        if let Some(record) = record {
+            let subject = if record.artist.is_empty() {
+                record.title.clone()
+            } else {
+                format!("{} · {}", record.title, record.artist)
+            };
+            self.open_assign(kind, vec![record], false, subject);
+        }
+    }
+
+    /// Every song of the album page at once.
+    fn assign_detail(&self, kind: AssignKind) {
+        let tracks = self.detail.borrow().clone();
+        if tracks.is_empty() {
+            return;
+        }
+        let title = self
+            .window
+            .upgrade()
+            .map(|w| w.global::<LibraryState>().get_detail_title().to_string())
+            .unwrap_or_default();
+        let count = count_label(tracks.len() as u32, "song", "songs");
+        self.open_assign(kind, tracks, true, format!("{title} · {count}"));
+    }
+
+    fn open_assign(
+        &self,
+        kind: AssignKind,
+        tracks: Vec<TrackRecord>,
+        from_detail: bool,
+        subject: String,
+    ) {
+        let library = self.library.borrow();
+        let all: Vec<AssignChoice> = match kind {
+            AssignKind::Artist => library
+                .artists()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|artist| !artist.name.is_empty())
+                .map(AssignChoice::Artist)
+                .collect(),
+            _ => library
+                .albums()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|album| !album.key.album.is_empty())
+                .map(AssignChoice::Album)
+                .collect(),
+        };
+        drop(library);
+        *self.assign.borrow_mut() = Some(AssignJob {
+            kind,
+            tracks,
+            from_detail,
+            all,
+            shown: Vec::new(),
+        });
+        self.filter_assign("");
+        if let Some(window) = self.window.upgrade() {
+            let state = window.global::<AssignState>();
+            state.set_kind(kind);
+            state.set_heading(
+                match kind {
+                    AssignKind::Artist => tr("Change artist"),
+                    _ => tr("Move to an album"),
+                }
+                .into(),
+            );
+            state.set_subject(subject.into());
+            state.set_open(true);
+        }
+    }
+
+    /// Narrows the choices to the text typed; a name nothing has exactly
+    /// is offered as a new album or artist.
+    fn filter_assign(&self, text: &str) {
+        let mut job = self.assign.borrow_mut();
+        let Some(job) = job.as_mut() else {
+            return;
+        };
+        let typed = text.trim();
+        let query = typed.to_lowercase();
+        job.shown = (0..job.all.len())
+            .filter(|&i| job.all[i].matches(&query))
+            .collect();
+        // Names starting with the text first, the rest after.
+        job.shown
+            .sort_by_key(|&i| !job.all[i].name().to_lowercase().starts_with(&query));
+        self.assign_model
+            .set_items(job.shown.iter().map(|&i| job.all[i].card()).collect());
+        let exists = job
+            .all
+            .iter()
+            .any(|choice| choice.name().eq_ignore_ascii_case(typed));
+        if let Some(window) = self.window.upgrade() {
+            let new_name = if typed.is_empty() || exists {
+                ""
+            } else {
+                typed
+            };
+            window.global::<AssignState>().set_new_name(new_name.into());
+        }
+    }
+
+    fn close_assign(&self) {
+        self.assign.borrow_mut().take();
+        self.assign_model.set_items(Vec::new());
+        if let Some(window) = self.window.upgrade() {
+            window.global::<AssignState>().set_open(false);
+        }
+    }
+
+    fn pick_assign(&self, index: i32) {
+        let choice = {
+            let job = self.assign.borrow();
+            job.as_ref().and_then(|job| {
+                let i = *job.shown.get(usize::try_from(index).ok()?)?;
+                job.all.get(i).cloned()
+            })
+        };
+        match choice {
+            Some(AssignChoice::Album(album)) => self.apply_album(Some(album.key), ""),
+            Some(AssignChoice::Artist(artist)) => self.apply_artist(&artist.name),
+            None => {}
+        }
+    }
+
+    /// A name typed that is not in the library yet.
+    fn create_assign(&self, text: &str) {
+        let name = text.trim();
+        if name.is_empty() {
+            return;
+        }
+        let kind = self.assign.borrow().as_ref().map(|job| job.kind);
+        match kind {
+            Some(AssignKind::Artist) => self.apply_artist(name),
+            Some(_) => self.apply_album(None, name),
+            None => {}
+        }
+    }
+
+    /// Moves the songs into `key`, or with `None` into a new album called
+    /// `name` (each song keeps its album artist).
+    fn apply_album(&self, key: Option<AlbumKey>, name: &str) {
+        let Some(job) = self.assign.borrow_mut().take() else {
+            return;
+        };
+        self.close_assign();
+        let mut writes = Vec::new();
+        let mut destination = None;
+        {
+            let library = self.library.borrow();
+            for track in &job.tracks {
+                let target = key.clone().unwrap_or_else(|| AlbumKey {
+                    album_artist: track.album_artist.clone(),
+                    album: name.to_owned(),
+                });
+                if let Err(e) = library.set_track_album(&track.path, &target) {
+                    log::warn!("cannot move {}: {e}", track.path.display());
+                    continue;
+                }
+                writes.push(TagWrite {
+                    path: track.path.clone(),
+                    field: TextField::Album,
+                    value: target.album.clone(),
+                });
+                writes.push(TagWrite {
+                    path: track.path.clone(),
+                    field: TextField::AlbumArtist,
+                    value: target.album_artist.clone(),
+                });
+                destination.get_or_insert(target);
+            }
+        }
+        let Some(destination) = destination else {
+            return;
+        };
+        let album = destination.album.clone();
+        if job.from_detail {
+            *self.detail_source.borrow_mut() = Some(DetailSource::Album(destination));
+        }
+        self.reload();
+        self.refresh_detail();
+        self.write_tags(writes);
+        self.show_notice(trf("Moved to {}", &[&album]));
+    }
+
+    fn apply_artist(&self, name: &str) {
+        let Some(job) = self.assign.borrow_mut().take() else {
+            return;
+        };
+        self.close_assign();
+        let mut writes = Vec::new();
+        {
+            let library = self.library.borrow();
+            for track in &job.tracks {
+                let follows = match library.set_track_artist(&track.path, name) {
+                    Ok(follows) => follows,
+                    Err(e) => {
+                        log::warn!("cannot credit {}: {e}", track.path.display());
+                        continue;
+                    }
+                };
+                writes.push(TagWrite {
+                    path: track.path.clone(),
+                    field: TextField::Artist,
+                    value: name.to_owned(),
+                });
+                if follows {
+                    writes.push(TagWrite {
+                        path: track.path.clone(),
+                        field: TextField::AlbumArtist,
+                        value: name.to_owned(),
+                    });
+                }
+            }
+        }
+        if writes.is_empty() {
+            return;
+        }
+        if job.from_detail {
+            *self.detail_source.borrow_mut() = Some(DetailSource::Artist(name.to_owned()));
+        }
+        self.reload();
+        self.refresh_detail();
+        self.write_tags(writes);
+        self.show_notice(trf("Credited to {}", &[&name]));
+    }
+
     /// Writes new names into the music files; the song that is playing
     /// waits until it stops.
     fn write_tags(&self, writes: Vec<TagWrite>) {
@@ -1642,6 +1955,42 @@ impl LibraryBridge {
         self.restart_watcher();
     }
 
+    fn albumless(&self) -> AlbumlessSongs {
+        self.config.borrow().library.albumless
+    }
+
+    fn set_albumless(&self, choice: UiAlbumless) {
+        let albumless = match choice {
+            UiAlbumless::Artist => AlbumlessSongs::Artist,
+            UiAlbumless::Hidden => AlbumlessSongs::Hidden,
+            _ => AlbumlessSongs::Unknown,
+        };
+        self.config.borrow_mut().library.albumless = albumless;
+        self.save_config();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<LibraryState>().set_albumless(choice);
+        }
+        self.reload();
+        self.refresh_detail();
+        self.show_playing_from();
+    }
+
+    fn set_album_view(&self, view: UiView) {
+        self.config.borrow_mut().library.album_view = core_view(view);
+        self.save_config();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<LibraryState>().set_album_view(view);
+        }
+    }
+
+    fn set_artist_view(&self, view: UiView) {
+        self.config.borrow_mut().library.artist_view = core_view(view);
+        self.save_config();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<LibraryState>().set_artist_view(view);
+        }
+    }
+
     fn folders_changed(&self) {
         self.save_config();
         self.refresh_folders();
@@ -1823,16 +2172,25 @@ impl LibraryBridge {
             }
             Err(e) => log::warn!("cannot load songs: {e}"),
         }
+        let albumless = self.albumless();
         match library.albums() {
             Ok(albums) => {
-                self.albums_model
-                    .set_items(albums.iter().map(CardItem::album).collect());
+                let albums = arrange_albums(albums, albumless);
+                self.albums_model.set_items(
+                    albums
+                        .iter()
+                        .map(|album| CardItem::album(album, albumless))
+                        .collect(),
+                );
                 *self.albums.borrow_mut() = albums;
             }
             Err(e) => log::warn!("cannot load albums: {e}"),
         }
         match library.recent_albums(RECENT_ALBUMS) {
-            Ok(recent) => {
+            Ok(mut recent) => {
+                if albumless == AlbumlessSongs::Hidden {
+                    recent.retain(|album| !album.key.album.is_empty());
+                }
                 *self.recent.borrow_mut() = recent;
                 self.rebuild_shelf();
             }
@@ -1842,6 +2200,8 @@ impl LibraryBridge {
             Ok(artists) => {
                 self.artists_model
                     .set_vec(artists.iter().map(artist_row).collect::<Vec<_>>());
+                self.artist_cards
+                    .set_items(artists.iter().map(artist_card).collect());
                 *self.artists.borrow_mut() = artists;
             }
             Err(e) => log::warn!("cannot load artists: {e}"),
@@ -1886,7 +2246,7 @@ impl LibraryBridge {
                 let cover = first_cover(&tracks);
                 (
                     DetailKind::Album,
-                    or_unknown(&key.album, UNKNOWN_ALBUM).to_owned(),
+                    album_title(key, self.albumless()),
                     tracks,
                     cover,
                     false,
@@ -2070,10 +2430,9 @@ impl LibraryBridge {
             Some(PlaySource::Songs) => (PlayFrom::Songs, String::new()),
             Some(PlaySource::Favorites) => (PlayFrom::Favorites, String::new()),
             Some(PlaySource::Search) => (PlayFrom::Search, String::new()),
-            Some(PlaySource::Collection(DetailSource::Album(key))) => (
-                PlayFrom::Album,
-                or_unknown(&key.album, UNKNOWN_ALBUM).to_owned(),
-            ),
+            Some(PlaySource::Collection(DetailSource::Album(key))) => {
+                (PlayFrom::Album, album_title(key, self.albumless()))
+            }
             Some(PlaySource::Collection(DetailSource::Artist(name))) => (
                 PlayFrom::Artist,
                 or_unknown(name, UNKNOWN_ARTIST).to_owned(),
@@ -2290,13 +2649,67 @@ fn artist_row(artist: &ArtistSummary) -> ArtistRow {
     let name = or_unknown(&artist.name, UNKNOWN_ARTIST);
     ArtistRow {
         name: name.into(),
-        detail: format!(
-            "{} · {}",
-            count_label(artist.album_count, "album", "albums"),
-            count_label(artist.track_count, "song", "songs")
-        )
-        .into(),
+        detail: artist_detail(artist).into(),
         initial: initial(name).into(),
+    }
+}
+
+/// Grid tile of an artist: the cover of one of their songs.
+fn artist_card(artist: &ArtistSummary) -> CardItem {
+    CardItem {
+        title: or_unknown(&artist.name, UNKNOWN_ARTIST).to_owned(),
+        subtitle: artist_detail(artist),
+        detail: String::new(),
+        cover: artist.cover.clone(),
+    }
+}
+
+/// "2 albums · 14 songs".
+fn artist_detail(artist: &ArtistSummary) -> String {
+    format!(
+        "{} · {}",
+        count_label(artist.album_count, "album", "albums"),
+        count_label(artist.track_count, "song", "songs")
+    )
+}
+
+/// Albums as the Albums view lists them: songs without an album left out,
+/// or sorted by the artist name they are shown under.
+fn arrange_albums(mut albums: Vec<AlbumSummary>, albumless: AlbumlessSongs) -> Vec<AlbumSummary> {
+    match albumless {
+        AlbumlessSongs::Unknown => {}
+        AlbumlessSongs::Hidden => albums.retain(|album| !album.key.album.is_empty()),
+        AlbumlessSongs::Artist => albums.sort_by_cached_key(|album| {
+            let name = if album.key.album.is_empty() {
+                &album.key.album_artist
+            } else {
+                &album.key.album
+            };
+            name.to_lowercase()
+        }),
+    }
+    albums
+}
+
+fn ui_albumless(albumless: AlbumlessSongs) -> UiAlbumless {
+    match albumless {
+        AlbumlessSongs::Unknown => UiAlbumless::Unknown,
+        AlbumlessSongs::Artist => UiAlbumless::Artist,
+        AlbumlessSongs::Hidden => UiAlbumless::Hidden,
+    }
+}
+
+fn ui_view(view: ViewMode) -> UiView {
+    match view {
+        ViewMode::Grid => UiView::Grid,
+        ViewMode::List => UiView::List,
+    }
+}
+
+fn core_view(view: UiView) -> ViewMode {
+    match view {
+        UiView::List => ViewMode::List,
+        _ => ViewMode::Grid,
     }
 }
 
