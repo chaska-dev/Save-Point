@@ -112,6 +112,7 @@ fn run() -> Result<(), AppError> {
         config.clone(),
         paths.config_file.clone(),
         &paths.data_dir,
+        &paths.cache_dir,
         sound.clone(),
     );
 

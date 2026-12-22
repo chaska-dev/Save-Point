@@ -2,6 +2,7 @@
 // with the styles, the path for OBS and every option.
 
 import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
 import { Screen } from "../navigation.slint";
 import { ObsState } from "../obs_state.slint";
 import { TextButton } from "../components/buttons.slint";
@@ -50,10 +51,19 @@ export component StreamPreview inherits Rectangle {
         accessible-role: image;
         accessible-label: styles.current-name;
     }
-    if styles.current < 0: Text {
+    if styles.current < 0 && ObsState.shot-ready: Image {
+        width: parent.width - 2 * Space.md;
+        height: parent.height - 2 * Space.md;
+        source: ObsState.shot;
+        image-fit: contain;
+        image-rendering: smooth;
+        accessible-role: image;
+        accessible-label: ObsState.style;
+    }
+    if styles.current < 0 && !ObsState.shot-ready: Text {
         x: Space.md;
         width: parent.width - 2 * Space.md;
-        text: ObsState.style + "\n" + @tr("No picture of your own styles: see it in OBS.");
+        text: ObsState.style + "\n" + (ObsState.shot-busy ? @tr("Taking a picture…") : ObsState.shot-error);
         font-size: Typography.caption;
         color: Palette.monitor-mark;
         horizontal-alignment: center;
@@ -179,10 +189,19 @@ component StyleStage inherits VerticalLayout {
     alignment: start;
     spacing: Space.md;
 
+    styles := Styles { }
+    property <bool> included: styles.current >= 0;
+
     StreamPreview { }
     HorizontalLayout {
         spacing: Space.sm;
         path := PathField { horizontal-stretch: 1; }
+        if ObsState.own-styles.length > 0 && !root.included: TextButton {
+            icon: Icons.refresh;
+            text: @tr("New picture");
+            enabled: !ObsState.shot-busy;
+            clicked => { ObsState.retake-shot(); }
+        }
         TextButton {
             primary: true;
             text: @tr("Copy path");

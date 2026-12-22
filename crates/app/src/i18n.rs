@@ -192,6 +192,12 @@ fn spanish(text: &str) -> Option<&'static str> {
         // OBS overlay
         "Cannot write to {}: {}" => "No se puede escribir en {}: {}",
         "Folder for OBS files" => "Carpeta para los archivos de OBS",
+        "Song title" => "Título de la canción",
+        "The picture needs Edge, Chrome or Brave, and none is installed." => {
+            "Para la foto hace falta Edge, Chrome o Brave, y no hay ninguno instalado."
+        }
+        "This style drew nothing." => "Este estilo no dibujó nada.",
+        "Could not take the picture: {}" => "No se pudo sacar la foto: {}",
         "Widgets restored." => "Widgets restaurados.",
         "Done. {}." => "Listo. {}.",
         _ => return None,

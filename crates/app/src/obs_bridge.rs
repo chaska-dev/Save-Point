@@ -22,9 +22,10 @@ use std::thread::JoinHandle;
 use music_core::Config;
 use music_core::audio::levels::SoundStats;
 use music_core::model::TrackInfo;
+use music_core::now_playing::shot::{self, ShotError};
 use music_core::now_playing::{self, NowPlaying, NowPlayingWriter, Timing, WIDGET_FILE};
 use music_core::playback::PlaybackState;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::i18n::{tr, trf};
 use crate::sound_hub::{Listener, SoundHub};
@@ -190,6 +191,10 @@ pub struct ObsBridge {
     sent: RefCell<Option<Shown>>,
     /// Timing in the last write, to notice seeks.
     sent_timing: Cell<Option<Timing>>,
+    /// Cache folder with the pictures of the user's own overlays.
+    shots: PathBuf,
+    /// A picture is being taken (one at a time).
+    shooting: Cell<bool>,
 }
 
 impl ObsBridge {
@@ -198,6 +203,7 @@ impl ObsBridge {
         config: Rc<RefCell<Config>>,
         config_path: PathBuf,
         data_dir: &Path,
+        cache_dir: &Path,
         sound: Rc<SoundHub>,
     ) -> Rc<Self> {
         let bridge = Rc::new_cyclic(|self_weak| Self {
@@ -214,6 +220,8 @@ impl ObsBridge {
             duration: Cell::new(None),
             sent: RefCell::new(None),
             sent_timing: Cell::new(None),
+            shots: cache_dir.join("obs-previews"),
+            shooting: Cell::new(false),
         });
 
         let state = window.global::<ObsState>();
@@ -228,7 +236,18 @@ impl ObsBridge {
         let w = weak.clone();
         state.on_set_style(move |file| call(&w, |b| b.set_style(file.as_str())));
         let w = weak.clone();
-        state.on_refresh_styles(move || call(&w, |b| b.show_settings()));
+        state.on_refresh_styles(move || {
+            call(&w, |b| {
+                b.show_settings();
+                b.show_shot(false);
+            });
+        });
+        let w = weak.clone();
+        state.on_retake_shot(move || call(&w, |b| b.show_shot(true)));
+        let w = weak.clone();
+        state.on_shot_done(move |file, error| {
+            call(&w, |b| b.shot_done(file.as_str(), error.clone()));
+        });
         let w = weak.clone();
         state.on_set_format(move |format| call(&w, |b| b.set_format(format.as_str())));
         let w = weak.clone();
@@ -439,6 +458,91 @@ impl ObsBridge {
     fn set_style(&self, file: &str) {
         self.update_config(|config| config.obs.style = file.to_owned());
         self.show_settings();
+        self.show_shot(false);
+    }
+
+    /// Shows the picture of the user's overlay in use, taking it first when
+    /// there is none of its current version or `retake` asks for a new one.
+    fn show_shot(&self, retake: bool) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let state = window.global::<ObsState>();
+        let style = state.get_style();
+        state.set_shot_ready(false);
+        state.set_shot(Image::default());
+        state.set_shot_error("".into());
+        if now_playing::WIDGETS.iter().any(|(file, _)| style == *file) {
+            state.set_shot_busy(false);
+            return;
+        }
+        let overlay = self.folder().join(style.as_str());
+        if !retake
+            && let Some(path) = shot::shot_path(&overlay, &self.shots)
+            && path.is_file()
+            && let Ok(image) = Image::load_from_path(&path)
+        {
+            state.set_shot(image);
+            state.set_shot_ready(true);
+            state.set_shot_busy(false);
+            return;
+        }
+        state.set_shot_busy(true);
+        if self.shooting.get() {
+            // `shot_done` looks at the style again.
+            return;
+        }
+        // The song on screen, else a made-up one.
+        let song = self.track.borrow().clone().unwrap_or_else(|| NowPlaying {
+            title: tr("Song title").into(),
+            artist: Some(tr("Artist").into()),
+            ..NowPlaying::default()
+        });
+        let shots = self.shots.clone();
+        // The bridge lives on this thread only: the window calls it back.
+        let window = self.window.clone();
+        let taken = overlay.clone();
+        let spawned = std::thread::Builder::new()
+            .name("obs-preview".into())
+            .spawn(move || {
+                let result = shot::take_shot(&taken, &shots, &song).map(|_| ());
+                let _ = window.upgrade_in_event_loop(move |window| {
+                    let error = match result {
+                        Ok(()) => String::new(),
+                        Err(e) => {
+                            log::warn!("no picture of {}: {e:?}", taken.display());
+                            shot_error_text(&e)
+                        }
+                    };
+                    let file = taken.file_name().unwrap_or_default().to_string_lossy();
+                    window
+                        .global::<ObsState>()
+                        .invoke_shot_done(file.as_ref().into(), error.into());
+                });
+            });
+        match spawned {
+            Ok(_) => self.shooting.set(true),
+            Err(e) => {
+                state.set_shot_busy(false);
+                state.set_shot_error(trf("Could not take the picture: {}", &[&e]).into());
+            }
+        }
+    }
+
+    /// A picture of `file` was taken, or not (`error`).
+    fn shot_done(&self, file: &str, error: SharedString) {
+        self.shooting.set(false);
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let state = window.global::<ObsState>();
+        if state.get_style() == file && !error.is_empty() {
+            state.set_shot_busy(false);
+            state.set_shot_error(error);
+        } else {
+            // Ready, or another style was picked meanwhile.
+            self.show_shot(false);
+        }
     }
 
     fn choose_folder(&self) {
@@ -543,6 +647,16 @@ fn program_folder_default(data_dir: &Path) -> PathBuf {
     let exe = std::env::current_exe().ok();
     let exe_dir = exe.as_deref().and_then(Path::parent);
     now_playing::default_folder(exe_dir, data_dir)
+}
+
+fn shot_error_text(error: &ShotError) -> String {
+    match error {
+        ShotError::NoBrowser => {
+            tr("The picture needs Edge, Chrome or Brave, and none is installed.").into()
+        }
+        ShotError::Blank => tr("This style drew nothing.").into(),
+        ShotError::Failed(reason) => trf("Could not take the picture: {}", &[reason]),
+    }
 }
 
 /// Seconds to whole milliseconds; negative or broken values give 0.

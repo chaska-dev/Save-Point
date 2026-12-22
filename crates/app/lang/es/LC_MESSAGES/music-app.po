@@ -717,8 +717,11 @@ msgstr "Sin atajo"
 msgid "Configure"
 msgstr "Configurar"
 
-msgid "No picture of your own styles: see it in OBS."
-msgstr "Tus estilos no tienen vista previa: míralo en OBS."
+msgid "Taking a picture…"
+msgstr "Sacando la foto…"
+
+msgid "New picture"
+msgstr "Nueva foto"
 
 msgid "Included"
 msgstr "Incluidos"

@@ -23,6 +23,8 @@
 //! never sees half a file. Nothing here starts threads or touches the
 //! network: the caller decides when to write.
 
+pub mod shot;
+
 use std::fmt::Write as _;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
