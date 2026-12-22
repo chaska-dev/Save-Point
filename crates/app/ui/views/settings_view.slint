@@ -241,14 +241,16 @@ component AppearanceCard inherits Card {
         help: @tr("Automatic follows the Windows display language.");
         Segmented {
             // Language names stay in their own language.
-            options: [@tr("Automatic"), "English", "Español"];
+            options: [@tr("Automatic"), "English", "Español", "Português (BR)"];
             current: AppearanceState.language == AppLanguage.automatic ? 0
                 : AppearanceState.language == AppLanguage.english ? 1
-                : 2;
+                : AppearanceState.language == AppLanguage.spanish ? 2
+                : 3;
             picked(index) => {
                 AppearanceState.set-language(index == 0 ? AppLanguage.automatic
                     : index == 1 ? AppLanguage.english
-                    : AppLanguage.spanish);
+                    : index == 2 ? AppLanguage.spanish
+                    : AppLanguage.portuguese);
             }
         }
     }

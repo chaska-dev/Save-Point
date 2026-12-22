@@ -192,6 +192,9 @@ pub enum Language {
     English,
     #[serde(rename = "es")]
     Spanish,
+    /// Brazilian Portuguese.
+    #[serde(rename = "pt-BR", alias = "pt")]
+    Portuguese,
 }
 
 /// Available color schemes.
@@ -569,6 +572,12 @@ mod tests {
             Config::from_toml_str(&config.to_toml_string().expect("serialize"), Path::new("c"))
                 .expect("parse");
         assert_eq!(back.appearance.language, Language::Spanish);
+        let mut config = Config::default();
+        config.appearance.language = Language::Portuguese;
+        let text = config.to_toml_string().expect("serialize");
+        assert!(text.contains("language = \"pt-BR\""));
+        let back = Config::from_toml_str(&text, Path::new("c")).expect("parse");
+        assert_eq!(back.appearance.language, Language::Portuguese);
     }
 
     #[test]

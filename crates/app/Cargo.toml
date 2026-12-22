@@ -85,7 +85,7 @@ before-packaging-command = "cargo build --release -p music-app"
 installer-mode = "currentUser"
 installer-icon = "assets/app-icon.ico"
 compression = "lzma"
-languages = ["English", "Spanish"]
+languages = ["English", "Spanish", "PortugueseBR"]
 # Before installing the app, fetch the free programs the YouTube import
 # drives (yt-dlp, ffmpeg and Deno, the JavaScript runtime yt-dlp needs for
 # YouTube) with winget, so nobody has to open a terminal. A yt-dlp that is
@@ -98,15 +98,20 @@ languages = ["English", "Spanish"]
 preinstall-section = '''
 LangString toolsIntro ${LANG_ENGLISH} "Installing yt-dlp, ffmpeg and Deno for YouTube import (this can take a few minutes)..."
 LangString toolsIntro ${LANG_SPANISH} "Instalando yt-dlp, ffmpeg y Deno para importar desde YouTube (puede tardar unos minutos)..."
+LangString toolsIntro ${LANG_PORTUGUESEBR} "Instalando yt-dlp, ffmpeg e Deno para importar do YouTube (pode levar alguns minutos)..."
 LangString toolsUpdate ${LANG_ENGLISH} "Updating yt-dlp..."
 LangString toolsUpdate ${LANG_SPANISH} "Actualizando yt-dlp..."
+LangString toolsUpdate ${LANG_PORTUGUESEBR} "Atualizando yt-dlp..."
 LangString toolsDone ${LANG_ENGLISH} "winget finished with code"
 LangString toolsDone ${LANG_SPANISH} "winget termino con codigo"
+LangString toolsDone ${LANG_PORTUGUESEBR} "winget terminou com codigo"
 LangString toolsFound ${LANG_ENGLISH} "already installed"
 LangString toolsFound ${LANG_SPANISH} "ya instalado"
+LangString toolsFound ${LANG_PORTUGUESEBR} "ja instalado"
 
 LangString closingApp ${LANG_ENGLISH} "Closing Save Point..."
 LangString closingApp ${LANG_SPANISH} "Cerrando Save Point..."
+LangString closingApp ${LANG_PORTUGUESEBR} "Fechando Save Point..."
 
 ; A running Save Point is asked to close (it saves its session), and only
 ; forced after five seconds. The installer's own check would otherwise kill
