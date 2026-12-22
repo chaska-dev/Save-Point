@@ -13,6 +13,8 @@ use music_core::config::Language as Choice;
 pub enum Lang {
     English,
     Spanish,
+    /// Brazilian Portuguese.
+    Portuguese,
 }
 
 impl Lang {
@@ -22,14 +24,15 @@ impl Lang {
         match self {
             Lang::English => "",
             Lang::Spanish => "es",
+            Lang::Portuguese => "pt-BR",
         }
     }
 
     fn from_code(code: u8) -> Self {
-        if code == 1 {
-            Lang::Spanish
-        } else {
-            Lang::English
+        match code {
+            1 => Lang::Spanish,
+            2 => Lang::Portuguese,
+            _ => Lang::English,
         }
     }
 
@@ -37,6 +40,7 @@ impl Lang {
         match self {
             Lang::English => 0,
             Lang::Spanish => 1,
+            Lang::Portuguese => 2,
         }
     }
 }
@@ -63,13 +67,14 @@ fn resolve(choice: Choice, system_locale: Option<&str>) -> Lang {
     match choice {
         Choice::English => Lang::English,
         Choice::Spanish => Lang::Spanish,
+        Choice::Portuguese => Lang::Portuguese,
         Choice::Automatic => {
-            let spanish =
-                system_locale.is_some_and(|locale| locale.to_ascii_lowercase().starts_with("es"));
-            if spanish {
-                Lang::Spanish
-            } else {
-                Lang::English
+            let locale = system_locale.unwrap_or_default().to_ascii_lowercase();
+            // Any variant of a language gets the one the app has.
+            match locale.split(['-', '_']).next() {
+                Some("es") => Lang::Spanish,
+                Some("pt") => Lang::Portuguese,
+                _ => Lang::English,
             }
         }
     }
@@ -81,6 +86,7 @@ pub fn tr(text: &'static str) -> &'static str {
     match current() {
         Lang::English => text,
         Lang::Spanish => spanish(text).unwrap_or(text),
+        Lang::Portuguese => portuguese(text).unwrap_or(text),
     }
 }
 
@@ -204,6 +210,109 @@ fn spanish(text: &str) -> Option<&'static str> {
     })
 }
 
+/// Brazilian Portuguese.
+fn portuguese(text: &str) -> Option<&'static str> {
+    Some(match text {
+        // Counts and fallbacks
+        "song" => "música",
+        "songs" => "músicas",
+        "album" => "álbum",
+        "albums" => "álbuns",
+        "Unknown album" => "Álbum desconhecido",
+        "No album" => "Sem álbum",
+        "Move to an album" => "Mover para um álbum",
+        "Change artist" => "Mudar artista",
+        "Moved to {}" => "Movida para {}",
+        "Credited to {}" => "Agora de {}",
+        "Unknown artist" => "Artista desconhecido",
+
+        // Library
+        "Played last" => "Última que tocou",
+        "Artist" => "Artista",
+        "Playlist" => "Playlist",
+        "Choose a cover" => "Escolha uma capa",
+        "Rename song" => "Renomear música",
+        "New playlist" => "Nova playlist",
+        "Added to queue" => "Adicionada à fila",
+        "Added to {}" => "Adicionada a {}",
+        "Playlist {} created" => "Playlist {} criada",
+        "Rename album" => "Renomear álbum",
+        "Rename playlist" => "Renomear playlist",
+        "Could not save the new name in {}: {}" => "Não foi possível salvar o novo nome em {}: {}",
+        "Images" => "Imagens",
+        "Add music" => "Adicionar música",
+        "Audio" => "Áudio",
+        "Looking for music…" => "Procurando músicas…",
+        "Reading tags {} / {}" => "Lendo tags {} / {}",
+        "Scan cancelled" => "Escaneamento cancelado",
+        "{} in your library" => "{} na sua biblioteca",
+        "Scan failed: {}" => "O escaneamento falhou: {}",
+        "Library scan failed: {}" => "O escaneamento da biblioteca falhou: {}",
+        "That image can't be used as a cover: {}" => "Essa imagem não pode ser usada como capa: {}",
+
+        // Import
+        "That does not look like a link. Copy the playlist address from YouTube." => {
+            "Isso não parece um link. Copie o endereço da playlist no YouTube."
+        }
+        "No folder to save imported music. Choose one first." => {
+            "Não há pasta para salvar as músicas importadas. Escolha uma primeiro."
+        }
+        "Cannot create {}: {}" => "Não é possível criar {}: {}",
+        "Reading the playlist…" => "Lendo a playlist…",
+        "Cannot start the import: {}" => "Não é possível iniciar a importação: {}",
+        "Cancelling…" => "Cancelando…",
+        "Link" => "Link",
+        "{}: {} to download, {} already here" => "{}: {} para baixar, {} já estão aqui",
+        "Downloading {} of {}: {}" => "Baixando {} de {}: {}",
+        "Blocked video, looking for another copy: {}" => {
+            "Vídeo bloqueado, procurando outra cópia: {}"
+        }
+        "Updating yt-dlp…" => "Atualizando o yt-dlp…",
+        "Installing Deno… this can take a minute" => "Instalando o Deno… pode levar um minuto",
+        "Could not repair: {}" => "Não foi possível reparar: {}",
+        "Repaired. Press Download to try again." => {
+            "Reparado. Clique em Baixar para tentar de novo."
+        }
+        "Download failed" => "O download falhou",
+        "Nothing to import." => "Nada para importar.",
+        "An import is already running." => "Já há uma importação em andamento.",
+        "from another copy on YouTube Music" => "de outra cópia no YouTube Music",
+        "From another copy on YouTube Music" => "De outra cópia no YouTube Music",
+        "from a YouTube upload" => "de um envio ao YouTube",
+        "From a YouTube upload" => "De um envio ao YouTube",
+        "Skipped: imported before" => "Pulada: já importada antes",
+        "Skipped: repeated in this playlist" => "Pulada: repetida nesta playlist",
+        "Skipped: already in your library as \"{}\"" => {
+            "Pulada: já está na sua biblioteca como \"{}\""
+        }
+        "Skipped: already in your library as \"{}\" by {}" => {
+            "Pulada: já está na sua biblioteca como \"{}\" de {}"
+        }
+        "Skipped: video deleted or private" => "Pulada: vídeo excluído ou privado",
+        "Could not import: {}" => "Não foi possível importar: {}",
+        "{} saved, {} skipped, {} failed" => "{} salvas, {} puladas, {} com falha",
+        " ({} from another copy)" => " ({} de outra cópia)",
+        ". YouTube hides {} deleted or private videos" => {
+            ". O YouTube oculta {} vídeos excluídos ou privados"
+        }
+        ". Playlist \"{}\" has {}" => ". A playlist \"{}\" tem {}",
+        "Cancelled. {}." => "Cancelado. {}.",
+
+        // OBS overlay
+        "Cannot write to {}: {}" => "Não é possível gravar em {}: {}",
+        "Folder for OBS files" => "Pasta para os arquivos do OBS",
+        "Song title" => "Título da música",
+        "The picture needs Edge, Chrome or Brave, and none is installed." => {
+            "A foto precisa do Edge, Chrome ou Brave, e nenhum está instalado."
+        }
+        "This style drew nothing." => "Este estilo não desenhou nada.",
+        "Could not take the picture: {}" => "Não foi possível tirar a foto: {}",
+        "Widgets restored." => "Widgets restaurados.",
+        "Done. {}." => "Pronto. {}.",
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +322,8 @@ mod tests {
         assert_eq!(resolve(Choice::Automatic, Some("es-CL")), Lang::Spanish);
         assert_eq!(resolve(Choice::Automatic, Some("ES")), Lang::Spanish);
         assert_eq!(resolve(Choice::Automatic, Some("en-US")), Lang::English);
+        assert_eq!(resolve(Choice::Automatic, Some("pt-BR")), Lang::Portuguese);
+        assert_eq!(resolve(Choice::Portuguese, Some("en-US")), Lang::Portuguese);
         assert_eq!(resolve(Choice::Automatic, None), Lang::English);
         assert_eq!(resolve(Choice::English, Some("es-ES")), Lang::English);
         assert_eq!(resolve(Choice::Spanish, Some("en-US")), Lang::Spanish);

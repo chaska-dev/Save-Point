@@ -16,7 +16,7 @@
   <a href="https://github.com/chaska-dev/Save-Point/releases/latest"><img src="https://img.shields.io/github/v/release/chaska-dev/Save-Point?label=release&color=f2c14e" alt="Latest release"></a>
   <a href="https://github.com/chaska-dev/Save-Point/releases"><img src="https://img.shields.io/github/downloads/chaska-dev/Save-Point/total?color=4a5e9c" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 and 11">
-  <img src="https://img.shields.io/badge/size-~16%20MB-2c3b70" alt="About 16 MB">
+  <img src="https://img.shields.io/badge/size-~26%20MB-2c3b70" alt="About 26 MB">
   <img src="https://img.shields.io/badge/RAM-%3C60%20MB%20idle-2c3b70" alt="Under 60 MB of RAM while idle">
   <a href="https://slint.dev"><img src="https://img.shields.io/badge/Rust%20%2B%20Slint-native-dea584?logo=rust" alt="Native Rust and Slint"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3da639" alt="MIT license"></a>
@@ -70,10 +70,14 @@ Show the song you are playing on your stream. Four styles come with the app:
 
 **Add it to OBS:**
 
-1. In Save Point, open **Settings > Stream (OBS)** and press **Copy path**.
+1. In Save Point, open **Settings > Stream (OBS)**, pick a style and press
+   **Copy path**.
 2. In OBS, add a **Browser** source, tick **Local file** and paste the path.
-   For another style, change `widget.html` at the end to its file name.
 3. Set the size to **600 x 200**.
+
+<p align="center">
+  <img src="docs/screenshots/obs-settings.en.png" width="880" alt="Stream (OBS) page in Settings: the included styles and your own on the left, a large preview, the path to copy and the options">
+</p>
 
 No server or port: OBS reads local files from the `obs` folder next to
 `savepoint.exe`. It also has `nowplaying.txt` and `cover.png` for plain Text
@@ -82,8 +86,9 @@ and Image sources.
 ### Make your own
 
 Each style is a single HTML file. Copy one in the `obs` folder with a new
-name (for example `widget-mine.html`), change its colors and layout, and
-point OBS at it. `AGENTS.md`, in the same folder, has the rules, so you can
+name (for example `widget-mine.html`) and change its colors and layout. It
+shows up in **Settings > Stream (OBS)** with a picture that Save Point takes
+of it (this needs Edge, Chrome or Brave installed). `AGENTS.md`, in the same folder, has the rules, so you can
 also ask an AI agent: *"Read AGENTS.md and make widget-mine.html look like
 X"*. Share it on [Discord](https://discord.gg/Vw9HrA229u) when it is ready.
 
@@ -108,7 +113,7 @@ click-through.
 
 Open `%APPDATA%\SavePoint\overlays`, copy the `save-point` or `minimal`
 folder with a new name, and edit its `overlay.slint`. Then press **Reload**
-in Settings and pick it. `AGENTS.md` in that folder has the rules, for you
+in **Settings > Desktop overlay > Configure** and pick it. `AGENTS.md` in that folder has the rules, for you
 or for an AI agent. If a skin has an error, Settings shows the line and
 keeps the default skin meanwhile. Share your skin folder on
 [Discord](https://discord.gg/Vw9HrA229u), or find more there.
@@ -125,12 +130,12 @@ keeps the default skin meanwhile. Share your skin folder on
     <td align="center">Playlist page, with its sort menu</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/albums.png" alt="Albums grid with covers"></td>
-    <td width="50%"><img src="docs/screenshots/settings-light.png" alt="Settings in the light scheme: language, color scheme, accent and controls colors"></td>
+    <td width="50%"><img src="docs/screenshots/albums.png" alt="Albums grid with covers, and the switch to a list"></td>
+    <td width="50%"><img src="docs/screenshots/settings-obs.en.png" alt="Settings on one board: appearance, library, desktop overlay and OBS, each in its own card"></td>
   </tr>
   <tr>
     <td align="center">Albums</td>
-    <td align="center">Settings, light scheme</td>
+    <td align="center">Settings on one board, light scheme</td>
   </tr>
 </table>
 
@@ -138,6 +143,7 @@ keeps the default skin meanwhile. Share your skin folder on
   changed or deleted files show up on their own.
 - **Formats:** MP3, FLAC, OGG Vorbis, Opus, WAV, AAC / M4A and ALAC.
 - **Songs, albums, artists, favorites and playlists**, with instant search.
+  See albums and artists as a grid or a list, with square or round covers.
 - **Playlists** with your own order (drag songs) and custom covers.
 - **Rename songs, albums and playlists**; song and album names are saved
   into the files' tags.
@@ -145,8 +151,8 @@ keeps the default skin meanwhile. Share your skin folder on
   [below](#import-youtube-playlists)).
 - **Mini player:** shrink the window and it becomes a compact player.
 - **Media keys** and the Windows media controls.
-- **Looks:** Dark, Indigo, Light and Black schemes, your own accent color,
-  English or Spanish.
+- **Looks:** Dark, Indigo, Light and Black schemes, your own accent color.
+- **Languages:** English, Spanish and Brazilian Portuguese.
 - **Picks up where you left off:** queue, song, position and volume.
 
 <p align="center">

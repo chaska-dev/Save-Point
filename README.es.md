@@ -16,7 +16,7 @@
   <a href="https://github.com/chaska-dev/Save-Point/releases/latest"><img src="https://img.shields.io/github/v/release/chaska-dev/Save-Point?label=release&color=f2c14e" alt="Última versión"></a>
   <a href="https://github.com/chaska-dev/Save-Point/releases"><img src="https://img.shields.io/github/downloads/chaska-dev/Save-Point/total?color=4a5e9c" alt="Descargas"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 y 11">
-  <img src="https://img.shields.io/badge/size-~16%20MB-2c3b70" alt="Unos 16 MB">
+  <img src="https://img.shields.io/badge/size-~26%20MB-2c3b70" alt="Unos 26 MB">
   <img src="https://img.shields.io/badge/RAM-%3C60%20MB%20idle-2c3b70" alt="Menos de 60 MB de RAM en reposo">
   <a href="https://slint.dev"><img src="https://img.shields.io/badge/Rust%20%2B%20Slint-native-dea584?logo=rust" alt="Rust y Slint nativos"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3da639" alt="Licencia MIT"></a>
@@ -71,10 +71,14 @@ Muestra en tu stream la canción que estás escuchando. La app trae cuatro estil
 
 **Añádelo a OBS:**
 
-1. En Save Point, abre **Ajustes > Stream (OBS)** y pulsa **Copiar ruta**.
+1. En Save Point, abre **Ajustes > Stream (OBS)**, elige un estilo y pulsa
+   **Copiar ruta**.
 2. En OBS, añade una fuente **Navegador**, marca **Archivo local** y pega la ruta.
-   Para otro estilo, cambia `widget.html` al final por el nombre de su archivo.
 3. Pon el tamaño en **600 x 200**.
+
+<p align="center">
+  <img src="docs/screenshots/obs-settings.es.png" width="880" alt="Página Stream (OBS) en Ajustes: los estilos incluidos y los tuyos a la izquierda, una vista previa grande, la ruta para copiar y las opciones">
+</p>
 
 Sin servidor ni puertos: OBS lee archivos locales de la carpeta `obs` que está
 junto a `savepoint.exe`. Ahí también están `nowplaying.txt` y `cover.png` para
@@ -83,8 +87,9 @@ fuentes simples de Texto e Imagen.
 ### Crea el tuyo
 
 Cada estilo es un solo archivo HTML. Copia uno en la carpeta `obs` con un nombre
-nuevo (por ejemplo `widget-mine.html`), cambia sus colores y su distribución, y
-selecciónalo en OBS. `AGENTS.md`, en la misma carpeta, tiene las reglas, así que
+nuevo (por ejemplo `widget-mine.html`) y cambia sus colores y su distribución.
+Aparece en **Ajustes > Stream (OBS)** con una foto que le saca Save Point (hace
+falta tener Edge, Chrome o Brave). `AGENTS.md`, en la misma carpeta, tiene las reglas, así que
 también puedes pedirle a un agente de IA: *"Lee AGENTS.md y haz que
 widget-mine.html se vea como X"*. Compártelo en
 [Discord](https://discord.gg/Vw9HrA229u) cuando esté listo.
@@ -110,7 +115,7 @@ o haz que los clics la atraviesen.
 
 Abre `%APPDATA%\SavePoint\overlays`, copia la carpeta `save-point` o `minimal`
 con un nombre nuevo y edita su `overlay.slint`. Luego pulsa **Recargar** en
-Ajustes y elígela. El `AGENTS.md` de esa carpeta tiene las reglas, para ti o para
+**Ajustes > Overlay en el escritorio > Configurar** y elígela. El `AGENTS.md` de esa carpeta tiene las reglas, para ti o para
 un agente de IA. Si una skin tiene un error, Ajustes muestra la línea y mientras
 tanto conserva la skin por defecto. Comparte la carpeta de tu skin en
 [Discord](https://discord.gg/Vw9HrA229u), o encuentra más ahí.
@@ -127,12 +132,12 @@ tanto conserva la skin por defecto. Comparte la carpeta de tu skin en
     <td align="center">Página de una playlist, con su menú de orden</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/albums.png" alt="Cuadrícula de álbumes con portadas"></td>
-    <td width="50%"><img src="docs/screenshots/settings-light.png" alt="Ajustes en el esquema claro: idioma, esquema de color, color de acento y color de controles"></td>
+    <td width="50%"><img src="docs/screenshots/albums.png" alt="Cuadrícula de álbumes con portadas, y el botón para verlos en lista"></td>
+    <td width="50%"><img src="docs/screenshots/settings-obs.es.png" alt="Ajustes en un solo tablero: apariencia, biblioteca, overlay en el escritorio y OBS, cada uno en su tarjeta"></td>
   </tr>
   <tr>
     <td align="center">Álbumes</td>
-    <td align="center">Ajustes, esquema claro</td>
+    <td align="center">Ajustes en un solo tablero, esquema claro</td>
   </tr>
 </table>
 
@@ -140,7 +145,8 @@ tanto conserva la skin por defecto. Comparte la carpeta de tu skin en
   nuevos, modificados o borrados se reflejan solos.
 - **Formatos:** MP3, FLAC, OGG Vorbis, Opus, WAV, AAC / M4A y ALAC.
 - **Canciones, álbumes, artistas, favoritos y playlists**, con búsqueda
-  instantánea.
+  instantánea. Mira los álbumes y artistas en cuadrícula o en lista, con
+  carátulas cuadradas o redondas.
 - **Playlists** con tu propio orden (arrastra las canciones) y portadas
   personalizadas.
 - **Renombra canciones, álbumes y playlists**; los nombres de canciones y álbumes
@@ -151,7 +157,8 @@ tanto conserva la skin por defecto. Comparte la carpeta de tu skin en
   compacto.
 - **Teclas multimedia** y los controles multimedia de Windows.
 - **Apariencia:** esquemas Oscuro, Índigo, Claro y Negro, tu propio color de
-  acento, inglés o español.
+  acento.
+- **Idiomas:** español, inglés y portugués de Brasil.
 - **Sigue donde lo dejaste:** cola, canción, posición y volumen.
 
 <p align="center">

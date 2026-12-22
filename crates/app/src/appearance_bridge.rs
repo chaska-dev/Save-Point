@@ -177,6 +177,7 @@ fn app_language(language: Language) -> AppLanguage {
         Language::Automatic => AppLanguage::Automatic,
         Language::English => AppLanguage::English,
         Language::Spanish => AppLanguage::Spanish,
+        Language::Portuguese => AppLanguage::Portuguese,
     }
 }
 
@@ -185,6 +186,7 @@ fn config_language(language: AppLanguage) -> Language {
         AppLanguage::Automatic => Language::Automatic,
         AppLanguage::English => Language::English,
         AppLanguage::Spanish => Language::Spanish,
+        AppLanguage::Portuguese => Language::Portuguese,
     }
 }
 

@@ -16,7 +16,7 @@
   <a href="https://github.com/chaska-dev/Save-Point/releases/latest"><img src="https://img.shields.io/github/v/release/chaska-dev/Save-Point?label=release&color=f2c14e" alt="Versão mais recente"></a>
   <a href="https://github.com/chaska-dev/Save-Point/releases"><img src="https://img.shields.io/github/downloads/chaska-dev/Save-Point/total?color=4a5e9c" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 e 11">
-  <img src="https://img.shields.io/badge/size-~16%20MB-2c3b70" alt="Cerca de 16 MB">
+  <img src="https://img.shields.io/badge/size-~26%20MB-2c3b70" alt="Cerca de 26 MB">
   <img src="https://img.shields.io/badge/RAM-%3C60%20MB%20idle-2c3b70" alt="Menos de 60 MB de RAM quando ocioso">
   <a href="https://slint.dev"><img src="https://img.shields.io/badge/Rust%20%2B%20Slint-native-dea584?logo=rust" alt="Rust e Slint nativos"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3da639" alt="Licença MIT"></a>
@@ -72,12 +72,15 @@ estilos:
 
 **Adicione ao OBS:**
 
-1. No Save Point, abra **Settings > Stream (OBS)** (Configurações >
-   Transmissão) e pressione **Copy path** (copiar caminho).
+1. No Save Point, abra **Configurações > Transmissão (OBS)**, escolha um estilo
+   e clique em **Copiar caminho**.
 2. No OBS, adicione uma fonte **Navegador**, marque **Arquivo local** e cole o
-   caminho. Para outro estilo, troque o `widget.html` no final pelo nome do
-   arquivo dele.
+   caminho.
 3. Defina o tamanho como **600 x 200**.
+
+<p align="center">
+  <img src="docs/screenshots/obs-settings.pt-BR.png" width="880" alt="Página Transmissão (OBS) nas Configurações: os estilos incluídos e os seus à esquerda, uma prévia grande, o caminho para copiar e as opções">
+</p>
 
 Sem servidor nem porta: o OBS lê arquivos locais da pasta `obs` ao lado do
 `savepoint.exe`. Ela também tem `nowplaying.txt` e `cover.png` para fontes
@@ -86,8 +89,9 @@ simples de texto e imagem.
 ### Crie o seu
 
 Cada estilo é um único arquivo HTML. Copie um deles na pasta `obs` com um novo
-nome (por exemplo `widget-mine.html`), mude as cores e o layout e aponte o OBS
-para ele. O `AGENTS.md`, na mesma pasta, tem as regras, então você também pode
+nome (por exemplo `widget-mine.html`) e mude as cores e o layout. Ele aparece em
+**Configurações > Transmissão (OBS)** com uma foto que o Save Point tira dele (é
+preciso ter o Edge, o Chrome ou o Brave). O `AGENTS.md`, na mesma pasta, tem as regras, então você também pode
 pedir a um agente de IA: *"Leia o AGENTS.md e faça o widget-mine.html ficar
 parecido com X"*. Compartilhe no [Discord](https://discord.gg/Vw9HrA229u)
 quando estiver pronto.
@@ -101,8 +105,7 @@ Este é o **Lily**, um overlay pessoal feito dessa forma (não incluído no app)
 ## Overlay na área de trabalho
 
 Uma janela pequena que fica por cima de todos os outros apps com a música que
-está tocando. Ative em **Settings > Desktop overlay** (Configurações > Overlay
-na área de trabalho) e mostre ou esconda com `Ctrl` + `Alt` + `O`. Arraste para
+está tocando. Ative em **Configurações > Overlay na área de trabalho** e mostre ou esconda com `Ctrl` + `Alt` + `O`. Arraste para
 qualquer lugar, ajuste a opacidade ou ative o clique através dela.
 
 | `save-point` | `minimal` |
@@ -112,10 +115,11 @@ qualquer lugar, ajuste a opacidade ou ative o clique através dela.
 ### Crie sua própria skin
 
 Abra `%APPDATA%\SavePoint\overlays`, copie a pasta `save-point` ou `minimal`
-com um novo nome e edite o `overlay.slint` dela. Depois pressione **Reload**
-(recarregar) em Settings (Configurações) e escolha essa skin. O `AGENTS.md`
+com um novo nome e edite o `overlay.slint` dela. Depois clique em
+**Recarregar** em **Configurações > Overlay na área de trabalho > Configurar** e
+escolha essa skin. O `AGENTS.md`
 nessa pasta tem as regras, para você ou para um agente de IA. Se uma skin tiver
-um erro, o Settings mostra a linha, e enquanto isso o overlay mantém a skin
+um erro, o app mostra a linha, e enquanto isso o overlay mantém a skin
 padrão. Compartilhe a pasta da sua skin no
 [Discord](https://discord.gg/Vw9HrA229u), ou encontre mais lá.
 
@@ -131,12 +135,12 @@ padrão. Compartilhe a pasta da sua skin no
     <td align="center">Página de playlist, com seu menu de ordenação</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/albums.png" alt="Grade de álbuns com capas"></td>
-    <td width="50%"><img src="docs/screenshots/settings-light.png" alt="Configurações no esquema claro: idioma, esquema de cores, cor de destaque e cor dos controles"></td>
+    <td width="50%"><img src="docs/screenshots/albums.png" alt="Grade de álbuns com capas e o botão para vê-los em lista"></td>
+    <td width="50%"><img src="docs/screenshots/settings-obs.pt-BR.png" alt="Configurações em um só painel: aparência, biblioteca, overlay na área de trabalho e OBS, cada um em seu cartão"></td>
   </tr>
   <tr>
     <td align="center">Álbuns</td>
-    <td align="center">Configurações, esquema claro</td>
+    <td align="center">Configurações em um só painel, esquema claro</td>
   </tr>
 </table>
 
@@ -144,6 +148,7 @@ padrão. Compartilhe a pasta da sua skin no
   novos, alterados ou excluídos aparecem sozinhos.
 - **Formatos:** MP3, FLAC, OGG Vorbis, Opus, WAV, AAC / M4A e ALAC.
 - **Músicas, álbuns, artistas, favoritos e playlists**, com busca instantânea.
+  Veja álbuns e artistas em grade ou em lista, com capas quadradas ou redondas.
 - **Playlists** com a sua própria ordem (arraste as músicas) e capas
   personalizadas.
 - **Renomeie músicas, álbuns e playlists**; os nomes de músicas e álbuns são
@@ -152,8 +157,9 @@ padrão. Compartilhe a pasta da sua skin no
   [abaixo](#importar-playlists-do-youtube)).
 - **Mini player:** encolha a janela e ela vira um player compacto.
 - **Teclas de mídia** e os controles de mídia do Windows.
-- **Aparência:** esquemas Dark (escuro), Indigo, Light (claro) e Black (preto),
-  sua própria cor de destaque, inglês ou espanhol.
+- **Aparência:** esquemas Escuro, Índigo, Claro e Preto, com a sua própria cor de
+  destaque.
+- **Idiomas:** português do Brasil, inglês e espanhol.
 - **Continua de onde você parou:** fila, música, posição e volume.
 
 <p align="center">
@@ -171,8 +177,9 @@ padrão. Compartilhe a pasta da sua skin no
    `SavePoint-<version>-setup.exe` (só o player). Instale apenas um.
 2. Execute-o. Ele instala só para o seu usuário, sem direitos de administrador.
 
-Requer Windows 10 ou 11 de 64 bits. Para atualizar, pressione **Check for
-updates** (procurar atualizações) em **Settings** (Configurações); sua biblioteca e suas configurações são mantidas. Para desinstalar, use
+Requer Windows 10 ou 11 de 64 bits. Para atualizar, clique em **Procurar
+atualizações** em **Configurações**; sua biblioteca e suas configurações são
+mantidas. Para desinstalar, use
 **Configurações > Aplicativos** no Windows.
 
 > **"O Windows protegeu o computador"?** O instalador ainda não tem assinatura:
@@ -183,7 +190,7 @@ updates** (procurar atualizações) em **Settings** (Configurações); sua bibli
 
 ## Importar playlists do YouTube
 
-A seção **Import** (importar) transforma uma playlist do YouTube ou do YouTube
+A seção **Importar** transforma uma playlist do YouTube ou do YouTube
 Music em músicas locais, com o melhor áudio, tags limpas e uma capa, pulando as
 músicas que você já tem. Ela usa `yt-dlp`, `ffmpeg` e `Deno` (o runtime de
 JavaScript que o `yt-dlp` precisa para o YouTube), que o instalador configura.
@@ -202,8 +209,8 @@ winget install DenoLand.Deno
 ```
 
 O YouTube muda a proteção dele a cada poucas semanas, e aí um `yt-dlp` antigo
-falha em todos os downloads com `HTTP Error 403: Forbidden`. A seção Import
-então oferece **Repair now** (reparar agora), que atualiza o `yt-dlp` e instala
+falha em todos os downloads com `HTTP Error 403: Forbidden`. A seção Importar
+então oferece **Reparar agora**, que atualiza o `yt-dlp` e instala
 o `Deno`.
 
 O app nunca faz streaming: tudo o que ele toca é um arquivo no seu PC. Importe

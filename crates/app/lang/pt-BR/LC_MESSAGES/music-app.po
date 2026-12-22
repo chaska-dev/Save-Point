@@ -1,0 +1,769 @@
+# Brazilian Portuguese translation of Save Point.
+# Source texts are the @tr() strings in crates/app/ui.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: pt_BR\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Save Point"
+msgstr "Save Point"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Nothing playing"
+msgstr "Nada tocando"
+
+msgid "Make the window bigger to browse your library."
+msgstr "Aumente a janela para ver sua biblioteca."
+
+msgid "Shuffle"
+msgstr "Aleatório"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Play"
+msgstr "Tocar"
+
+msgid "Next"
+msgstr "Próxima"
+
+msgid "Repeat: off"
+msgstr "Repetir: não"
+
+msgid "Repeat: this song"
+msgstr "Repetir: esta música"
+
+msgid "Repeat: all"
+msgstr "Repetir: tudo"
+
+msgid "Seek"
+msgstr "Posição"
+
+msgid "Unmute"
+msgstr "Ativar som"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Remove from favorites"
+msgstr "Remover dos favoritos"
+
+msgid "Add to favorites"
+msgstr "Adicionar aos favoritos"
+
+msgid "Search songs, albums, artists"
+msgstr "Buscar músicas, álbuns, artistas"
+
+msgid "Play next"
+msgstr "Tocar em seguida"
+
+msgid "Add to queue"
+msgstr "Adicionar à fila"
+
+msgid "No."
+msgstr "N.º"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Album"
+msgstr "Álbum"
+
+msgid "Time"
+msgstr "Duração"
+
+msgid "Minimize"
+msgstr "Minimizar"
+
+msgid "Restore"
+msgstr "Restaurar"
+
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "Dismiss"
+msgstr "Dispensar"
+
+msgid "Close now playing"
+msgstr "Fechar a tela Tocando agora"
+
+msgid "Open now playing"
+msgstr "Abrir a tela Tocando agora"
+
+msgid "Home"
+msgstr "Início"
+
+msgid "Your recent albums and favorites will show up here."
+msgstr "Seus álbuns recentes e favoritos vão aparecer aqui."
+
+msgid "Songs"
+msgstr "Músicas"
+
+msgid "Add a music folder in Settings to fill your library."
+msgstr "Adicione uma pasta de música nas Configurações para preencher sua biblioteca."
+
+msgid "Albums"
+msgstr "Álbuns"
+
+msgid "Albums appear once your library is scanned."
+msgstr "Os álbuns aparecem depois que sua biblioteca é escaneada."
+
+msgid "Artists"
+msgstr "Artistas"
+
+msgid "Artists appear once your library is scanned."
+msgstr "Os artistas aparecem depois que sua biblioteca é escaneada."
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Tap the heart on any song to keep it here."
+msgstr "Toque no coração de qualquer música para guardá-la aqui."
+
+msgid "Playlists"
+msgstr "Playlists"
+
+msgid "Playlists you import keep their original order here."
+msgstr "As playlists que você importa mantêm aqui a ordem original."
+
+msgid "Queue"
+msgstr "Fila"
+
+msgid "Songs you queue up will be listed here."
+msgstr "As músicas que você colocar na fila aparecem aqui."
+
+msgid "Import"
+msgstr "Importar"
+
+msgid "Download your YouTube playlists into the library."
+msgstr "Baixe suas playlists do YouTube para a biblioteca."
+
+msgid "Settings"
+msgstr "Configurações"
+
+msgid "Music folders, volume and theme."
+msgstr "Pastas de música, volume e tema."
+
+msgid "Play {}"
+msgstr "Tocar {}"
+
+msgid "No.{}"
+msgstr "N.º {}"
+
+msgid "…and 1 more song"
+msgstr "…e mais 1 música"
+
+msgid "…and {} more songs"
+msgstr "…e mais {} músicas"
+
+msgid "All songs"
+msgstr "Todas as músicas"
+
+msgid "Reading your music…"
+msgstr "Lendo suas músicas…"
+
+msgid "No music yet"
+msgstr "Nenhuma música ainda"
+
+msgid "Add the folders where your music lives, or import a YouTube playlist. Nothing leaves this computer."
+msgstr "Adicione as pastas onde ficam suas músicas ou importe uma playlist do YouTube. Nada sai deste computador."
+
+msgid "Add music folder"
+msgstr "Adicionar pasta de música"
+
+msgid "Import a playlist"
+msgstr "Importar uma playlist"
+
+msgid "Collections"
+msgstr "Coleções"
+
+msgid "All playlists"
+msgstr "Todas as playlists"
+
+msgid "All albums"
+msgstr "Todos os álbuns"
+
+msgid "See all"
+msgstr "Ver tudo"
+
+msgid "Playlist or video link"
+msgstr "Link da playlist ou do vídeo"
+
+msgid "Paste a YouTube or YouTube Music playlist link"
+msgstr "Cole o link de uma playlist do YouTube ou do YouTube Music"
+
+msgid "Import from YouTube"
+msgstr "Importar do YouTube"
+
+msgid "From your computer"
+msgstr "Do seu computador"
+
+msgid "Pick audio files from any folder. They go to the end of the queue."
+msgstr "Escolha arquivos de áudio de qualquer pasta. Eles vão para o fim da fila."
+
+msgid "Downloads at the best audio quality, with title, artist, album and cover. Songs you already have are skipped."
+msgstr "Baixa com a melhor qualidade de áudio, com título, artista, álbum e capa. As músicas que você já tem são puladas."
+
+msgid "Download"
+msgstr "Baixar"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Saving to {}"
+msgstr "Salvando em {}"
+
+msgid "Change folder"
+msgstr "Mudar pasta"
+
+msgid "Missing: {}. Install it, then check again."
+msgstr "Falta: {}. Instale e verifique de novo."
+
+msgid "Check again"
+msgstr "Verificar de novo"
+
+msgid "YouTube refused the downloads. Your copy of yt-dlp is probably out of date."
+msgstr "O YouTube recusou os downloads. Seu yt-dlp provavelmente está desatualizado."
+
+msgid "Repair updates yt-dlp and installs Deno, the helper it needs for YouTube."
+msgstr "O reparo atualiza o yt-dlp e instala o Deno, de que ele precisa para o YouTube."
+
+msgid "Repair now"
+msgstr "Reparar agora"
+
+msgid "Repairing…"
+msgstr "Reparando…"
+
+msgid "Only download music you have the right to keep."
+msgstr "Baixe apenas músicas que você tem o direito de guardar."
+
+msgid "saved"
+msgstr "salvas"
+
+msgid "skipped"
+msgstr "puladas"
+
+msgid "failed"
+msgstr "com falha"
+
+msgid "Artist"
+msgstr "Artista"
+
+msgid "Date added"
+msgstr "Data de adição"
+
+msgid "Length"
+msgstr "Duração"
+
+msgid "Custom"
+msgstr "Personalizada"
+
+msgid "Sort: {}"
+msgstr "Ordem: {}"
+
+msgid "Descending order"
+msgstr "Ordem decrescente"
+
+msgid "Ascending order"
+msgstr "Ordem crescente"
+
+msgid "Play all"
+msgstr "Tocar tudo"
+
+msgid "1 song"
+msgstr "1 música"
+
+msgid "{} songs"
+msgstr "{} músicas"
+
+msgid "No songs yet"
+msgstr "Nenhuma música ainda"
+
+msgid "No albums yet"
+msgstr "Nenhum álbum ainda"
+
+msgid "No artists yet"
+msgstr "Nenhum artista ainda"
+
+msgid "No playlists yet"
+msgstr "Nenhuma playlist ainda"
+
+msgid "Make your own, or import a YouTube playlist and it shows up here in its original order."
+msgstr "Crie a sua ou importe uma playlist do YouTube, e ela aparece aqui na ordem original."
+
+msgid "Change cover"
+msgstr "Mudar capa"
+
+msgid "Cover"
+msgstr "Capa"
+
+msgid "Back"
+msgstr "Voltar"
+
+msgid "Use the first song's cover"
+msgstr "Usar a capa da primeira música"
+
+msgid "Click again to delete"
+msgstr "Clique de novo para excluir"
+
+msgid "Delete playlist"
+msgstr "Excluir playlist"
+
+msgid "No favorites yet"
+msgstr "Nenhum favorito ainda"
+
+msgid "Press the heart on any song to keep it here."
+msgstr "Clique no coração de qualquer música para guardá-la aqui."
+
+msgid "Add songs"
+msgstr "Adicionar músicas"
+
+msgid "No matches"
+msgstr "Nenhum resultado"
+
+msgid "Try fewer or different words."
+msgstr "Tente menos palavras ou outras."
+
+msgid "Now playing"
+msgstr "Tocando agora"
+
+msgid "Remove from queue"
+msgstr "Remover da fila"
+
+msgid "Add files"
+msgstr "Adicionar arquivos"
+
+msgid "Clear queue"
+msgstr "Limpar fila"
+
+msgid "Queue is empty"
+msgstr "A fila está vazia"
+
+msgid "Pick songs from your library, or open files with Save Point from the file explorer."
+msgstr "Escolha músicas da sua biblioteca ou abra arquivos com o Save Point pelo Explorador de Arquivos."
+
+msgid "Not available right now"
+msgstr "Indisponível no momento"
+
+msgid "Remove folder"
+msgstr "Remover pasta"
+
+msgid "Widget path"
+msgstr "Caminho do widget"
+
+msgid "Text layout"
+msgstr "Formato do texto"
+
+msgid "Appearance"
+msgstr "Aparência"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Automatic follows the Windows display language."
+msgstr "Automático segue o idioma de exibição do Windows."
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Indigo"
+msgstr "Índigo"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Escuro"
+
+msgid "Black"
+msgstr "Preto"
+
+msgid "Accent color"
+msgstr "Cor de destaque"
+
+msgid "Accent color (hex)"
+msgstr "Cor de destaque (hex)"
+
+msgid "Controls color"
+msgstr "Cor dos controles"
+
+msgid "Controls color (hex)"
+msgstr "Cor dos controles (hex)"
+
+msgid "No folders yet. Add the folders where your music lives."
+msgstr "Nenhuma pasta ainda. Adicione as pastas onde ficam suas músicas."
+
+msgid "Scanning…"
+msgstr "Escaneando…"
+
+msgid "Library"
+msgstr "Biblioteca"
+
+msgid "New, changed and deleted files are picked up automatically."
+msgstr "Arquivos novos, alterados e excluídos são detectados automaticamente."
+
+msgid "Stream (OBS)"
+msgstr "Transmissão (OBS)"
+
+msgid "Writes the song, artist and cover to a folder that OBS reads, like Tuna does."
+msgstr "Grava a música, o artista e a capa em uma pasta que o OBS lê, como o Tuna faz."
+
+msgid "Copy path"
+msgstr "Copiar caminho"
+
+msgid "Path copied. Paste it in OBS."
+msgstr "Caminho copiado. Cole no OBS."
+
+msgid "Open folder"
+msgstr "Abrir pasta"
+
+msgid "Hide while paused"
+msgstr "Ocultar na pausa"
+
+msgid "The song disappears from the stream when you pause, not only when playback stops."
+msgstr "A música some da transmissão quando você pausa, não só quando a reprodução para."
+
+msgid "Sound data for overlays"
+msgstr "Dados de som para overlays"
+
+msgid "For widgets that draw an equalizer from the music. While a song plays it measures the sound and writes sound.json 24 times a second: a little CPU, almost no RAM and no GPU. Paused, stopped or off, it uses nothing. Leave it off if your widget does not use it."
+msgstr "Para widgets que desenham um equalizador a partir da música. Enquanto uma música toca, ele mede o som e grava o sound.json 24 vezes por segundo: um pouco de CPU, quase nada de RAM e nada de GPU. Pausado, parado ou desligado, não usa nada. Deixe desligado se o seu widget não usa."
+
+msgid "Music Room"
+msgstr "Sala de música"
+
+msgid "Glass"
+msgstr "Vidro"
+
+msgid "Vinyl"
+msgstr "Vinil"
+
+msgid "Pixel"
+msgstr "Pixel"
+
+msgid "Check for updates"
+msgstr "Procurar atualizações"
+
+msgid "Update to {}"
+msgstr "Atualizar para {}"
+
+msgid "What's new"
+msgstr "Novidades"
+
+msgid "Checking…"
+msgstr "Verificando…"
+
+msgid "You have the latest version."
+msgstr "Você tem a versão mais recente."
+
+msgid "Version {} is available. Your library, favorites and settings are kept."
+msgstr "A versão {} está disponível. Sua biblioteca, favoritos e configurações são mantidos."
+
+msgid "Downloading version {}…"
+msgstr "Baixando a versão {}…"
+
+msgid "Installing. Save Point opens again when it is done."
+msgstr "Instalando. O Save Point abre de novo quando terminar."
+
+msgid "Could not update: {}"
+msgstr "Não foi possível atualizar: {}"
+
+msgid "Looks for a newer version on GitHub. Nothing is sent until you press the button."
+msgstr "Procura uma versão mais nova no GitHub. Nada é enviado até você clicar no botão."
+
+msgid "Made with"
+msgstr "Feito com"
+
+msgid "love"
+msgstr "amor"
+
+msgid "by"
+msgstr "por"
+
+msgid "chaska on GitHub"
+msgstr "chaska no GitHub"
+
+msgid "Playlist order"
+msgstr "Ordem da playlist"
+
+msgid "Rename"
+msgstr "Renomear"
+
+msgid "Rename playlist"
+msgstr "Renomear playlist"
+
+msgid "Rename album"
+msgstr "Renomear álbum"
+
+msgid "Save"
+msgstr "Salvar"
+
+msgid "Add to playlist"
+msgstr "Adicionar à playlist"
+
+msgid "New playlist…"
+msgstr "Nova playlist…"
+
+msgid "New playlist"
+msgstr "Nova playlist"
+
+msgid "Empty, to fill as you like"
+msgstr "Vazia, para preencher como quiser"
+
+msgid "Desktop overlay"
+msgstr "Overlay na área de trabalho"
+
+msgid "Show the overlay"
+msgstr "Mostrar o overlay"
+
+msgid "A small window above every other app with the song that is playing. It hides while nothing is loaded."
+msgstr "Uma janela pequena por cima de todos os outros apps com a música que está tocando. Ela se esconde quando não há nada carregado."
+
+msgid "Skin"
+msgstr "Skin"
+
+msgid "Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how."
+msgstr "Cada skin é uma pasta dentro da pasta overlays. Para criar a sua, copie uma; o arquivo AGENTS.md que está lá explica como."
+
+msgid "Reload"
+msgstr "Recarregar"
+
+msgid "This skin has errors, so the default one is shown:"
+msgstr "Esta skin tem erros, então a padrão está sendo mostrada:"
+
+msgid "Opacity"
+msgstr "Opacidade"
+
+msgid "Applies to the whole overlay, text included."
+msgstr "Vale para o overlay inteiro, incluindo o texto."
+
+msgid "Size"
+msgstr "Tamanho"
+
+msgid "Makes the whole overlay bigger or smaller."
+msgstr "Deixa o overlay inteiro maior ou menor."
+
+msgid "Top left"
+msgstr "Superior esquerdo"
+
+msgid "Top right"
+msgstr "Superior direito"
+
+msgid "Bottom left"
+msgstr "Inferior esquerdo"
+
+msgid "Bottom right"
+msgstr "Inferior direito"
+
+msgid "Clicks reach the window underneath. The overlay cannot be dragged meanwhile."
+msgstr "Os cliques chegam à janela que está embaixo. Enquanto isso, o overlay não pode ser arrastado."
+
+msgid "Shortcut"
+msgstr "Atalho"
+
+msgid "Shows or hides the overlay from any app. Click the box and press the keys: a letter, a number or an F key, with Ctrl, Alt or Win. Backspace removes it."
+msgstr "Mostra ou esconde o overlay a partir de qualquer app. Clique na caixa e pressione as teclas: uma letra, um número ou uma tecla F, com Ctrl, Alt ou Win. Backspace remove o atalho."
+
+msgid "Overlay shortcut"
+msgstr "Atalho do overlay"
+
+msgid "Press the keys…"
+msgstr "Pressione as teclas…"
+
+msgid "None"
+msgstr "Nenhum"
+
+msgid "Another app is using this shortcut. Pick another one."
+msgstr "Outro app está usando este atalho. Escolha outro."
+
+msgid "Album · {}"
+msgstr "Álbum · {}"
+
+msgid "Artist · {}"
+msgstr "Artista · {}"
+
+msgid "Playlist · {}"
+msgstr "Playlist · {}"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Remove cover"
+msgstr "Remover capa"
+
+msgid "Update"
+msgstr "Atualizar"
+
+msgid "Open on YouTube"
+msgstr "Abrir no YouTube"
+
+msgid "Show as grid"
+msgstr "Mostrar em grade"
+
+msgid "Show as list"
+msgstr "Mostrar em lista"
+
+msgid "1 album"
+msgstr "1 álbum"
+
+msgid "{} albums"
+msgstr "{} álbuns"
+
+msgid "1 artist"
+msgstr "1 artista"
+
+msgid "{} artists"
+msgstr "{} artistas"
+
+msgid "Many YouTube videos have no album. Show them as \"Unknown album\", under the artist's name, or only in Songs and Artists."
+msgstr "Muitos vídeos do YouTube não têm álbum. Mostre-os como \"Álbum desconhecido\", com o nome do artista ou só em Músicas e Artistas."
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Round covers apply everywhere except the song that is playing."
+msgstr "As capas redondas valem em todo o app, menos na música que está tocando."
+
+msgid "Square"
+msgstr "Quadradas"
+
+msgid "Round"
+msgstr "Redondas"
+
+msgid "Search or type an artist"
+msgstr "Busque ou digite um artista"
+
+msgid "Search or type an album"
+msgstr "Busque ou digite um álbum"
+
+msgid "New artist: {}"
+msgstr "Novo artista: {}"
+
+msgid "New album: {}"
+msgstr "Novo álbum: {}"
+
+msgid "Move to an album…"
+msgstr "Mover para um álbum…"
+
+msgid "Change artist…"
+msgstr "Mudar artista…"
+
+msgid "Move songs to an album…"
+msgstr "Mover músicas para um álbum…"
+
+msgid "Back to Settings"
+msgstr "Voltar às Configurações"
+
+msgid "auto"
+msgstr "auto"
+
+msgid "Ignore clicks"
+msgstr "Ignorar cliques"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "The ground colors of the whole app."
+msgstr "As cores de fundo de todo o app."
+
+msgid "Accent"
+msgstr "Destaque"
+
+msgid "The cursor, the song that is playing, progress and selections. The first color is the original."
+msgstr "O cursor, a música que está tocando, o progresso e as seleções. A primeira cor é a original."
+
+msgid "Controls"
+msgstr "Controles"
+
+msgid "Main buttons, the play key, sliders and switches. A follows the theme."
+msgstr "Botões principais, a tecla de tocar, controles deslizantes e interruptores. A segue o tema."
+
+msgid "Covers"
+msgstr "Capas"
+
+msgid "Add"
+msgstr "Adicionar"
+
+msgid "Rescan"
+msgstr "Escanear"
+
+msgid "Watch for changes"
+msgstr "Detectar mudanças"
+
+msgid "No album"
+msgstr "Sem álbum"
+
+msgid "Unknown"
+msgstr "Desconhecido"
+
+msgid "By artist"
+msgstr "Por artista"
+
+msgid "No shortcut"
+msgstr "Sem atalho"
+
+msgid "Configure"
+msgstr "Configurar"
+
+msgid "Taking a picture…"
+msgstr "Tirando a foto…"
+
+msgid "New picture"
+msgstr "Nova foto"
+
+msgid "Included"
+msgstr "Incluídos"
+
+msgid "Yours"
+msgstr "Seus"
+
+msgid "Every other .html file in the folder. AGENTS.md, in the same folder, explains how to design one."
+msgstr "Todos os outros arquivos .html da pasta. O AGENTS.md, na mesma pasta, explica como criar um."
+
+msgid "None yet"
+msgstr "Nenhum ainda"
+
+msgid "In OBS, under Sources, press + and pick Browser."
+msgstr "No OBS, em Fontes, clique em + e escolha Navegador."
+
+msgid "Tick Local file and paste the path."
+msgstr "Marque Arquivo local e cole o caminho."
+
+msgid "Set the width to 600 and the height to 200."
+msgstr "Defina a largura como 600 e a altura como 200."
+
+msgid "Show in OBS"
+msgstr "Mostrar no OBS"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Layout of nowplaying.txt, for a plain Text source. Use {{title}}, {{artist}} and {{album}}. The cover is in cover.png."
+msgstr "Formato do nowplaying.txt, para uma fonte de Texto simples. Use {{title}}, {{artist}} e {{album}}. A capa está em cover.png."
+
+msgid "Folder"
+msgstr "Pasta"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Change"
+msgstr "Mudar"
+
+msgid "Styles"
+msgstr "Estilos"
+
+msgid "Restore puts back the included styles and loses edits made to them. Your own files are not touched."
+msgstr "Restaurar traz de volta os estilos incluídos e descarta as edições feitas neles. Seus próprios arquivos não são alterados."
