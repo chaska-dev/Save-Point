@@ -21,6 +21,14 @@ export global Screen {
     in-out property <length> height;
 }
 
+// Pages inside Settings: the board with every card, and the ones that need
+// room of their own.
+export enum SettingsPage { board, overlay }
+
+export global SettingsNav {
+    in-out property <SettingsPage> page: SettingsPage.board;
+}
+
 export struct NavEntry {
     view: View,
     icon: image,

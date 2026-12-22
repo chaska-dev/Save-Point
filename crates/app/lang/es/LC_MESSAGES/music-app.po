@@ -372,12 +372,6 @@ msgstr "Automático sigue el idioma de Windows."
 msgid "Automatic"
 msgstr "Automático"
 
-msgid "Color scheme"
-msgstr "Esquema de color"
-
-msgid "Dark is the default; indigo is the original music room, and light and black are other grounds."
-msgstr "Oscuro es el predeterminado; índigo es la sala de música original, y claro y negro son otros fondos."
-
 msgid "Indigo"
 msgstr "Índigo"
 
@@ -393,53 +387,29 @@ msgstr "Negro"
 msgid "Accent color"
 msgstr "Color de acento"
 
-msgid "The cursor, the song that is playing, progress and selections."
-msgstr "El cursor, la canción que suena, el progreso y las selecciones."
-
 msgid "Accent color (hex)"
 msgstr "Color de acento (hex)"
-
-msgid "Reset"
-msgstr "Restablecer"
 
 msgid "Controls color"
 msgstr "Color de controles"
 
-msgid "Main buttons, the play key, sliders and switches. Automatic follows the scheme."
-msgstr "Botones principales, la tecla de reproducir, deslizadores e interruptores. Automático sigue al esquema."
-
 msgid "Controls color (hex)"
 msgstr "Color de controles (hex)"
-
-msgid "Music folders"
-msgstr "Carpetas de música"
 
 msgid "No folders yet. Add the folders where your music lives."
 msgstr "Aún no hay carpetas. Añade las carpetas donde está tu música."
 
-msgid "Add folder"
-msgstr "Añadir carpeta"
-
 msgid "Scanning…"
 msgstr "Escaneando…"
 
-msgid "Rescan now"
-msgstr "Volver a escanear"
-
 msgid "Library"
 msgstr "Biblioteca"
-
-msgid "Watch folders for changes"
-msgstr "Vigilar cambios en las carpetas"
 
 msgid "New, changed and deleted files are picked up automatically."
 msgstr "Los archivos nuevos, cambiados y borrados se detectan solos."
 
 msgid "About"
 msgstr "Acerca de"
-
-msgid "Version {}"
-msgstr "Versión {}"
 
 msgid "Check for updates"
 msgstr "Buscar actualizaciones"
@@ -546,12 +516,6 @@ msgstr "Tamaño"
 msgid "Makes the whole overlay bigger or smaller."
 msgstr "Agranda o achica todo el overlay."
 
-msgid "Position"
-msgstr "Posición"
-
-msgid "Pick a corner of the main screen, or drag the overlay anywhere."
-msgstr "Elige una esquina de la pantalla principal, o arrastra el overlay a donde quieras."
-
 msgid "Top left"
 msgstr "Arriba a la izquierda"
 
@@ -563,9 +527,6 @@ msgstr "Abajo a la izquierda"
 
 msgid "Bottom right"
 msgstr "Abajo a la derecha"
-
-msgid "Let clicks pass through"
-msgstr "Dejar pasar los clics"
 
 msgid "Clicks reach the window underneath. The overlay cannot be dragged meanwhile."
 msgstr "Los clics llegan a la ventana de abajo. Mientras tanto el overlay no se puede arrastrar."
@@ -627,23 +588,11 @@ msgstr "1 artista"
 msgid "{} artists"
 msgstr "{} artistas"
 
-msgid "Songs without an album"
-msgstr "Canciones sin álbum"
-
 msgid "Many YouTube videos have no album. Show them as \"Unknown album\", under the artist's name, or only in Songs and Artists."
 msgstr "Muchos videos de YouTube no tienen álbum. Muéstralos como \"Álbum desconocido\", con el nombre del artista, o solo en Canciones y Artistas."
 
-msgid "Unknown album"
-msgstr "Álbum desconocido"
-
-msgid "Artist name"
-msgstr "Nombre del artista"
-
 msgid "Hide"
 msgstr "Ocultar"
-
-msgid "Cover shape"
-msgstr "Forma de las carátulas"
 
 msgid "Round covers apply everywhere except the song that is playing."
 msgstr "Las carátulas redondas se usan en todas partes menos en la canción que está sonando."
@@ -674,3 +623,57 @@ msgstr "Cambiar artista…"
 
 msgid "Move songs to an album…"
 msgstr "Mover canciones a un álbum…"
+
+msgid "Back to Settings"
+msgstr "Volver a Ajustes"
+
+msgid "auto"
+msgstr "auto"
+
+msgid "Ignore clicks"
+msgstr "Ignorar clics"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "The ground colors of the whole app."
+msgstr "Los colores de fondo de toda la app."
+
+msgid "Accent"
+msgstr "Acento"
+
+msgid "The cursor, the song that is playing, progress and selections. The first color is the original."
+msgstr "El cursor, la canción que suena, el progreso y las selecciones. El primer color es el original."
+
+msgid "Controls"
+msgstr "Controles"
+
+msgid "Main buttons, the play key, sliders and switches. A follows the theme."
+msgstr "Botones principales, play, deslizadores e interruptores. La A sigue el tema."
+
+msgid "Covers"
+msgstr "Carátulas"
+
+msgid "Add"
+msgstr "Agregar"
+
+msgid "Rescan"
+msgstr "Escanear"
+
+msgid "Watch for changes"
+msgstr "Detectar cambios"
+
+msgid "No album"
+msgstr "Sin álbum"
+
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgid "By artist"
+msgstr "Por artista"
+
+msgid "No shortcut"
+msgstr "Sin atajo"
+
+msgid "Configure"
+msgstr "Configurar"

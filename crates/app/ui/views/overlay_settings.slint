@@ -1,0 +1,392 @@
+// Desktop overlay in Settings: the screen in miniature with the overlay on
+// it, and the page with every option.
+
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Screen } from "../navigation.slint";
+import { PlayerState } from "../player_state.slint";
+import { OverlayState, OverlayCorner } from "../overlay_state.slint";
+import { TextButton } from "../components/buttons.slint";
+import {
+    SettingName, ToggleRow, SliderRow, NameRow
+} from "../components/setting_controls.slint";
+
+// Clickable corner of the miniature screen.
+component CornerMark inherits Rectangle {
+    in property <bool> right;
+    in property <bool> bottom;
+    in property <string> label;
+    callback clicked();
+
+    width: Size.corner-mark;
+    height: Size.corner-mark;
+    background: touch.has-hover ? Palette.monitor-hover : transparent;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: Space.sm;
+        y: root.bottom ? parent.height - Space.sm - self.height : Space.sm;
+        width: parent.width - 2 * Space.sm;
+        height: Size.corner-line;
+        background: Palette.monitor-mark;
+    }
+    Rectangle {
+        x: root.right ? parent.width - Space.sm - self.width : Space.sm;
+        y: Space.sm;
+        width: Size.corner-line;
+        height: parent.height - 2 * Space.sm;
+        background: Palette.monitor-mark;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// The main screen in miniature. The overlay is a real picture of the chosen
+// skin (drawn in Rust), a bit larger than life so it can be read. Drag it,
+// or press a corner.
+export component OverlayMonitor inherits Rectangle {
+    property <float> zoom: self.width / Size.monitor-screen-width * OverlayState.scale;
+    // Room for the overlay to move in, above the taskbar.
+    property <length> room-x: max(0px, self.width - 2 * Space.sm - skin.width);
+    property <length> room-y: max(0px, self.height - taskbar.height - 2 * Space.sm - skin.height);
+    // 0 to 1 inside that room.
+    property <float> at-x: root.dragging ? root.drag-x
+        : OverlayState.corner == OverlayCorner.custom ? OverlayState.position-x
+        : OverlayState.corner == OverlayCorner.top-left || OverlayState.corner == OverlayCorner.bottom-left ? 0
+        : 1;
+    property <float> at-y: root.dragging ? root.drag-y
+        : OverlayState.corner == OverlayCorner.custom ? OverlayState.position-y
+        : OverlayState.corner == OverlayCorner.top-left || OverlayState.corner == OverlayCorner.top-right ? 0
+        : 1;
+    property <float> drag-x;
+    property <float> drag-y;
+    property <bool> dragging;
+    property <bool> stale;
+
+    // Asks for a new picture soon; several changes in a row make one.
+    function refresh() {
+        root.stale = true;
+    }
+    // Dropping it: close to a corner it snaps there.
+    function drop() {
+        let near = 0.08;
+        let left = root.drag-x < near;
+        let right = root.drag-x > 1 - near;
+        let top = root.drag-y < near;
+        let bottom = root.drag-y > 1 - near;
+        if left && top {
+            OverlayState.set-corner(OverlayCorner.top-left);
+        } else if right && top {
+            OverlayState.set-corner(OverlayCorner.top-right);
+        } else if left && bottom {
+            OverlayState.set-corner(OverlayCorner.bottom-left);
+        } else if right && bottom {
+            OverlayState.set-corner(OverlayCorner.bottom-right);
+        } else {
+            OverlayState.set-position(root.drag-x, root.drag-y);
+        }
+    }
+
+    property <string> skin-name: OverlayState.skin;
+    property <string> song: PlayerState.title;
+    property <int> revision: OverlayState.revision;
+    changed revision => { root.refresh(); }
+    changed skin-name => { root.refresh(); }
+    property <image> cover: PlayerState.cover;
+    changed song => { root.refresh(); }
+    changed cover => { root.refresh(); }
+    changed zoom => { root.refresh(); }
+    init => { root.refresh(); }
+
+    Timer {
+        interval: Motion.normal;
+        running: root.stale;
+        triggered => {
+            root.stale = false;
+            OverlayState.render-preview(root.zoom);
+        }
+    }
+
+    height: self.width * 9 / 16;
+    border-radius: Radius.medium;
+    clip: true;
+    background: Palette.monitor-wall;
+
+    CornerMark {
+        x: 0;
+        y: 0;
+        label: @tr("Top left");
+        clicked => { OverlayState.set-corner(OverlayCorner.top-left); }
+    }
+    CornerMark {
+        x: parent.width - self.width;
+        y: 0;
+        right: true;
+        label: @tr("Top right");
+        clicked => { OverlayState.set-corner(OverlayCorner.top-right); }
+    }
+    CornerMark {
+        x: 0;
+        y: taskbar.y - self.height;
+        bottom: true;
+        label: @tr("Bottom left");
+        clicked => { OverlayState.set-corner(OverlayCorner.bottom-left); }
+    }
+    CornerMark {
+        x: parent.width - self.width;
+        y: taskbar.y - self.height;
+        right: true;
+        bottom: true;
+        label: @tr("Bottom right");
+        clicked => { OverlayState.set-corner(OverlayCorner.bottom-right); }
+    }
+
+    skin := Image {
+        x: Space.sm + root.room-x * root.at-x;
+        y: Space.sm + root.room-y * root.at-y;
+        width: OverlayState.preview-width * root.zoom;
+        height: OverlayState.preview-height * root.zoom;
+        source: OverlayState.preview;
+        image-rendering: smooth;
+        // Off: still there, so the skins can be compared.
+        opacity: OverlayState.visible ? OverlayState.opacity : Opacity.disabled;
+
+        skin-touch := TouchArea {
+            mouse-cursor: move;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.drag-x = root.room-x > 0 ? (skin.x - Space.sm) / root.room-x : 0;
+                    root.drag-y = root.room-y > 0 ? (skin.y - Space.sm) / root.room-y : 0;
+                }
+                if event.kind == PointerEventKind.up && root.dragging {
+                    root.drop();
+                    root.dragging = false;
+                }
+                if event.kind == PointerEventKind.cancel {
+                    root.dragging = false;
+                }
+            }
+            moved => {
+                root.dragging = true;
+                if root.room-x > 0 {
+                    root.drag-x = clamp((skin.x - Space.sm + self.mouse-x - self.pressed-x) / root.room-x, 0, 1);
+                }
+                if root.room-y > 0 {
+                    root.drag-y = clamp((skin.y - Space.sm + self.mouse-y - self.pressed-y) / root.room-y, 0, 1);
+                }
+            }
+        }
+    }
+    taskbar := Rectangle {
+        y: parent.height - self.height;
+        height: parent.height * 5%;
+        background: Palette.monitor-bar;
+    }
+
+    // Frame, above the picture.
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-width: Size.border;
+        border-color: Palette.menu-frame-outer;
+    }
+}
+
+// Records the overlay shortcut: click it, then press the keys. Esc
+// cancels; Backspace or Delete removes the shortcut.
+component ShortcutField inherits Rectangle {
+    property <bool> recording: keys.has-focus;
+
+    width: Size.shortcut-field-width;
+    height: Size.button-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: OverlayState.shortcut-taken ? Palette.danger
+        : root.recording ? Palette.input-focus
+        : touch.has-hover ? Palette.button-border-hover
+        : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: @tr("Overlay shortcut");
+    accessible-value: label.text;
+    accessible-action-default => { keys.focus(); }
+
+    label := Text {
+        text: root.recording ? @tr("Press the keys…")
+            : OverlayState.shortcut != "" ? OverlayState.shortcut
+            : @tr("None");
+        font-family: root.recording ? Typography.family : Typography.number-family;
+        font-size: Typography.body;
+        color: root.recording ? Palette.text-secondary : Palette.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); }
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                self.clear-focus();
+                return accept;
+            }
+            if event.text == Key.Backspace || event.text == Key.Delete {
+                OverlayState.clear-shortcut();
+                self.clear-focus();
+                return accept;
+            }
+            if OverlayState.record-shortcut(event.text, event.modifiers.control,
+                    event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) {
+                self.clear-focus();
+            }
+            accept
+        }
+    }
+}
+
+component SkinList inherits VerticalLayout {
+    alignment: start;
+    spacing: Space.xxs;
+
+    VerticalLayout {
+        height: Size.name-row-height;
+        alignment: center;
+        SettingName {
+            text: @tr("Skin");
+            help: @tr("Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how.");
+        }
+    }
+    for name in OverlayState.skins: NameRow {
+        text: name;
+        chosen: OverlayState.skin == name;
+        clicked => { OverlayState.set-skin(name); }
+    }
+    VerticalLayout {
+        padding-top: Space.sm;
+        spacing: Space.sm;
+        TextButton {
+            text: @tr("Open folder");
+            clicked => { OverlayState.open-folder(); }
+        }
+        TextButton {
+            icon: Icons.refresh;
+            text: @tr("Reload");
+            clicked => { OverlayState.reload(); }
+        }
+    }
+}
+
+component OverlayOptions inherits VerticalLayout {
+    alignment: start;
+
+    ToggleRow {
+        name: @tr("Show the overlay");
+        help: @tr("A small window above every other app with the song that is playing. It hides while nothing is loaded.");
+        checked: OverlayState.visible;
+        toggled(value) => { OverlayState.set-visible(value); }
+    }
+    SliderRow {
+        name: @tr("Size");
+        help: @tr("Makes the whole overlay bigger or smaller.");
+        minimum: 0.25;
+        maximum: 2;
+        value: OverlayState.scale;
+        moved(value) => {
+            OverlayState.scale = value;
+            OverlayState.set-scale(value);
+        }
+        committed(value) => {
+            OverlayState.scale = value;
+            OverlayState.commit-scale(value);
+        }
+    }
+    SliderRow {
+        name: @tr("Opacity");
+        help: @tr("Applies to the whole overlay, text included.");
+        minimum: 0.2;
+        value: OverlayState.opacity;
+        moved(value) => {
+            OverlayState.opacity = value;
+            OverlayState.set-opacity(value);
+        }
+        committed(value) => {
+            OverlayState.opacity = value;
+            OverlayState.commit-opacity(value);
+        }
+    }
+    ToggleRow {
+        name: @tr("Ignore clicks");
+        help: @tr("Clicks reach the window underneath. The overlay cannot be dragged meanwhile.");
+        checked: OverlayState.click-through;
+        toggled(value) => { OverlayState.set-click-through(value); }
+    }
+    HorizontalLayout {
+        height: Size.setting-row-height;
+        spacing: Space.md;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            SettingName {
+                text: @tr("Shortcut");
+                help: @tr("Shows or hides the overlay from any app. Click the box and press the keys: a letter, a number or an F key, with Ctrl, Alt or Win. Backspace removes it.");
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ShortcutField { }
+        }
+    }
+    if OverlayState.shortcut-taken: Text {
+        text: @tr("Another app is using this shortcut. Pick another one.");
+        font-size: Typography.caption;
+        color: Palette.error-text;
+        wrap: word-wrap;
+    }
+}
+
+component SkinError inherits Text {
+    text: @tr("This skin has errors, so the default one is shown:") + "\n" + OverlayState.skin-error;
+    font-size: Typography.caption;
+    color: Palette.error-text;
+    wrap: word-wrap;
+}
+
+// The whole page. It is the only thing on show, so it sits straight on the
+// ground, without a menu window.
+export component OverlaySettings inherits VerticalLayout {
+    in property <length> page-width;
+    property <bool> wide: Screen.width >= Size.compact-width;
+
+    alignment: start;
+    spacing: Space.lg;
+
+    if root.wide: HorizontalLayout {
+        spacing: Space.xxl;
+        SkinList { width: Size.name-list-width; }
+        VerticalLayout {
+            width: root.page-width - Size.name-list-width - Size.setting-options-width - 2 * Space.xxl;
+            alignment: start;
+            spacing: Space.md;
+            OverlayMonitor { width: parent.width; }
+            if OverlayState.skin-error != "": SkinError { }
+        }
+        OverlayOptions { width: Size.setting-options-width; }
+    }
+    if !root.wide: VerticalLayout {
+        spacing: Space.xl;
+        OverlayMonitor { width: root.page-width; }
+        if OverlayState.skin-error != "": SkinError { }
+        HorizontalLayout {
+            spacing: Space.xxl;
+            SkinList { width: Size.name-list-width; }
+            OverlayOptions { width: root.page-width - Size.name-list-width - Space.xxl; }
+        }
+    }
+}

@@ -22,6 +22,21 @@ export global OverlayState {
     // Why the chosen skin could not be loaded; empty when it loaded.
     in-out property <string> skin-error;
 
+    // Where the overlay was dragged to, 0 to 1 across the main screen.
+    in-out property <float> position-x: 1;
+    in-out property <float> position-y: 1;
+    // Picture of the chosen skin for Settings, and the skin's own size.
+    in-out property <image> preview;
+    in-out property <length> preview-width;
+    in-out property <length> preview-height;
+
+    // Goes up when the skin's files were read again.
+    in-out property <int> revision;
+
+    // Draws `preview` again, sharp at this zoom (1: the skin's own size).
+    callback render-preview(float);
+    // The picture, or none, has arrived.
+    callback preview-done();
     callback set-visible(bool);
     callback set-skin(string);
     // While the slider moves; `commit-opacity` once it is released.
@@ -31,6 +46,8 @@ export global OverlayState {
     callback set-scale(float);
     callback commit-scale(float);
     callback set-corner(OverlayCorner);
+    // Same values as `position-x` and `position-y`.
+    callback set-position(float, float);
     callback set-click-through(bool);
     // A key pressed while recording: its text and the modifiers held.
     // Returns false when it cannot be a shortcut (no modifier, unknown key).

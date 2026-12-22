@@ -175,6 +175,14 @@ export global Palette {
     out property <color> toggle-knob: self.text-primary;
     out property <color> scan-track: Ramp.ink-5;
 
+    // Settings: the miniature screen under the overlay's picture. It stands
+    // for the desktop, so it looks the same in every scheme.
+    out property <brush> monitor-wall: @linear-gradient(180deg,
+        #26324f 0%, #6b6784 75%, #a07c7c 100%);
+    out property <color> monitor-bar: #0c1018;
+    out property <color> monitor-mark: #ffffffcc;
+    out property <color> monitor-hover: #ffffff26;
+
     // Settings: ring around the chosen swatch.
     out property <color> swatch-ring: self.text-primary;
     out property <color> swatch-border: #00000033;
@@ -365,7 +373,7 @@ export global Size {
     out property <length> avatar: 36px;
     // Year column of the album list.
     out property <length> row-year-width: 56px;
-    out property <length> folder-row-height: 48px;
+    out property <length> folder-row-height: 38px;
     out property <length> scan-bar-height: 3px;
     out property <length> empty-state-width: 440px;
     // Tall enough for the icon, title, two lines of hint and one action,
@@ -399,14 +407,33 @@ export global Size {
     out property <length> now-playing-queue-min: 280px;
 
     // Settings: color swatches and the hex field.
-    out property <length> swatch: 28px;
+    out property <length> swatch: 24px;
+    out property <length> swatch-gap: 6px;
     out property <length> swatch-ring: 2px;
-    out property <length> hex-field-width: 120px;
-    out property <length> scheme-card-width: 132px;
-    out property <length> scheme-card-height: 72px;
+    out property <length> hex-field-width: 80px;
+    out property <length> scheme-card-width: 76px;
+    out property <length> scheme-card-height: 44px;
     // Settings: desktop overlay shortcut box and opacity slider.
-    out property <length> shortcut-field-width: 170px;
-    out property <length> overlay-slider-width: 220px;
+    out property <length> shortcut-field-width: 150px;
+    // Settings: rows, cards and the lists of names.
+    out property <length> setting-card-padding: 16px;
+    out property <length> setting-row-height: 36px;
+    out property <length> setting-name-width: 92px;
+    out property <length> setting-name-height: 20px;
+    out property <length> setting-slider-max: 220px;
+    out property <length> setting-value-width: 52px;
+    out property <length> setting-options-width: 330px;
+    out property <length> segment-height: 32px;
+    out property <length> name-row-height: 32px;
+    out property <length> name-list-width: 180px;
+    out property <length> help-width: 300px;
+    out property <length> card-preview-width: 190px;
+    out property <length> about-badge-width: 150px;
+    // Settings: the miniature screen. The overlay is drawn on it as if the
+    // screen were this wide, so it is larger than life and can be read.
+    out property <length> monitor-screen-width: 1100px;
+    out property <length> corner-mark: 28px;
+    out property <length> corner-line: 2px;
 
     // Mini player: the cover takes the room left, within these bounds, and
     // disappears below the smaller one.

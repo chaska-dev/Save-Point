@@ -6,6 +6,7 @@
 //! global shortcut thread, which sleeps in `GetMessage`.
 
 mod native;
+mod preview;
 mod shortcut;
 mod skins;
 mod sound;
@@ -65,6 +66,12 @@ pub struct Overlay {
     hotkey: RefCell<Option<native::Hotkey>>,
     /// Sound statistics, for skins that ask for them.
     sound: SoundFeed,
+    /// A picture for Settings is being drawn.
+    drawing: Cell<bool>,
+    /// Zoom of the picture asked for while another one was being drawn.
+    next_drawing: Cell<Option<f32>>,
+    /// The chosen skin's own size, known once its picture is drawn.
+    natural: Cell<Option<(f32, f32)>>,
     self_weak: RefCell<Weak<Self>>,
 }
 
@@ -114,6 +121,9 @@ impl Overlay {
             last: RefCell::default(),
             hotkey: RefCell::default(),
             sound: SoundFeed::new(levels),
+            drawing: Cell::new(false),
+            next_drawing: Cell::new(None),
+            natural: Cell::new(None),
             self_weak: RefCell::default(),
         });
         *overlay.self_weak.borrow_mut() = Rc::downgrade(&overlay);
@@ -176,6 +186,14 @@ impl Overlay {
             o.apply_scale(value);
         }));
         state.on_set_corner(self.with(|o, corner: UiCorner| o.set_corner(corner)));
+        state.on_render_preview(self.with(|o, zoom: f32| o.draw_preview(zoom)));
+        state.on_preview_done(self.with0(|o| o.preview_done()));
+        let weak = self.self_weak.borrow().clone();
+        state.on_set_position(move |x, y| {
+            if let Some(overlay) = weak.upgrade() {
+                overlay.set_position(x, y);
+            }
+        });
         state.on_set_click_through(self.with(|o, on: bool| o.set_click_through(on)));
         state.on_clear_shortcut(self.with0(|o| o.set_shortcut(None)));
         state.on_open_folder(self.with0(|o| open_folder(&o.dir)));
@@ -276,6 +294,8 @@ impl Overlay {
     fn reload(&self) {
         if let Some(window) = self.window.upgrade() {
             self.refresh_skin_list(&window);
+            let state = window.global::<OverlayState>();
+            state.set_revision(state.get_revision().wrapping_add(1));
         }
         self.rebuild();
     }
@@ -285,6 +305,139 @@ impl Overlay {
         self.edit(|config| config.overlay.corner = corner);
         self.state(|state| state.set_corner(ui_corner(corner)));
         self.place();
+    }
+
+    /// Moves the overlay to this place of the main screen (0 to 1).
+    fn set_position(&self, x: f32, y: f32) {
+        let Some((left, top, room_x, room_y)) = self.room() else {
+            return;
+        };
+        let at = |start: i32, room: i32, part: f32| {
+            start + (room as f32 * part.clamp(0.0, 1.0)).round() as i32
+        };
+        let position = [at(left, room_x, x), at(top, room_y, y)];
+        self.edit(|config| {
+            config.overlay.corner = OverlayCorner::Custom;
+            config.overlay.position = Some(position);
+        });
+        self.state(|state| state.set_corner(UiCorner::Custom));
+        self.show_position();
+        self.place();
+    }
+
+    /// Where the overlay can be on the main screen: the first corner and
+    /// the distance it can travel from there, in physical pixels.
+    fn room(&self) -> Option<(i32, i32, i32, i32)> {
+        let area = native::primary_work_area()?;
+        let screen = self
+            .window
+            .upgrade()
+            .map_or(1.0, |window| window.window().scale_factor());
+        let shown = match self.instance.borrow().as_ref() {
+            Some(instance) if self.created.get() => Some(instance.window().size()),
+            _ => None,
+        };
+        let (width, height) = match (shown, self.natural.get()) {
+            (Some(size), _) => (size.width as i32, size.height as i32),
+            (None, Some((width, height))) => {
+                let scale = screen * self.config.borrow().overlay.scale;
+                (
+                    (width * scale).round() as i32,
+                    (height * scale).round() as i32,
+                )
+            }
+            (None, None) => return None,
+        };
+        let margin = (CORNER_MARGIN * screen).round() as i32;
+        Some((
+            area.left + margin,
+            area.top + margin,
+            (area.right - area.left - 2 * margin - width).max(1),
+            (area.bottom - area.top - 2 * margin - height).max(1),
+        ))
+    }
+
+    /// Tells Settings where a dragged overlay is.
+    fn show_position(&self) {
+        let (corner, position) = {
+            let config = self.config.borrow();
+            (config.overlay.corner, config.overlay.position)
+        };
+        if corner != OverlayCorner::Custom {
+            return;
+        }
+        if let (Some([x, y]), Some((left, top, room_x, room_y))) = (position, self.room()) {
+            let part = |at: i32, start: i32, room: i32| {
+                ((at - start) as f32 / room as f32).clamp(0.0, 1.0)
+            };
+            self.state(|state| {
+                state.set_position_x(part(x, left, room_x));
+                state.set_position_y(part(y, top, room_y));
+            });
+        }
+    }
+
+    // --- The picture in Settings --------------------------------------
+
+    /// Draws the chosen skin for Settings. One at a time: while a picture
+    /// is on its way, only the latest request is remembered.
+    fn draw_preview(&self, zoom: f32) {
+        if !zoom.is_finite() || zoom <= 0.0 {
+            return;
+        }
+        if self.drawing.get() {
+            self.next_drawing.set(Some(zoom));
+            return;
+        }
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let player = window.global::<PlayerState>();
+        let song = player.get_has_track().then(|| preview::Song {
+            title: player.get_title().into(),
+            artist: player.get_artist().into(),
+            album: player.get_album().into(),
+            cover: player
+                .get_has_cover()
+                .then(|| player.get_cover().to_rgba8())
+                .flatten(),
+        });
+        let request = preview::Request {
+            dir: self.dir.clone(),
+            skin: self.config.borrow().overlay.skin.clone(),
+            scale: zoom * window.window().scale_factor(),
+            song,
+        };
+        let weak = window.as_weak();
+        let started = preview::start(request, move |outcome| {
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                let state = window.global::<OverlayState>();
+                state.set_skin_error(outcome.error.into());
+                if let Some(picture) = outcome.picture {
+                    state.set_preview(Image::from_rgba8_premultiplied(picture.pixels));
+                    state.set_preview_width(picture.width);
+                    state.set_preview_height(picture.height);
+                }
+                state.invoke_preview_done();
+            });
+        });
+        match started {
+            Ok(()) => self.drawing.set(true),
+            Err(e) => log::warn!("cannot draw the skin preview: {e}"),
+        }
+    }
+
+    fn preview_done(&self) {
+        self.drawing.set(false);
+        self.state(|state| {
+            let size = (state.get_preview_width(), state.get_preview_height());
+            self.natural
+                .set((size.0 > 0.0 && size.1 > 0.0).then_some(size));
+        });
+        self.show_position();
+        if let Some(zoom) = self.next_drawing.take() {
+            self.draw_preview(zoom);
+        }
     }
 
     fn set_click_through(&self, on: bool) {
@@ -784,6 +937,7 @@ impl Overlay {
             return;
         }
         self.config.borrow_mut().overlay.position = Some([x, y]);
+        self.show_position();
         let weak = self.self_weak.borrow().clone();
         self.save.start(TimerMode::SingleShot, SAVE_DELAY, move || {
             if let Some(overlay) = weak.upgrade() {

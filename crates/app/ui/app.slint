@@ -2,7 +2,7 @@
 // transport strip along the bottom, and the text box announcing each song.
 
 import { Palette, Space, Typography, Size, Radius, Opacity, Motion } from "theme.slint";
-import { View, Navigation, Screen } from "navigation.slint";
+import { View, Navigation, Screen, SettingsNav, SettingsPage } from "navigation.slint";
 import { PlayerState, RepeatMode, QueueRow, PlayFrom } from "player_state.slint";
 import {
     LibraryState, SongRow, AlbumCardData, ArtistRow, FolderRow, SongListKind, DetailKind, SongSort
@@ -12,6 +12,8 @@ import { SearchField } from "components/search_field.slint";
 import { TransportBar } from "components/transport_bar.slint";
 import { ErrorToast, NoticeToast } from "components/toast.slint";
 import { TrackTextBox } from "components/text_box.slint";
+import { IconButton } from "components/buttons.slint";
+import { Icons } from "icons.slint";
 import { WindowFrame } from "components/menu_window.slint";
 import { TitleBar, ResizeFrame, WindowChrome, ResizeEdge } from "components/title_bar.slint";
 import { MiniPlayer } from "components/mini_player.slint";
@@ -121,6 +123,9 @@ export component AppWindow inherits Window {
     // Narrow windows trade secondary controls and cover size for room.
     property <bool> narrow: root.width < Size.compact-width;
     property <bool> compact: root.narrow || root.height < Size.compact-height;
+    // A page inside Settings is on show: the header names it and leads back.
+    property <bool> settings-page: root.current-view == View.settings
+        && SettingsNav.page != SettingsPage.board && root.search-text == "";
     // A very small window becomes the mini player.
     property <bool> mini: root.width < Size.mini-width || root.height < Size.mini-height;
     changed mini => { PlayerState.set-mini(self.mini); }
@@ -145,6 +150,7 @@ export component AppWindow inherits Window {
     // Leaving a section closes any open album/artist page and the
     // expanded now playing.
     changed current-view => {
+        SettingsNav.page = SettingsPage.board;
         LibraryState.close-detail();
         PlayerState.set-expanded(false);
     }
@@ -171,6 +177,10 @@ export component AppWindow inherits Window {
             }
             if event.text == Key.Escape && LibraryState.detail != DetailKind.none {
                 LibraryState.close-detail();
+                return accept;
+            }
+            if event.text == Key.Escape && root.settings-page {
+                SettingsNav.page = SettingsPage.board;
                 return accept;
             }
             reject
@@ -206,11 +216,20 @@ export component AppWindow inherits Window {
                     // on the right. Both sides shrink with the window.
                     HorizontalLayout {
                         spacing: Space.lg;
+                        if root.settings-page: VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.chevron-left;
+                                label: @tr("Back to Settings");
+                                clicked => { SettingsNav.page = SettingsPage.board; }
+                            }
+                        }
                         Text {
                             horizontal-stretch: 1;
                             min-width: 0;
                             text: root.search-text != ""
                                 ? @tr("Search")
+                                : root.settings-page ? @tr("Desktop overlay")
                                 : Navigation.entry(root.current-view).label;
                             font-family: Typography.display-family;
                             font-size: root.compact ? Typography.headline : Typography.display;

@@ -3,7 +3,7 @@
 
 import { Palette, Space, Radius, Size, Motion } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { View, NavEntry, Navigation } from "../navigation.slint";
+import { View, NavEntry, Navigation, SettingsNav, SettingsPage } from "../navigation.slint";
 import { Cursor } from "menu_window.slint";
 
 component RailButton inherits Rectangle {
@@ -125,7 +125,11 @@ export component Sidebar inherits Rectangle {
             size: root.item;
             entry: Navigation.settings;
             active: root.current-view == View.settings;
-            clicked => { root.current-view = View.settings; }
+            clicked => {
+                // From a page inside Settings, back to the board.
+                SettingsNav.page = SettingsPage.board;
+                root.current-view = View.settings;
+            }
             changed hovered => {
                 if self.hovered {
                     root.hover-index = -2;
