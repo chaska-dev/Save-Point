@@ -1,0 +1,35 @@
+name: Prune old releases
+
+# Keeps the newest releases and deletes the older ones with their
+# installers. Tags stay, so any old version can still be built.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: prune-releases
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all but the newest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KEEP: 3
+        run: |
+          set -euo pipefail
+          # Drafts and pre-releases are neither counted nor deleted, and the
+          # one marked "latest" (what the app updates to) always stays.
+          old="$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
+            --json tagName,publishedAt,isLatest \
+            --jq "sort_by(.publishedAt) | reverse | .[$KEEP:][] | select(.isLatest | not) | .tagName")"
+          for tag in $old; do
+            echo "Deleting release $tag"
+            gh release delete "$tag" --yes
+          done
