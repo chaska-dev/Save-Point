@@ -1,0 +1,346 @@
+// The song on a stream (OBS) in Settings: its card on the board and the page
+// with the styles, the path for OBS and every option.
+
+import { Palette, Space, Radius, Size, Typography, Motion, Opacity } from "../theme.slint";
+import { Screen } from "../navigation.slint";
+import { ObsState } from "../obs_state.slint";
+import { TextButton } from "../components/buttons.slint";
+import {
+    SettingRow, SettingName, ToggleRow, NameRow, GroupTitle
+} from "../components/setting_controls.slint";
+
+struct ObsStyle { file: string, name: string, picture: image }
+
+// The bundled styles. Only alive while a component that shows them is.
+component Styles {
+    out property <[ObsStyle]> all: [
+        { file: "widget.html", name: @tr("Music Room"), picture: @image-url("../../assets/obs/music-room.png") },
+        { file: "widget-glass.html", name: @tr("Glass"), picture: @image-url("../../assets/obs/glass.png") },
+        { file: "widget-vinyl.html", name: @tr("Vinyl"), picture: @image-url("../../assets/obs/vinyl.png") },
+        { file: "widget-pixel.html", name: @tr("Pixel"), picture: @image-url("../../assets/obs/pixel.png") },
+    ];
+    // Position of the style in use, -1 for one of the user's.
+    out property <int> current: ObsState.style == "widget.html" ? 0
+        : ObsState.style == "widget-glass.html" ? 1
+        : ObsState.style == "widget-vinyl.html" ? 2
+        : ObsState.style == "widget-pixel.html" ? 3
+        : -1;
+    out property <string> current-name: self.current >= 0 ? self.all[self.current].name : ObsState.style;
+}
+
+// A stream with the overlay in use on it.
+export component StreamPreview inherits Rectangle {
+    height: self.width * 9 / 16;
+    border-radius: Radius.medium;
+    border-width: Size.border;
+    border-color: Palette.menu-frame-outer;
+    background: Palette.preview-stage;
+    clip: true;
+    opacity: ObsState.enabled ? 1 : Opacity.disabled;
+
+    styles := Styles { }
+
+    if styles.current >= 0: Image {
+        // The pictures are 3:1, like the source in OBS, and bring their own
+        // margin.
+        width: parent.width;
+        height: self.width / 3;
+        source: styles.all[styles.current].picture;
+        image-rendering: smooth;
+        accessible-role: image;
+        accessible-label: styles.current-name;
+    }
+    if styles.current < 0: Text {
+        x: Space.md;
+        width: parent.width - 2 * Space.md;
+        text: ObsState.style + "\n" + @tr("No picture of your own styles: see it in OBS.");
+        font-size: Typography.caption;
+        color: Palette.monitor-mark;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+}
+
+// Path of the style in use; can be selected, or copied with `copy-path`.
+export component PathField inherits Rectangle {
+    public function copy-path() {
+        input.select-all();
+        input.copy();
+        input.clear-selection();
+        ObsState.notice = @tr("Path copied. Paste it in OBS.");
+    }
+
+    height: Size.button-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: Palette.input-border;
+    background: Palette.input-background;
+    clip: true;
+
+    input := TextInput {
+        x: Space.md;
+        width: parent.width - 2 * Space.md;
+        height: parent.height;
+        text: ObsState.widget-path;
+        read-only: true;
+        vertical-alignment: center;
+        font-size: Typography.body;
+        color: Palette.text-secondary;
+        selection-background-color: Palette.selection;
+        single-line: true;
+        accessible-label: @tr("Widget path");
+    }
+}
+
+// Single-line field that commits on Enter or when it loses focus.
+component FormatField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    callback committed(string);
+
+    height: Size.button-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    input := TextInput {
+        x: Space.md;
+        width: parent.width - 2 * Space.md;
+        height: parent.height;
+        vertical-alignment: center;
+        font-size: Typography.body;
+        color: Palette.text-primary;
+        selection-background-color: Palette.selection;
+        single-line: true;
+        accessible-label: @tr("Text layout");
+        accepted => { root.committed(self.text); }
+        changed has-focus => {
+            if !self.has-focus { root.committed(self.text); }
+        }
+    }
+}
+
+component StyleList inherits VerticalLayout {
+    alignment: start;
+    spacing: Space.xxs;
+
+    styles := Styles { }
+
+    GroupTitle { text: @tr("Included"); }
+    for style in styles.all: NameRow {
+        text: style.name;
+        chosen: ObsState.style == style.file;
+        clicked => { ObsState.set-style(style.file); }
+    }
+    VerticalLayout {
+        height: Size.name-row-height;
+        alignment: center;
+        SettingName {
+            text: @tr("Yours");
+            help: @tr("Every other .html file in the folder. AGENTS.md, in the same folder, explains how to design one.");
+        }
+    }
+    for file in ObsState.own-styles: NameRow {
+        text: file;
+        chosen: ObsState.style == file;
+        clicked => { ObsState.set-style(file); }
+    }
+    if ObsState.own-styles.length == 0: Text {
+        text: @tr("None yet");
+        font-size: Typography.caption;
+        color: Palette.text-muted;
+    }
+}
+
+component Step inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+
+    spacing: Space.sm;
+    Text {
+        width: Size.step-number-width;
+        text: root.number;
+        font-family: Typography.number-family;
+        font-size: Typography.body;
+        color: Palette.text-muted;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.text;
+        font-size: Typography.body;
+        color: Palette.text-secondary;
+        wrap: word-wrap;
+    }
+}
+
+component StyleStage inherits VerticalLayout {
+    alignment: start;
+    spacing: Space.md;
+
+    StreamPreview { }
+    HorizontalLayout {
+        spacing: Space.sm;
+        path := PathField { horizontal-stretch: 1; }
+        TextButton {
+            primary: true;
+            text: @tr("Copy path");
+            clicked => { path.copy-path(); }
+        }
+    }
+    if ObsState.status != "": Text {
+        text: ObsState.status;
+        font-size: Typography.caption;
+        color: Palette.error-text;
+        wrap: word-wrap;
+    }
+    if ObsState.notice != "": Text {
+        text: ObsState.notice;
+        font-size: Typography.caption;
+        color: Palette.text-primary;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        spacing: Space.xs;
+        Step { number: "1"; text: @tr("In OBS, under Sources, press + and pick Browser."); }
+        Step { number: "2"; text: @tr("Tick Local file and paste the path."); }
+        Step { number: "3"; text: @tr("Set the width to 600 and the height to 200."); }
+    }
+}
+
+component ObsOptions inherits VerticalLayout {
+    alignment: start;
+
+    ToggleRow {
+        name: @tr("Show in OBS");
+        help: @tr("Writes the song, artist and cover to a folder that OBS reads, like Tuna does.");
+        checked: ObsState.enabled;
+        toggled(value) => { ObsState.set-enabled(value); }
+    }
+    ToggleRow {
+        name: @tr("Hide while paused");
+        help: @tr("The song disappears from the stream when you pause, not only when playback stops.");
+        checked: ObsState.hide-when-paused;
+        toggled(value) => { ObsState.set-hide-when-paused(value); }
+    }
+    ToggleRow {
+        name: @tr("Sound data for overlays");
+        help: @tr("For widgets that draw an equalizer from the music. While a song plays it measures the sound and writes sound.json 24 times a second: a little CPU, almost no RAM and no GPU. Paused, stopped or off, it uses nothing. Leave it off if your widget does not use it.");
+        checked: ObsState.sound-data;
+        toggled(value) => { ObsState.set-sound-data(value); }
+    }
+    SettingRow {
+        name: @tr("Text");
+        help: @tr("Layout of nowplaying.txt, for a plain Text source. Use {{title}}, {{artist}} and {{album}}. The cover is in cover.png.");
+        FormatField {
+            text <=> ObsState.format;
+            committed(text) => { ObsState.set-format(text); }
+        }
+    }
+    SettingRow {
+        name: @tr("Folder");
+        help: ObsState.folder;
+        HorizontalLayout {
+            spacing: Space.sm;
+            TextButton {
+                horizontal-stretch: 1;
+                text: @tr("Open");
+                clicked => { ObsState.open-folder(); }
+            }
+            TextButton {
+                horizontal-stretch: 1;
+                text: @tr("Change");
+                clicked => { ObsState.choose-folder(); }
+            }
+        }
+    }
+    SettingRow {
+        name: @tr("Styles");
+        help: @tr("Restore puts back the included styles and loses edits made to them. Your own files are not touched.");
+        TextButton {
+            text: @tr("Restore");
+            enabled: ObsState.enabled;
+            clicked => { ObsState.restore-widget(); }
+        }
+    }
+}
+
+// The whole page, straight on the ground like the overlay's.
+export component ObsSettings inherits VerticalLayout {
+    in property <length> page-width;
+    property <bool> wide: Screen.width >= Size.compact-width;
+
+    alignment: start;
+    init => { ObsState.refresh-styles(); }
+
+    if root.wide: HorizontalLayout {
+        spacing: Space.xxl;
+        StyleList { width: Size.name-list-width; }
+        StyleStage {
+            width: root.page-width - Size.name-list-width - Size.setting-options-width - 2 * Space.xxl;
+        }
+        ObsOptions { width: Size.setting-options-width; }
+    }
+    if !root.wide: VerticalLayout {
+        spacing: Space.xl;
+        StyleStage { width: root.page-width; }
+        HorizontalLayout {
+            spacing: Space.xxl;
+            StyleList { width: Size.name-list-width; }
+            ObsOptions { width: root.page-width - Size.name-list-width - Space.xxl; }
+        }
+    }
+}
+
+// What the board's card shows under its title.
+export component ObsSummary inherits HorizontalLayout {
+    callback configure();
+
+    spacing: Space.lg;
+    init => { ObsState.refresh-styles(); }
+
+    StreamPreview {
+        width: Size.card-preview-width;
+        styles := Styles { }
+        // Only its text is used, to copy it.
+        path := PathField {
+            width: 0;
+            height: 0;
+            visible: false;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: Space.xs;
+        Text {
+            text: styles.current-name;
+            font-size: Typography.body;
+            font-weight: Typography.semibold;
+            color: Palette.text-primary;
+            overflow: elide;
+        }
+        Text {
+            text: ObsState.status != "" ? ObsState.status
+                : ObsState.notice != "" ? ObsState.notice
+                : ObsState.style;
+            font-size: Typography.caption;
+            color: ObsState.status != "" ? Palette.error-text : Palette.text-secondary;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Space.sm;
+            padding-top: Space.sm;
+            TextButton {
+                text: @tr("Configure");
+                clicked => { root.configure(); }
+            }
+            TextButton {
+                text: @tr("Copy path");
+                clicked => { path.copy-path(); }
+            }
+        }
+    }
+}

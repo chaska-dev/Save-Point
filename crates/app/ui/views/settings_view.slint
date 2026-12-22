@@ -1,32 +1,32 @@
-// Music folders, folder watching and library maintenance.
+// Settings: a board with one card per subject, and a page of its own for the
+// desktop overlay and for OBS.
 
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import {
-    Palette, Space, Radius, Size, Typography, Motion, Theme, AppScheme, AccentPresets, SchemePreview
+    Palette, Space, Size, Typography, Theme, AppScheme, AccentPresets
 } from "../theme.slint";
 import { AppearanceState, AppLanguage } from "../appearance_state.slint";
 import { Icons } from "../icons.slint";
+import { Screen, SettingsNav, SettingsPage } from "../navigation.slint";
 import { LibraryState, FolderRow, AlbumlessSongs } from "../library_state.slint";
-import { ObsState } from "../obs_state.slint";
 import { UpdateState, UpdatePhase } from "../update_state.slint";
-import { OverlayState, OverlayCorner } from "../overlay_state.slint";
+import { OverlayState } from "../overlay_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { Toggle } from "../components/toggle.slint";
 import { MenuWindow } from "../components/menu_window.slint";
 import { ScrollBar } from "../components/scroll_bar.slint";
-import { Slider } from "../components/slider.slint";
+import {
+    SettingRow, ToggleRow, Segmented, SchemeCard, Swatch, HexField, CardHeader,
+    HelpBubble, SettingsHelp
+} from "../components/setting_controls.slint";
+import { ObsState } from "../obs_state.slint";
+import { ObsSettings, ObsSummary } from "obs_settings.slint";
+import { OverlaySettings, OverlayMonitor } from "overlay_settings.slint";
 
-component Section inherits MenuWindow {
-    in property <string> title;
-
-    Text {
-        text: root.title;
-        font-family: Typography.display-family;
-        font-size: Typography.title;
-        font-weight: Typography.semibold;
-        color: Palette.text-primary;
-    }
-    @children
+component Card inherits MenuWindow {
+    inner-padding: Size.setting-card-padding;
+    inner-spacing: Space.xxs;
+    inner-alignment: start;
 }
 
 // "Check for updates" and what came of it. Installing closes the app; the
@@ -153,415 +153,289 @@ component FolderItem inherits Rectangle {
     }
 }
 
-// A setting: name and explanation on the left, its control on the right.
-component SettingRow inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> explanation;
-    spacing: Space.md;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        Text {
-            text: root.name;
-            font-size: Typography.body;
-            color: Palette.text-primary;
-        }
-        if root.explanation != "": Text {
-            text: root.explanation;
-            font-size: Typography.caption;
-            color: Palette.text-secondary;
-            wrap: word-wrap;
+component AppearanceCard inherits Card {
+    CardHeader { title: @tr("Appearance"); }
+
+    SettingRow {
+        name: @tr("Theme");
+        help: @tr("The ground colors of the whole app.");
+        HorizontalLayout {
+            spacing: Space.sm;
+            alignment: start;
+            SchemeCard { scheme: AppScheme.indigo; index: 0; label: @tr("Indigo"); }
+            SchemeCard { scheme: AppScheme.light; index: 1; label: @tr("Light"); }
+            SchemeCard { scheme: AppScheme.dark; index: 2; label: @tr("Dark"); }
+            SchemeCard { scheme: AppScheme.black; index: 3; label: @tr("Black"); }
         }
     }
-    VerticalLayout {
-        alignment: center;
-        @children
+    SettingRow {
+        name: @tr("Accent");
+        help: @tr("The cursor, the song that is playing, progress and selections. The first color is the original.");
+        HorizontalLayout {
+            spacing: Size.swatch-gap;
+            alignment: start;
+            for value in AccentPresets.accents: VerticalLayout {
+                alignment: center;
+                Swatch {
+                    value: value;
+                    label: @tr("Accent color");
+                    selected: Theme.accent == value;
+                    clicked => { AppearanceState.set-accent(value); }
+                }
+            }
+            HexField {
+                value: AppearanceState.accent-hex;
+                label: @tr("Accent color (hex)");
+                submitted(text) => { return AppearanceState.set-accent-hex(text); }
+            }
+        }
+    }
+    SettingRow {
+        name: @tr("Controls");
+        help: @tr("Main buttons, the play key, sliders and switches. A follows the theme.");
+        HorizontalLayout {
+            spacing: Size.swatch-gap;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Swatch {
+                    value: Palette.text-primary;
+                    label: @tr("Automatic");
+                    selected: !Theme.custom-controls;
+                    clicked => { AppearanceState.reset-controls(); }
+                    Text {
+                        text: "A";
+                        font-size: Typography.caption;
+                        font-weight: Typography.bold;
+                        color: Palette.window-background;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            for value in AccentPresets.controls: VerticalLayout {
+                alignment: center;
+                Swatch {
+                    value: value;
+                    label: @tr("Controls color");
+                    selected: Theme.custom-controls && Theme.controls == value;
+                    clicked => { AppearanceState.set-controls(value); }
+                }
+            }
+            HexField {
+                value: AppearanceState.controls-hex;
+                label: @tr("Controls color (hex)");
+                submitted(text) => { return AppearanceState.set-controls-hex(text); }
+            }
+        }
+    }
+    SettingRow {
+        name: @tr("Covers");
+        help: @tr("Round covers apply everywhere except the song that is playing.");
+        Segmented {
+            options: [@tr("Square"), @tr("Round")];
+            current: AppearanceState.round-covers ? 1 : 0;
+            picked(index) => { AppearanceState.set-round-covers(index == 1); }
+        }
+    }
+    SettingRow {
+        name: @tr("Language");
+        help: @tr("Automatic follows the Windows display language.");
+        Segmented {
+            // Language names stay in their own language.
+            options: [@tr("Automatic"), "English", "Español"];
+            current: AppearanceState.language == AppLanguage.automatic ? 0
+                : AppearanceState.language == AppLanguage.english ? 1
+                : 2;
+            picked(index) => {
+                AppearanceState.set-language(index == 0 ? AppLanguage.automatic
+                    : index == 1 ? AppLanguage.english
+                    : AppLanguage.spanish);
+            }
+        }
     }
 }
 
-// Read-only path the user can select or copy with one click.
-component PathField inherits Rectangle {
-    in property <string> path;
-
-    public function copy-path() {
-        input.select-all();
-        input.copy();
-        input.clear-selection();
+component LibraryCard inherits Card {
+    CardHeader {
+        title: @tr("Library");
+        HorizontalLayout {
+            spacing: Space.sm;
+            TextButton {
+                icon: Icons.add;
+                text: @tr("Add");
+                clicked => { LibraryState.add-folder(); }
+            }
+            TextButton {
+                icon: Icons.refresh;
+                text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan");
+                clicked => { LibraryState.rescan(); }
+            }
+        }
     }
 
-    height: Size.header-height;
-    border-radius: Radius.small;
-    border-width: Size.border;
-    border-color: Palette.input-border;
-    background: Palette.input-background;
-
-    input := TextInput {
-        x: Space.lg;
-        width: parent.width - 2 * Space.lg;
-        height: parent.height;
-        text: root.path;
-        read-only: true;
-        vertical-alignment: center;
+    for folder[index] in LibraryState.folders: FolderItem {
+        folder: folder;
+        index: index;
+    }
+    if LibraryState.folders.length == 0: Text {
+        text: @tr("No folders yet. Add the folders where your music lives.");
         font-size: Typography.body;
         color: Palette.text-secondary;
-        selection-background-color: Palette.selection;
-        single-line: true;
-        accessible-label: @tr("Widget path");
+        wrap: word-wrap;
     }
-}
-
-// Picture of one bundled OBS overlay with its name and file. Lives inside
-// the "if ObsState.enabled" block, so the pictures are only loaded while
-// the overlay is on and Settings is open.
-component StylePreview inherits VerticalLayout {
-    in property <image> picture;
-    in property <string> name;
-    in property <string> file;
-    spacing: Space.xs;
-
-    Rectangle {
-        height: Size.obs-preview-height;
-        border-radius: Radius.small;
-        border-width: Size.border;
-        border-color: Palette.input-border;
-        background: Palette.preview-stage;
-        clip: true;
-        Image {
-            x: Space.xs;
-            y: Space.xs;
-            width: parent.width - 2 * Space.xs;
-            height: parent.height - 2 * Space.xs;
-            source: root.picture;
-            image-fit: contain;
-            accessible-role: image;
-            accessible-label: root.name;
-        }
+    ToggleRow {
+        name: @tr("Watch for changes");
+        help: @tr("New, changed and deleted files are picked up automatically.");
+        checked: LibraryState.watch-folders;
+        toggled(value) => { LibraryState.set-watch(value); }
     }
-    HorizontalLayout {
-        spacing: Space.sm;
-        Text {
-            text: root.name;
-            font-size: Typography.body;
-            color: Palette.text-primary;
-            overflow: elide;
-        }
-        Text {
-            horizontal-stretch: 1;
-            text: root.file;
-            font-size: Typography.caption;
-            color: Palette.text-muted;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-    }
-}
-
-// Single-line field that commits on Enter or when it loses focus.
-component FormatField inherits Rectangle {
-    in-out property <string> text <=> input.text;
-    callback committed(string);
-
-    width: Size.settings-field-width;
-    height: Size.header-height;
-    border-radius: Radius.small;
-    border-width: Size.border;
-    border-color: input.has-focus ? Palette.input-focus : Palette.input-border;
-    background: Palette.input-background;
-    animate border-color { duration: Motion.fast; }
-
-    input := TextInput {
-        x: Space.lg;
-        width: parent.width - 2 * Space.lg;
-        height: parent.height;
-        vertical-alignment: center;
-        font-size: Typography.body;
-        color: Palette.text-primary;
-        selection-background-color: Palette.selection;
-        single-line: true;
-        accessible-label: @tr("Text layout");
-        accepted => { root.committed(self.text); }
-        changed has-focus => {
-            if !self.has-focus { root.committed(self.text); }
-        }
-    }
-}
-
-// Miniature of a color scheme: rail, ground and a framed menu window with
-// two text lines and an accent bar. Selected cards carry a ring.
-component SchemeCard inherits VerticalLayout {
-    in property <AppScheme> scheme;
-    in property <int> index;
-    in property <string> label;
-    property <bool> selected: Theme.scheme == root.scheme;
-
-    spacing: Space.xs;
-    alignment: start;
-
-    Rectangle {
-        width: Size.scheme-card-width;
-        height: Size.scheme-card-height;
-        border-radius: Radius.window;
-        border-width: root.selected ? Size.swatch-ring : Size.border;
-        border-color: root.selected ? Palette.swatch-ring
-            : touch.has-hover ? Palette.button-border-hover
-            : Palette.button-border;
-        background: SchemePreview.ground[root.index];
-        clip: true;
-        animate border-color { duration: Motion.fast; }
-
-        accessible-role: button;
-        accessible-label: root.label;
-        accessible-checkable: true;
-        accessible-checked: root.selected;
-        accessible-action-default => { AppearanceState.set-scheme(root.scheme); }
-
-        // Rail
-        Rectangle {
-            x: Size.swatch-ring;
-            y: Size.swatch-ring;
-            width: Space.lg;
-            height: parent.height - 2 * Size.swatch-ring;
-            background: SchemePreview.rail[root.index];
-        }
-        // Menu window
-        Rectangle {
-            x: Space.lg + Space.md;
-            y: Space.md;
-            width: parent.width - Space.lg - 2 * Space.md;
-            height: parent.height - 2 * Space.md;
-            border-radius: Radius.small;
-            border-width: Size.border;
-            border-color: SchemePreview.frame[root.index];
-            background: SchemePreview.menu[root.index];
-
-            Rectangle {
-                x: Space.sm;
-                y: Space.sm;
-                width: parent.width * 0.55;
-                height: Space.xs;
-                background: SchemePreview.text[root.index];
+    SettingRow {
+        name: @tr("No album");
+        help: @tr("Many YouTube videos have no album. Show them as \"Unknown album\", under the artist's name, or only in Songs and Artists.");
+        Segmented {
+            options: [@tr("Unknown"), @tr("By artist"), @tr("Hide")];
+            current: LibraryState.albumless == AlbumlessSongs.unknown ? 0
+                : LibraryState.albumless == AlbumlessSongs.artist ? 1
+                : 2;
+            picked(index) => {
+                LibraryState.set-albumless(index == 0 ? AlbumlessSongs.unknown
+                    : index == 1 ? AlbumlessSongs.artist
+                    : AlbumlessSongs.hidden);
             }
-            Rectangle {
-                x: Space.sm;
-                y: Space.sm + Space.sm;
-                width: parent.width * 0.35;
-                height: Space.xs;
-                background: SchemePreview.text[root.index].with-alpha(0.5);
-            }
-            Rectangle {
-                x: Space.sm;
-                y: parent.height - Space.sm - self.height;
-                width: parent.width - 2 * Space.sm;
-                height: Space.xs;
-                background: Theme.accent;
-            }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { AppearanceState.set-scheme(root.scheme); }
         }
     }
     Text {
-        text: root.label;
+        text: LibraryState.scan-status;
         font-size: Typography.caption;
-        font-weight: root.selected ? Typography.semibold : Typography.regular;
-        color: root.selected ? Palette.text-primary : Palette.text-secondary;
-        horizontal-alignment: center;
+        color: Palette.text-muted;
+        overflow: elide;
     }
 }
 
-// Round color sample; a ring marks the chosen one.
-component Swatch inherits Rectangle {
-    in property <color> value;
-    in property <bool> selected;
-    in property <string> label;
-    callback clicked();
+component OverlayCard inherits Card {
+    inner-spacing: Space.sm;
 
-    width: Size.swatch;
-    height: Size.swatch;
-    border-radius: self.width / 2;
-    border-width: root.selected ? Size.swatch-ring : 0;
-    border-color: Palette.swatch-ring;
-
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.clicked(); }
-
-    Rectangle {
-        property <length> inset: root.selected ? 2 * Size.swatch-ring : 0;
-        x: self.inset;
-        y: self.inset;
-        width: parent.width - 2 * self.inset;
-        height: parent.height - 2 * self.inset;
-        border-radius: self.width / 2;
-        border-width: Size.border;
-        border-color: Palette.swatch-border;
-        background: root.value;
-        animate x, y, width, height { duration: Motion.fast; }
+    CardHeader {
+        title: @tr("Desktop overlay");
+        Toggle {
+            label: @tr("Show the overlay");
+            checked: OverlayState.visible;
+            toggled(value) => { OverlayState.set-visible(value); }
+        }
     }
-    @children
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-// "#rrggbb" field: applies on Enter or when it loses focus; an invalid
-// value is shown in the danger color until corrected.
-component HexField inherits Rectangle {
-    in property <string> value;
-    in property <string> label;
-    callback submitted(string) -> bool;
-    property <bool> invalid;
-
-    width: Size.hex-field-width;
-    height: Size.button-height;
-    border-radius: Radius.small;
-    border-width: Size.border;
-    border-color: root.invalid ? Palette.danger
-        : input.has-focus ? Palette.input-focus
-        : Palette.input-border;
-    background: Palette.input-background;
-    animate border-color { duration: Motion.fast; }
-
-    input := TextInput {
-        accessible-label: root.label;
-        x: Space.md;
-        width: parent.width - 2 * Space.md;
-        height: parent.height;
-        vertical-alignment: center;
-        single-line: true;
-        text: root.value;
-        font-family: Typography.number-family;
-        font-size: Typography.body;
-        color: root.invalid ? Palette.error-text : Palette.text-primary;
-        selection-background-color: Palette.selection;
-        edited => { root.invalid = false; }
-        accepted => { root.invalid = !root.submitted(self.text); }
-        changed has-focus => {
-            if !self.has-focus && self.text != root.value {
-                root.invalid = !root.submitted(self.text);
+    HorizontalLayout {
+        spacing: Space.lg;
+        OverlayMonitor { width: Size.card-preview-width; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+            Text {
+                text: OverlayState.skin;
+                font-size: Typography.body;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: OverlayState.shortcut != "" ? OverlayState.shortcut : @tr("No shortcut");
+                font-size: Typography.caption;
+                color: Palette.text-secondary;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: start;
+                padding-top: Space.sm;
+                TextButton {
+                    text: @tr("Configure");
+                    clicked => { SettingsNav.page = SettingsPage.overlay; }
+                }
             }
         }
     }
 }
 
-// Label and help text, the control underneath.
-component SettingBlock inherits VerticalLayout {
-    in property <string> title;
-    in property <string> help;
-    spacing: Space.sm;
+component ObsCard inherits Card {
+    inner-spacing: Space.sm;
+
+    CardHeader {
+        title: @tr("Stream (OBS)");
+        Toggle {
+            label: @tr("Show in OBS");
+            checked: ObsState.enabled;
+            toggled(value) => { ObsState.set-enabled(value); }
+        }
+    }
+    ObsSummary {
+        configure => { SettingsNav.page = SettingsPage.obs; }
+    }
+}
+
+// Version, updates and credits, under the cards.
+component AboutFooter inherits HorizontalLayout {
+    spacing: Space.xl;
 
     VerticalLayout {
+        alignment: start;
+        padding-top: Space.sm;
         spacing: Space.xxs;
         Text {
-            text: root.title;
+            text: @tr("Save Point") + " " + LibraryState.app-version;
             font-size: Typography.body;
+            font-weight: Typography.semibold;
             color: Palette.text-primary;
         }
-        Text {
-            text: root.help;
-            font-size: Typography.caption;
-            color: Palette.text-secondary;
-            wrap: word-wrap;
-        }
+        Credit { }
     }
-    @children
-}
-
-// A setting with its help text on the left and a switch on the right.
-component ToggleRow inherits HorizontalLayout {
-    in property <string> title;
-    in property <string> help;
-    in property <bool> checked;
-    callback toggled(bool);
-    spacing: Space.md;
-
     VerticalLayout {
         horizontal-stretch: 1;
-        alignment: center;
-        Text {
-            text: root.title;
-            font-size: Typography.body;
-            color: Palette.text-primary;
-        }
-        Text {
-            text: root.help;
-            font-size: Typography.caption;
-            color: Palette.text-secondary;
-            wrap: word-wrap;
-        }
+        alignment: start;
+        UpdateBlock { }
     }
+    // Attribution required by the Slint royalty-free license.
     VerticalLayout {
-        alignment: center;
-        Toggle {
-            label: root.title;
-            checked: root.checked;
-            toggled(value) => { root.toggled(value); }
-        }
+        alignment: start;
+        AboutSlint { width: Size.about-badge-width; }
     }
 }
 
-// Records the overlay shortcut: click it, then press the keys. Esc
-// cancels; Backspace or Delete removes the shortcut.
-component ShortcutField inherits Rectangle {
-    property <bool> recording: keys.has-focus;
+component Board inherits VerticalLayout {
+    in property <length> page-width;
+    property <bool> wide: Screen.width >= Size.compact-width;
+    property <length> column: root.wide ? (root.page-width - Space.lg) / 2 : root.page-width;
 
-    width: Size.shortcut-field-width;
-    height: Size.button-height;
-    border-radius: Radius.small;
-    border-width: Size.border;
-    border-color: OverlayState.shortcut-taken ? Palette.danger
-        : root.recording ? Palette.input-focus
-        : touch.has-hover ? Palette.button-border-hover
-        : Palette.input-border;
-    background: Palette.input-background;
-    animate border-color { duration: Motion.fast; }
+    alignment: start;
+    spacing: Space.lg;
 
-    accessible-role: button;
-    accessible-label: @tr("Overlay shortcut");
-    accessible-value: label.text;
-    accessible-action-default => { keys.focus(); }
-
-    label := Text {
-        text: root.recording ? @tr("Press the keys…")
-            : OverlayState.shortcut != "" ? OverlayState.shortcut
-            : @tr("None");
-        font-family: root.recording ? Typography.family : Typography.number-family;
-        font-size: Typography.body;
-        color: root.recording ? Palette.text-secondary : Palette.text-primary;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    if root.wide: HorizontalLayout {
+        spacing: Space.lg;
+        AppearanceCard { width: root.column; }
+        LibraryCard { width: root.column; }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { keys.focus(); }
+    if root.wide: HorizontalLayout {
+        spacing: Space.lg;
+        OverlayCard { width: root.column; }
+        ObsCard { width: root.column; }
     }
-    keys := FocusScope {
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                self.clear-focus();
-                return accept;
-            }
-            if event.text == Key.Backspace || event.text == Key.Delete {
-                OverlayState.clear-shortcut();
-                self.clear-focus();
-                return accept;
-            }
-            if OverlayState.record-shortcut(event.text, event.modifiers.control,
-                    event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) {
-                self.clear-focus();
-            }
-            accept
-        }
+    if !root.wide: VerticalLayout {
+        spacing: Space.lg;
+        AppearanceCard { width: root.column; }
+        LibraryCard { width: root.column; }
+        OverlayCard { width: root.column; }
+        ObsCard { width: root.column; }
     }
+    AboutFooter { }
 }
 
 export component SettingsView inherits Rectangle {
+    property <SettingsPage> page: SettingsNav.page;
+    changed page => {
+        scroll.content-y = 0;
+        SettingsHelp.text = "";
+    }
+    init => { SettingsHelp.text = ""; }
+
     scroll := ScrollView {
         x: 0;
         width: parent.width - Size.scroll-gutter;
@@ -569,569 +443,16 @@ export component SettingsView inherits Rectangle {
         vertical-scrollbar-policy: always-off;
 
         VerticalLayout {
-            spacing: Space.xl;
             alignment: start;
 
-            Section {
-                title: @tr("Appearance");
-
-                SettingBlock {
-                    title: @tr("Language");
-                    help: @tr("Automatic follows the Windows display language.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        TextButton {
-                            text: @tr("Automatic");
-                            primary: AppearanceState.language == AppLanguage.automatic;
-                            clicked => { AppearanceState.set-language(AppLanguage.automatic); }
-                        }
-                        // Language names stay in their own language.
-                        TextButton {
-                            text: "English";
-                            primary: AppearanceState.language == AppLanguage.english;
-                            clicked => { AppearanceState.set-language(AppLanguage.english); }
-                        }
-                        TextButton {
-                            text: "Español";
-                            primary: AppearanceState.language == AppLanguage.spanish;
-                            clicked => { AppearanceState.set-language(AppLanguage.spanish); }
-                        }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Cover shape");
-                    help: @tr("Round covers apply everywhere except the song that is playing.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        TextButton {
-                            text: @tr("Square");
-                            primary: !AppearanceState.round-covers;
-                            clicked => { AppearanceState.set-round-covers(false); }
-                        }
-                        TextButton {
-                            text: @tr("Round");
-                            primary: AppearanceState.round-covers;
-                            clicked => { AppearanceState.set-round-covers(true); }
-                        }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Color scheme");
-                    help: @tr("Dark is the default; indigo is the original music room, and light and black are other grounds.");
-
-                    HorizontalLayout {
-                        spacing: Space.lg;
-                        alignment: start;
-                        SchemeCard { scheme: AppScheme.indigo; index: 0; label: @tr("Indigo"); }
-                        SchemeCard { scheme: AppScheme.light; index: 1; label: @tr("Light"); }
-                        SchemeCard { scheme: AppScheme.dark; index: 2; label: @tr("Dark"); }
-                        SchemeCard { scheme: AppScheme.black; index: 3; label: @tr("Black"); }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Accent color");
-                    help: @tr("The cursor, the song that is playing, progress and selections.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        for value in AccentPresets.accents: VerticalLayout {
-                            alignment: center;
-                            Swatch {
-                                value: value;
-                                label: @tr("Accent color");
-                                selected: Theme.accent == value;
-                                clicked => { AppearanceState.set-accent(value); }
-                            }
-                        }
-                        Rectangle { width: Space.sm; }
-                        HexField {
-                            value: AppearanceState.accent-hex;
-                            label: @tr("Accent color (hex)");
-                            submitted(text) => { return AppearanceState.set-accent-hex(text); }
-                        }
-                        TextButton {
-                            text: @tr("Reset");
-                            enabled: Theme.accent != AccentPresets.default-accent;
-                            clicked => { AppearanceState.reset-accent(); }
-                        }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Controls color");
-                    help: @tr("Main buttons, the play key, sliders and switches. Automatic follows the scheme.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        VerticalLayout {
-                            alignment: center;
-                            Swatch {
-                                value: Palette.text-primary;
-                                label: @tr("Automatic");
-                                selected: !Theme.custom-controls;
-                                clicked => { AppearanceState.reset-controls(); }
-                                Text {
-                                    text: "A";
-                                    font-size: Typography.caption;
-                                    font-weight: Typography.bold;
-                                    color: Palette.window-background;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                        for value in AccentPresets.controls: VerticalLayout {
-                            alignment: center;
-                            Swatch {
-                                value: value;
-                                label: @tr("Controls color");
-                                selected: Theme.custom-controls && Theme.controls == value;
-                                clicked => { AppearanceState.set-controls(value); }
-                            }
-                        }
-                        Rectangle { width: Space.sm; }
-                        HexField {
-                            value: AppearanceState.controls-hex;
-                            label: @tr("Controls color (hex)");
-                            submitted(text) => { return AppearanceState.set-controls-hex(text); }
-                        }
-                    }
-                }
+            if root.page == SettingsPage.board: Board {
+                page-width: scroll.width;
             }
-
-            Section {
-                title: @tr("Desktop overlay");
-
-                ToggleRow {
-                    title: @tr("Show the overlay");
-                    help: @tr("A small window above every other app with the song that is playing. It hides while nothing is loaded.");
-                    checked: OverlayState.visible;
-                    toggled(value) => { OverlayState.set-visible(value); }
-                }
-
-                SettingBlock {
-                    title: @tr("Skin");
-                    help: @tr("Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        for name in OverlayState.skins: TextButton {
-                            text: name;
-                            primary: OverlayState.skin == name;
-                            clicked => { OverlayState.set-skin(name); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        TextButton {
-                            text: @tr("Open folder");
-                            clicked => { OverlayState.open-folder(); }
-                        }
-                        TextButton {
-                            icon: Icons.repeat;
-                            text: @tr("Reload");
-                            clicked => { OverlayState.reload(); }
-                        }
-                    }
-                    if OverlayState.skin-error != "": Text {
-                        text: @tr("This skin has errors, so the default one is shown:") + "\n" + OverlayState.skin-error;
-                        font-size: Typography.caption;
-                        color: Palette.error-text;
-                        wrap: word-wrap;
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Opacity");
-                    help: @tr("Applies to the whole overlay, text included.");
-
-                    HorizontalLayout {
-                        spacing: Space.md;
-                        alignment: start;
-                        Slider {
-                            width: Size.overlay-slider-width;
-                            label: @tr("Opacity");
-                            fill: Theme.accent;
-                            value: (OverlayState.opacity - 0.2) / 0.8;
-                            moved(value) => { OverlayState.set-opacity(0.2 + 0.8 * value); }
-                            committed(value) => {
-                                OverlayState.opacity = 0.2 + 0.8 * value;
-                                OverlayState.commit-opacity(OverlayState.opacity);
-                            }
-                        }
-                        Text {
-                            text: round(OverlayState.opacity * 100) + " %";
-                            font-family: Typography.number-family;
-                            font-size: Typography.body;
-                            color: Palette.text-secondary;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Size");
-                    help: @tr("Makes the whole overlay bigger or smaller.");
-
-                    HorizontalLayout {
-                        spacing: Space.md;
-                        alignment: start;
-                        Slider {
-                            width: Size.overlay-slider-width;
-                            label: @tr("Size");
-                            fill: Theme.accent;
-                            value: (OverlayState.scale - 0.25) / 1.75;
-                            moved(value) => { OverlayState.set-scale(0.25 + 1.75 * value); }
-                            committed(value) => {
-                                OverlayState.scale = 0.25 + 1.75 * value;
-                                OverlayState.commit-scale(OverlayState.scale);
-                            }
-                        }
-                        Text {
-                            text: round(OverlayState.scale * 100) + " %";
-                            font-family: Typography.number-family;
-                            font-size: Typography.body;
-                            color: Palette.text-secondary;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Position");
-                    help: @tr("Pick a corner of the main screen, or drag the overlay anywhere.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        TextButton {
-                            text: @tr("Top left");
-                            primary: OverlayState.corner == OverlayCorner.top-left;
-                            clicked => { OverlayState.set-corner(OverlayCorner.top-left); }
-                        }
-                        TextButton {
-                            text: @tr("Top right");
-                            primary: OverlayState.corner == OverlayCorner.top-right;
-                            clicked => { OverlayState.set-corner(OverlayCorner.top-right); }
-                        }
-                        TextButton {
-                            text: @tr("Bottom left");
-                            primary: OverlayState.corner == OverlayCorner.bottom-left;
-                            clicked => { OverlayState.set-corner(OverlayCorner.bottom-left); }
-                        }
-                        TextButton {
-                            text: @tr("Bottom right");
-                            primary: OverlayState.corner == OverlayCorner.bottom-right;
-                            clicked => { OverlayState.set-corner(OverlayCorner.bottom-right); }
-                        }
-                    }
-                }
-
-                ToggleRow {
-                    title: @tr("Let clicks pass through");
-                    help: @tr("Clicks reach the window underneath. The overlay cannot be dragged meanwhile.");
-                    checked: OverlayState.click-through;
-                    toggled(value) => { OverlayState.set-click-through(value); }
-                }
-
-                SettingBlock {
-                    title: @tr("Shortcut");
-                    help: @tr("Shows or hides the overlay from any app. Click the box and press the keys: a letter, a number or an F key, with Ctrl, Alt or Win. Backspace removes it.");
-
-                    HorizontalLayout {
-                        alignment: start;
-                        ShortcutField { }
-                    }
-                    if OverlayState.shortcut-taken: Text {
-                        text: @tr("Another app is using this shortcut. Pick another one.");
-                        font-size: Typography.caption;
-                        color: Palette.error-text;
-                        wrap: word-wrap;
-                    }
-                }
+            if root.page == SettingsPage.overlay: OverlaySettings {
+                page-width: scroll.width;
             }
-
-            Section {
-                title: @tr("Music folders");
-
-                for folder[index] in LibraryState.folders: FolderItem {
-                    folder: folder;
-                    index: index;
-                }
-                if LibraryState.folders.length == 0: Text {
-                    text: @tr("No folders yet. Add the folders where your music lives.");
-                    font-size: Typography.body;
-                    color: Palette.text-secondary;
-                    wrap: word-wrap;
-                }
-
-                HorizontalLayout {
-                    spacing: Space.sm;
-                    alignment: start;
-                    TextButton {
-                        primary: true;
-                        icon: Icons.add;
-                        text: @tr("Add folder");
-                        clicked => { LibraryState.add-folder(); }
-                    }
-                    TextButton {
-                        icon: Icons.repeat;
-                        text: LibraryState.scanning ? @tr("Scanning…") : @tr("Rescan now");
-                        clicked => { LibraryState.rescan(); }
-                    }
-                }
-            }
-
-            Section {
-                title: @tr("Library");
-
-                HorizontalLayout {
-                    spacing: Space.md;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        Text {
-                            text: @tr("Watch folders for changes");
-                            font-size: Typography.body;
-                            color: Palette.text-primary;
-                        }
-                        Text {
-                            text: @tr("New, changed and deleted files are picked up automatically.");
-                            font-size: Typography.caption;
-                            color: Palette.text-secondary;
-                            wrap: word-wrap;
-                        }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        Toggle {
-                            label: @tr("Watch folders for changes");
-                            checked: LibraryState.watch-folders;
-                            toggled(value) => { LibraryState.set-watch(value); }
-                        }
-                    }
-                }
-
-                SettingBlock {
-                    title: @tr("Songs without an album");
-                    help: @tr("Many YouTube videos have no album. Show them as \"Unknown album\", under the artist's name, or only in Songs and Artists.");
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        TextButton {
-                            text: @tr("Unknown album");
-                            primary: LibraryState.albumless == AlbumlessSongs.unknown;
-                            clicked => { LibraryState.set-albumless(AlbumlessSongs.unknown); }
-                        }
-                        TextButton {
-                            text: @tr("Artist name");
-                            primary: LibraryState.albumless == AlbumlessSongs.artist;
-                            clicked => { LibraryState.set-albumless(AlbumlessSongs.artist); }
-                        }
-                        TextButton {
-                            text: @tr("Hide");
-                            primary: LibraryState.albumless == AlbumlessSongs.hidden;
-                            clicked => { LibraryState.set-albumless(AlbumlessSongs.hidden); }
-                        }
-                    }
-                }
-
-                Text {
-                    text: LibraryState.scan-status;
-                    font-size: Typography.caption;
-                    color: Palette.text-muted;
-                    wrap: word-wrap;
-                }
-            }
-
-            Section {
-                title: @tr("Stream (OBS)");
-
-                SettingRow {
-                    name: @tr("Show the current song in OBS");
-                    explanation: @tr("Writes the song, artist and cover to a folder that OBS reads, like Tuna does.");
-                    Toggle {
-                        label: @tr("Show the current song in OBS");
-                        checked: ObsState.enabled;
-                        toggled(value) => { ObsState.set-enabled(value); }
-                    }
-                }
-
-                if ObsState.enabled: VerticalLayout {
-                    spacing: Space.lg;
-
-                    Text {
-                        text: @tr("In OBS add a Browser source, tick Local file and paste this path:");
-                        font-size: Typography.body;
-                        color: Palette.text-primary;
-                        wrap: word-wrap;
-                    }
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        path-field := PathField {
-                            horizontal-stretch: 1;
-                            path: ObsState.widget-path;
-                        }
-                        TextButton {
-                            primary: true;
-                            text: @tr("Copy path");
-                            clicked => {
-                                path-field.copy-path();
-                                ObsState.notice = @tr("Path copied. Paste it in OBS.");
-                            }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: Space.sm;
-                        alignment: start;
-                        TextButton {
-                            text: @tr("Open folder");
-                            clicked => { ObsState.open-folder(); }
-                        }
-                        TextButton {
-                            text: @tr("Change folder");
-                            clicked => { ObsState.choose-folder(); }
-                        }
-                    }
-
-                    SettingRow {
-                        name: @tr("Text layout");
-                        explanation: @tr("For nowplaying.txt. Use {{title}}, {{artist}} and {{album}}.");
-                        FormatField {
-                            text <=> ObsState.format;
-                            committed(text) => { ObsState.set-format(text); }
-                        }
-                    }
-
-                    SettingRow {
-                        name: @tr("Hide while paused");
-                        explanation: @tr("The song disappears from the stream when you pause, not only when playback stops.");
-                        Toggle {
-                            label: @tr("Hide while paused");
-                            checked: ObsState.hide-when-paused;
-                            toggled(value) => { ObsState.set-hide-when-paused(value); }
-                        }
-                    }
-
-                    SettingRow {
-                        name: @tr("Sound data for overlays");
-                        explanation: @tr("For widgets that draw an equalizer from the music. While a song plays it measures the sound and writes sound.json 24 times a second: a little CPU, almost no RAM and no GPU. Paused, stopped or off, it uses nothing. Leave it off if your widget does not use it.");
-                        Toggle {
-                            label: @tr("Sound data for overlays");
-                            checked: ObsState.sound-data;
-                            toggled(value) => { ObsState.set-sound-data(value); }
-                        }
-                    }
-
-                    SettingRow {
-                        name: @tr("Widget");
-                        explanation: @tr("Source size 600 x 200, for every style. The same folder has three more styles (widget-glass.html, widget-vinyl.html, widget-pixel.html) and AGENTS.md, which explains how to design your own. Restore puts back the bundled styles and loses edits made to them. For plain sources, use nowplaying.txt in a Text source and cover.png in an Image source.");
-                        TextButton {
-                            text: @tr("Restore widgets");
-                            clicked => { ObsState.restore-widget(); }
-                        }
-                    }
-
-                    VerticalLayout {
-                        spacing: Space.xs;
-                        Text {
-                            text: @tr("Styles");
-                            font-size: Typography.body;
-                            color: Palette.text-primary;
-                        }
-                        Text {
-                            text: @tr("To use another style, change widget.html at the end of the path to its file name.");
-                            font-size: Typography.caption;
-                            color: Palette.text-secondary;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    GridLayout {
-                        spacing: Space.lg;
-                        Row {
-                            StylePreview {
-                                picture: @image-url("../../assets/obs/music-room.png");
-                                name: @tr("Music Room");
-                                file: "widget.html";
-                            }
-                            StylePreview {
-                                picture: @image-url("../../assets/obs/glass.png");
-                                name: @tr("Glass");
-                                file: "widget-glass.html";
-                            }
-                        }
-                        Row {
-                            StylePreview {
-                                picture: @image-url("../../assets/obs/vinyl.png");
-                                name: @tr("Vinyl");
-                                file: "widget-vinyl.html";
-                            }
-                            StylePreview {
-                                picture: @image-url("../../assets/obs/pixel.png");
-                                name: @tr("Pixel");
-                                file: "widget-pixel.html";
-                            }
-                        }
-                    }
-
-                    if ObsState.notice != "": Text {
-                        text: ObsState.notice;
-                        font-size: Typography.caption;
-                        color: Palette.text-muted;
-                        wrap: word-wrap;
-                    }
-                    if ObsState.status != "": Text {
-                        text: ObsState.status;
-                        font-size: Typography.caption;
-                        color: Palette.error-text;
-                        wrap: word-wrap;
-                    }
-                }
-            }
-
-            Section {
-                title: @tr("About");
-
-                HorizontalLayout {
-                    spacing: Space.xl;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        spacing: Space.xxs;
-                        Text {
-                            text: @tr("Save Point");
-                            font-size: Typography.body;
-                            font-weight: Typography.semibold;
-                            color: Palette.text-primary;
-                        }
-                        Text {
-                            text: @tr("Version {}", LibraryState.app-version);
-                            font-size: Typography.caption;
-                            color: Palette.text-secondary;
-                        }
-                        Credit { }
-                        UpdateBlock { }
-                    }
-                    // Attribution required by the Slint royalty-free license.
-                    AboutSlint {
-                        max-width: Size.scan-status-width;
-                    }
-                }
+            if root.page == SettingsPage.obs: ObsSettings {
+                page-width: scroll.width;
             }
         }
     }
@@ -1141,5 +462,14 @@ export component SettingsView inherits Rectangle {
         content-y <=> scroll.content-y;
         content-height: scroll.content-height;
         visible-height: scroll.visible-height;
+    }
+
+    if SettingsHelp.text != "": HelpBubble {
+        property <length> left: SettingsHelp.x - root.absolute-position.x;
+        property <length> top: SettingsHelp.y - root.absolute-position.y + Space.xs;
+        x: max(0px, min(root.width - self.width, self.left));
+        // Above the name when there is no room under it.
+        y: self.top + self.height <= root.height ? self.top
+            : max(0px, self.top - self.height - Size.setting-name-height - 2 * Space.xs);
     }
 }

@@ -287,6 +287,8 @@ pub struct ObsConfig {
     /// for overlays that draw an equalizer. Off by default: it measures the
     /// sound and rewrites a small file many times a second.
     pub sound_data: bool,
+    /// Overlay file whose path Settings shows, to paste into OBS.
+    pub style: String,
 }
 
 impl Default for ObsConfig {
@@ -297,6 +299,7 @@ impl Default for ObsConfig {
             format: crate::now_playing::DEFAULT_FORMAT.to_owned(),
             hide_when_paused: false,
             sound_data: false,
+            style: crate::now_playing::WIDGET_FILE.to_owned(),
         }
     }
 }

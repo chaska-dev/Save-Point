@@ -24,7 +24,7 @@ use music_core::audio::levels::SoundStats;
 use music_core::model::TrackInfo;
 use music_core::now_playing::{self, NowPlaying, NowPlayingWriter, Timing, WIDGET_FILE};
 use music_core::playback::PlaybackState;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::i18n::{tr, trf};
 use crate::sound_hub::{Listener, SoundHub};
@@ -225,6 +225,10 @@ impl ObsBridge {
         state.on_choose_folder(move || call(&w, |b| b.choose_folder()));
         let w = weak.clone();
         state.on_open_folder(move || call(&w, |b| b.open_folder()));
+        let w = weak.clone();
+        state.on_set_style(move |file| call(&w, |b| b.set_style(file.as_str())));
+        let w = weak.clone();
+        state.on_refresh_styles(move || call(&w, |b| b.show_settings()));
         let w = weak.clone();
         state.on_set_format(move |format| call(&w, |b| b.set_format(format.as_str())));
         let w = weak.clone();
@@ -431,6 +435,12 @@ impl ObsBridge {
         self.sync_sound();
     }
 
+    /// Picks the overlay whose path is offered for OBS.
+    fn set_style(&self, file: &str) {
+        self.update_config(|config| config.obs.style = file.to_owned());
+        self.show_settings();
+    }
+
     fn choose_folder(&self) {
         let mut dialog = rfd::FileDialog::new()
             .set_title(tr("Folder for OBS files"))
@@ -490,11 +500,24 @@ impl ObsBridge {
         let folder = obs.resolved_folder(&self.default_folder);
         let (enabled, format, hide) = (obs.enabled, obs.format.clone(), obs.hide_when_paused);
         let sound = obs.sound_data;
+        let chosen = obs.style.clone();
         drop(config);
+        let own = now_playing::own_widgets(&folder);
+        // A style that was deleted gives way to the default one.
+        let known =
+            own.contains(&chosen) || now_playing::WIDGETS.iter().any(|(file, _)| *file == chosen);
+        let style = if known {
+            chosen
+        } else {
+            WIDGET_FILE.to_owned()
+        };
+        let own: Vec<SharedString> = own.into_iter().map(SharedString::from).collect();
         self.set_ui(|state| {
             state.set_enabled(enabled);
             state.set_folder(folder.display().to_string().into());
-            state.set_widget_path(folder.join(WIDGET_FILE).display().to_string().into());
+            state.set_widget_path(folder.join(&style).display().to_string().into());
+            state.set_style(style.into());
+            state.set_own_styles(ModelRc::new(VecModel::from(own)));
             state.set_format(format.into());
             state.set_hide_when_paused(hide);
             state.set_sound_data(sound);

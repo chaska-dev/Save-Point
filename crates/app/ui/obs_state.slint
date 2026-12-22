@@ -4,7 +4,10 @@ export global ObsState {
     in-out property <bool> enabled;
     // Output folder, shown as text.
     in-out property <string> folder;
-    // Full path of widget.html, to paste into OBS.
+    // Overlay file in use, and the user's own ones in the folder.
+    in-out property <string> style;
+    in-out property <[string]> own-styles;
+    // Full path of that overlay, to paste into OBS.
     in-out property <string> widget-path;
     // Layout of nowplaying.txt.
     in-out property <string> format;
@@ -17,6 +20,9 @@ export global ObsState {
     in-out property <string> notice;
 
     callback set-enabled(bool);
+    callback set-style(string);
+    // Looks for the user's overlays again.
+    callback refresh-styles();
     callback choose-folder();
     callback open-folder();
     callback set-format(string);

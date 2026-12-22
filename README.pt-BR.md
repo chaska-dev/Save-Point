@@ -172,8 +172,7 @@ padrão. Compartilhe a pasta da sua skin no
 2. Execute-o. Ele instala só para o seu usuário, sem direitos de administrador.
 
 Requer Windows 10 ou 11 de 64 bits. Para atualizar, pressione **Check for
-updates** (procurar atualizações) em **Settings > About** (Configurações >
-Sobre); sua biblioteca e suas configurações são mantidas. Para desinstalar, use
+updates** (procurar atualizações) em **Settings** (Configurações); sua biblioteca e suas configurações são mantidas. Para desinstalar, use
 **Configurações > Aplicativos** no Windows.
 
 > **"O Windows protegeu o computador"?** O instalador ainda não tem assinatura:

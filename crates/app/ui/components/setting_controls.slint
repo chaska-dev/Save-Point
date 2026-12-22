@@ -1,0 +1,480 @@
+// Building blocks of the Settings pages: compact rows with the name on the
+// left and the control beside it. What a setting does is shown in a bubble
+// while the mouse is on its name, so the pages stay short.
+
+import {
+    Palette, Space, Radius, Size, Typography, Motion, Theme, AppScheme, SchemePreview
+} from "../theme.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { Toggle } from "toggle.slint";
+import { Slider } from "slider.slint";
+import { Cursor } from "menu_window.slint";
+
+// The explanation on show, and the window position of the name it belongs
+// to. Drawn by `HelpBubble`, over everything else in the page.
+export global SettingsHelp {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+// Name of a setting; underlined when it has an explanation.
+export component SettingName inherits Rectangle {
+    in property <string> text;
+    in property <string> help;
+
+    height: Size.setting-name-height;
+    preferred-width: label.preferred-width;
+    horizontal-stretch: 0;
+
+    label := Text {
+        x: 0;
+        width: min(parent.width, self.preferred-width);
+        height: parent.height;
+        text: root.text;
+        font-size: Typography.body;
+        color: Palette.text-primary;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-description: root.help;
+    }
+    if root.help != "": Rectangle {
+        x: 0;
+        y: parent.height - self.height;
+        width: label.width;
+        height: Size.border;
+        background: touch.has-hover ? Palette.text-secondary : Palette.rule;
+    }
+    touch := TouchArea {
+        x: 0;
+        width: label.width;
+        enabled: root.help != "";
+        changed has-hover => {
+            if self.has-hover {
+                SettingsHelp.x = root.absolute-position.x;
+                SettingsHelp.y = root.absolute-position.y + root.height;
+                SettingsHelp.text = root.help;
+            } else if SettingsHelp.text == root.help {
+                SettingsHelp.text = "";
+            }
+        }
+    }
+}
+
+// The bubble with the explanation. Lives at the top level of the page.
+export component HelpBubble inherits Rectangle {
+    width: Size.help-width;
+    height: body.preferred-height;
+    border-radius: Radius.medium;
+    background: Palette.menu-solid;
+    drop-shadow-offset-y: Size.shadow-offset / 2;
+    drop-shadow-blur: Size.shadow-blur / 2;
+    drop-shadow-color: Palette.menu-shadow;
+    border-width: Size.border;
+    border-color: Palette.menu-frame-outer;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding: Space.md;
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        Text {
+            text: SettingsHelp.text;
+            font-size: Typography.caption;
+            color: Palette.text-primary;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Name in a fixed column, control right after it.
+export component SettingRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> help;
+
+    spacing: Space.md;
+
+    VerticalLayout {
+        // The control may be taller, and then sets the height.
+        min-height: Size.setting-row-height;
+        alignment: center;
+        SettingName {
+            width: Size.setting-name-width;
+            text: root.name;
+            help: root.help;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        @children
+    }
+}
+
+// Name on the left, switch at the right edge.
+export component ToggleRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> help;
+    in property <bool> checked;
+    callback toggled(bool);
+
+    height: Size.setting-row-height;
+    spacing: Space.md;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        SettingName {
+            text: root.name;
+            help: root.help;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Toggle {
+            label: root.name;
+            checked: root.checked;
+            toggled(value) => { root.toggled(value); }
+        }
+    }
+}
+
+// A level with its value in percent. `value` goes from `minimum` to
+// `maximum`; `moved` fires during the drag, `committed` at its end.
+export component SliderRow inherits SettingRow {
+    in property <float> value;
+    in property <float> minimum;
+    in property <float> maximum: 1;
+    callback moved(float);
+    callback committed(float);
+
+    HorizontalLayout {
+        spacing: Space.md;
+        Slider {
+            horizontal-stretch: 1;
+            max-width: Size.setting-slider-max;
+            label: root.name;
+            fill: Theme.accent;
+            value: (root.value - root.minimum) / (root.maximum - root.minimum);
+            moved(at) => { root.moved(root.minimum + (root.maximum - root.minimum) * at); }
+            committed(at) => { root.committed(root.minimum + (root.maximum - root.minimum) * at); }
+        }
+        Text {
+            width: Size.setting-value-width;
+            text: round(root.value * 100) + " %";
+            font-family: Typography.number-family;
+            font-size: Typography.body;
+            color: Palette.text-secondary;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Joined plates, one of them chosen.
+export component Segmented inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> current: -1;
+    callback picked(int);
+
+    alignment: start;
+
+    Rectangle {
+        height: Size.segment-height;
+        border-radius: Radius.small;
+        border-width: Size.border;
+        border-color: Palette.button-border;
+
+        HorizontalLayout {
+            for option[index] in root.options: Rectangle {
+                property <bool> chosen: root.current == index;
+
+                border-radius: self.chosen ? Radius.small : 0px;
+                background: self.chosen ? Palette.button-primary
+                    : touch.pressed ? Palette.pressed-overlay
+                    : touch.has-hover ? Palette.hover-overlay
+                    : transparent;
+                animate background { duration: Motion.fast; }
+
+                accessible-role: button;
+                accessible-label: option;
+                accessible-checkable: true;
+                accessible-checked: self.chosen;
+                accessible-action-default => { root.picked(index); }
+
+                HorizontalLayout {
+                    padding-left: Space.md;
+                    padding-right: Space.md;
+                    Text {
+                        text: option;
+                        font-size: Typography.body;
+                        font-weight: chosen ? Typography.semibold : Typography.regular;
+                        color: chosen ? Palette.text-on-light
+                            : touch.has-hover ? Palette.text-primary
+                            : Palette.text-secondary;
+                        vertical-alignment: center;
+                    }
+                }
+                // Divider between two plates that are not chosen.
+                if index > 0 && !self.chosen && root.current != index - 1: Rectangle {
+                    x: 0;
+                    width: Size.border;
+                    background: Palette.button-border;
+                }
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.picked(index); }
+                }
+            }
+        }
+    }
+}
+
+// One line of a list of names (skins, OBS styles); the cursor marks the
+// chosen one.
+export component NameRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked();
+
+    height: Size.name-row-height;
+    border-radius: Radius.small;
+    background: touch.has-hover || root.chosen ? Palette.hover-overlay : transparent;
+    animate background { duration: Motion.fast; }
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+
+    Cursor {
+        x: Space.xs;
+        y: (parent.height - self.height) / 2;
+        size: Size.icon-small;
+        active: root.chosen;
+    }
+    Text {
+        x: Space.xl;
+        width: parent.width - Space.xl - Space.sm;
+        height: parent.height;
+        text: root.text;
+        font-size: Typography.body;
+        font-weight: root.chosen ? Typography.semibold : Typography.regular;
+        color: root.chosen || touch.has-hover ? Palette.text-primary : Palette.text-secondary;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Small heading over a group of names.
+export component GroupTitle inherits Text {
+    height: Size.name-row-height;
+    font-size: Typography.body;
+    font-weight: Typography.semibold;
+    color: Palette.text-secondary;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Title of a card, with a switch or buttons at the right edge.
+export component CardHeader inherits HorizontalLayout {
+    in property <string> title;
+
+    height: Size.button-height;
+    spacing: Space.sm;
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.title;
+        font-family: Typography.display-family;
+        font-size: Typography.title;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+// Miniature of a color scheme: rail, ground and a framed menu window with
+// two text lines and an accent bar. Selected cards carry a ring.
+export component SchemeCard inherits VerticalLayout {
+    in property <AppScheme> scheme;
+    in property <int> index;
+    in property <string> label;
+    property <bool> selected: Theme.scheme == root.scheme;
+
+    spacing: Space.xs;
+    alignment: start;
+
+    Rectangle {
+        width: Size.scheme-card-width;
+        height: Size.scheme-card-height;
+        border-radius: Radius.window;
+        border-width: root.selected ? Size.swatch-ring : Size.border;
+        border-color: root.selected ? Palette.swatch-ring
+            : touch.has-hover ? Palette.button-border-hover
+            : Palette.button-border;
+        background: SchemePreview.ground[root.index];
+        clip: true;
+        animate border-color { duration: Motion.fast; }
+
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-checkable: true;
+        accessible-checked: root.selected;
+        accessible-action-default => { AppearanceState.set-scheme(root.scheme); }
+
+        // Rail
+        Rectangle {
+            x: Size.swatch-ring;
+            y: Size.swatch-ring;
+            width: Space.lg;
+            height: parent.height - 2 * Size.swatch-ring;
+            background: SchemePreview.rail[root.index];
+        }
+        // Menu window
+        Rectangle {
+            x: Space.lg + Space.xs;
+            y: Space.xs + Space.xxs;
+            width: parent.width - Space.lg - 2 * Space.xs - Space.xxs;
+            height: parent.height - 2 * (Space.xs + Space.xxs);
+            border-radius: Radius.small;
+            border-width: Size.border;
+            border-color: SchemePreview.frame[root.index];
+            background: SchemePreview.menu[root.index];
+
+            Rectangle {
+                x: Space.xs;
+                y: Space.xs;
+                width: parent.width * 0.55;
+                height: Space.xxs;
+                background: SchemePreview.text[root.index];
+            }
+            Rectangle {
+                x: Space.xs;
+                y: Space.xs + Space.xs + Space.xxs;
+                width: parent.width * 0.35;
+                height: Space.xxs;
+                background: SchemePreview.text[root.index].with-alpha(0.5);
+            }
+            Rectangle {
+                x: Space.xs;
+                y: parent.height - Space.xs - self.height;
+                width: parent.width - 2 * Space.xs;
+                height: Space.xxs;
+                background: Theme.accent;
+            }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { AppearanceState.set-scheme(root.scheme); }
+        }
+    }
+    Text {
+        text: root.label;
+        font-size: Typography.caption;
+        font-weight: root.selected ? Typography.semibold : Typography.regular;
+        color: root.selected ? Palette.text-primary : Palette.text-secondary;
+        horizontal-alignment: center;
+    }
+}
+
+// Round color sample; a ring marks the chosen one.
+export component Swatch inherits Rectangle {
+    in property <color> value;
+    in property <bool> selected;
+    in property <string> label;
+    callback clicked();
+
+    width: Size.swatch;
+    height: Size.swatch;
+    border-radius: self.width / 2;
+    border-width: root.selected ? Size.swatch-ring : 0;
+    border-color: Palette.swatch-ring;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        property <length> inset: root.selected ? 2 * Size.swatch-ring : 0;
+        x: self.inset;
+        y: self.inset;
+        width: parent.width - 2 * self.inset;
+        height: parent.height - 2 * self.inset;
+        border-radius: self.width / 2;
+        border-width: Size.border;
+        border-color: Palette.swatch-border;
+        background: root.value;
+        animate x, y, width, height { duration: Motion.fast; }
+    }
+    @children
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// "#rrggbb" field: applies on Enter or when it loses focus; an invalid
+// value is shown in the danger color until corrected.
+export component HexField inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    callback submitted(string) -> bool;
+    property <bool> invalid;
+
+    width: Size.hex-field-width;
+    height: Size.button-height;
+    border-radius: Radius.small;
+    border-width: Size.border;
+    border-color: root.invalid ? Palette.danger
+        : input.has-focus ? Palette.input-focus
+        : Palette.input-border;
+    background: Palette.input-background;
+    animate border-color { duration: Motion.fast; }
+
+    // Nothing chosen: the scheme decides.
+    if input.text == "" && !input.has-focus: Text {
+        x: Space.sm;
+        text: @tr("auto");
+        font-family: Typography.number-family;
+        font-size: Typography.body;
+        color: Palette.text-muted;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+
+    input := TextInput {
+        accessible-label: root.label;
+        x: Space.sm;
+        width: parent.width - 2 * Space.sm;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        text: root.value;
+        font-family: Typography.number-family;
+        font-size: Typography.body;
+        color: root.invalid ? Palette.error-text : Palette.text-primary;
+        selection-background-color: Palette.selection;
+        edited => { root.invalid = false; }
+        accepted => { root.invalid = !root.submitted(self.text); }
+        changed has-focus => {
+            if !self.has-focus && self.text != root.value {
+                root.invalid = !root.submitted(self.text);
+            }
+        }
+    }
+}

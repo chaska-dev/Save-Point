@@ -342,6 +342,27 @@ impl NowPlayingWriter {
     }
 }
 
+/// The user's own overlays in `folder`: every `.html` file that is not a
+/// bundled one, in alphabetical order. Empty when the folder is missing.
+pub fn own_widgets(folder: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.to_ascii_lowercase().ends_with(".html"))
+        .filter(|name| {
+            !WIDGETS
+                .iter()
+                .any(|(bundled, _)| bundled.eq_ignore_ascii_case(name))
+        })
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names
+}
+
 /// Default output folder: `obs` next to the program when it can be written
 /// (per-user install under `%LOCALAPPDATA%`, or a portable copy), else
 /// `obs` in the app's data folder (e.g. a program under `Program Files`).
@@ -827,6 +848,20 @@ mod tests {
             WIDGETS.len()
         );
         assert_eq!(read(&dir, WIDGET_FILE), WIDGET_HTML);
+    }
+
+    #[test]
+    fn own_widgets_are_the_html_files_that_are_not_bundled() {
+        let dir = temp_dir("own");
+        assert!(own_widgets(&dir.join("missing")).is_empty());
+        let writer = NowPlayingWriter::new(dir.clone());
+        writer.install_widgets(false).expect("install");
+        assert!(own_widgets(&dir).is_empty());
+        for name in ["widget-neon.html", "Aurora.HTML", "neon.css"] {
+            std::fs::write(dir.join(name), "x").expect("write");
+        }
+        std::fs::create_dir(dir.join("folder.html")).expect("dir");
+        assert_eq!(own_widgets(&dir), ["Aurora.HTML", "widget-neon.html"]);
     }
 
     #[test]
