@@ -75,7 +75,8 @@ export global LibraryState {
     in-out property <[SongRow]> songs;
     in-out property <[AlbumCardData]> albums;
     in-out property <[ArtistRow]> artists;
-    // Artists as cover tiles, for the grid layout.
+    // Artists as cover tiles, in the order of `artists`: the grid layout
+    // and the pictures of the list.
     in-out property <[AlbumCardData]> artist-cards;
     in-out property <CollectionView> album-view: CollectionView.grid;
     in-out property <CollectionView> artist-view: CollectionView.list;
