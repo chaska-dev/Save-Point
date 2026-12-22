@@ -7,22 +7,30 @@ import { Cursor } from "menu_window.slint";
 import { AppearanceState } from "../appearance_state.slint";
 
 // Cover art inside a hairline frame; an indigo plate with a disc when the
-// collection has no art. Round for artists.
+// collection has no art. Square or round, as chosen in Settings.
 export component CoverImage inherits Rectangle {
     in property <image> source;
     in property <bool> has-cover;
-    in property <bool> round;
     // Now-playing covers ignore the "round covers" setting.
     in property <bool> keep-square;
     in property <image> placeholder: Icons.albums;
+    // Shown instead of the placeholder icon when set.
+    in property <string> initial;
     in property <length> placeholder-size: Size.icon-hero;
 
-    border-radius: root.round || (AppearanceState.round-covers && !root.keep-square)
+    border-radius: AppearanceState.round-covers && !root.keep-square
         ? min(self.width, self.height) / 2 : Radius.tiny;
     clip: true;
     background: Palette.cover-placeholder;
 
-    if !root.has-cover: Image {
+    if !root.has-cover && root.initial != "": Text {
+        text: root.initial;
+        font-family: Typography.display-family;
+        font-size: Typography.subtitle;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+    }
+    if !root.has-cover && root.initial == "": Image {
         source: root.placeholder;
         width: root.placeholder-size;
         height: root.placeholder-size;
@@ -51,8 +59,8 @@ export component CoverImage inherits Rectangle {
 export component AlbumCard inherits Rectangle {
     in property <AlbumCardData> data;
     in property <length> size: Size.card-target;
-    // Round cover with an artist placeholder.
-    in property <bool> round;
+    // An artist: their icon stands in for a missing cover.
+    in property <bool> person;
     // Drawn with the cursor (keyboard or hover elsewhere).
     in property <bool> selected;
     callback clicked();
@@ -74,8 +82,7 @@ export component AlbumCard inherits Rectangle {
             height: root.size;
             source: root.data.cover;
             has-cover: root.data.has-cover;
-            round: root.round;
-            placeholder: root.round ? Icons.artists : Icons.albums;
+            placeholder: root.person ? Icons.artists : Icons.albums;
             opacity: touch.pressed ? Opacity.pressed : 1.0;
 
             // Cursor frame

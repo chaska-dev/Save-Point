@@ -16,7 +16,8 @@ import { ScrollBar } from "scroll_bar.slint";
 // One album or artist to pick, or the "new" line.
 component Choice inherits Rectangle {
     in property <AlbumCardData> data;
-    in property <bool> round;
+    // An artist: their icon stands in for a missing cover.
+    in property <bool> person;
     // The "new album / new artist" line: an add icon instead of a cover.
     in property <bool> create;
     in property <bool> selected;
@@ -63,8 +64,7 @@ component Choice inherits Rectangle {
                 height: Size.avatar;
                 source: root.data.cover;
                 has-cover: root.data.has-cover;
-                round: root.round;
-                placeholder: root.round ? Icons.artists : Icons.albums;
+                placeholder: root.person ? Icons.artists : Icons.albums;
                 placeholder-size: Size.icon-small;
             }
         }
@@ -209,7 +209,7 @@ export component AssignDialog inherits Rectangle {
                 vertical-scrollbar-policy: always-off;
                 for option[index] in AssignState.options: Choice {
                     data: option;
-                    round: root.artists;
+                    person: root.artists;
                     // Enter takes this one.
                     selected: index == 0 && input.text != "";
                     picked => { AssignState.pick(index); }
