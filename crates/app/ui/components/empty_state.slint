@@ -34,10 +34,13 @@ export component EmptyState inherits Rectangle {
         y: max(0, min(root.height - self.height,
             root.window-center-y - root.absolute-position.y - self.height / 2));
 
-        // Wider and taller than the content so its edge is never seen.
+        // Square, so the round halo fades out before every edge. As large as
+        // the view allows above and below its center.
         Rectangle {
-            width: parent.width * 1.6;
-            height: parent.height * 1.6;
+            width: min(panel.width * 1.6,
+                2 * (panel.y + panel.height / 2),
+                2 * (root.height - panel.y - panel.height / 2));
+            height: self.width;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: Palette.empty-halo;
