@@ -66,7 +66,6 @@ component FeatureRow inherits Rectangle {
         if root.show-artist: Text {
             horizontal-stretch: 2;
             preferred-width: 0;
-            max-width: Size.feature-artist-max;
             text: root.song.artist;
             font-size: Typography.caption;
             color: Palette.text-secondary;
@@ -85,103 +84,153 @@ component FeatureRow inherits Rectangle {
     }
 }
 
-component FeatureWindow inherits MenuWindow {
+// Name and size of the collection.
+component FeatureHeading inherits VerticalLayout {
     in property <bool> compact;
 
-    property <length> cover: root.compact ? Size.feature-cover-compact : Size.feature-cover;
-    property <int> rows: min(LibraryState.feature-tracks.length,
-        root.compact ? Size.feature-rows-compact : Size.feature-rows);
+    spacing: Space.xs;
+
+    Text {
+        text: LibraryState.feature-title;
+        font-family: Typography.display-family;
+        font-size: root.compact ? Typography.title : Typography.headline;
+        font-weight: Typography.semibold;
+        color: Palette.text-primary;
+        overflow: elide;
+    }
+    Text {
+        text: LibraryState.feature-subtitle;
+        font-size: Typography.body;
+        color: Palette.text-secondary;
+        overflow: elide;
+    }
+}
+
+// Its first songs under a rule, and how many more there are.
+component FeatureSongs inherits VerticalLayout {
+    in property <int> max-rows;
+    in property <bool> show-artist;
+
+    property <int> rows: min(LibraryState.feature-tracks.length, root.max-rows);
     property <int> more: LibraryState.feature-track-count - root.rows;
 
-    HorizontalLayout {
+    spacing: Space.xs;
+
+    Rectangle {
+        height: Space.md;
+        Rectangle {
+            y: parent.height - self.height;
+            height: Size.border;
+            background: Palette.rule;
+        }
+    }
+
+    for song[index] in LibraryState.feature-tracks: FeatureRow {
+        visible: index < root.rows;
+        height: index < root.rows ? Size.feature-row-height : 0;
+        song: song;
+        index: index;
+        show-artist: root.show-artist;
+    }
+
+    if root.more > 0: Text {
+        text: root.more == 1 ? @tr("…and 1 more song") : @tr("…and {} more songs", root.more);
+        font-size: Typography.caption;
+        color: more-touch.has-hover ? Palette.text-primary : Palette.text-muted;
+        accessible-role: button;
+        accessible-action-default => { LibraryState.open-feature(); }
+        more-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { LibraryState.open-feature(); }
+        }
+    }
+}
+
+component FeatureActions inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: Space.sm;
+    alignment: start;
+
+    TextButton {
+        primary: true;
+        icon: Icons.play;
+        text: @tr("Play");
+        enabled: LibraryState.feature-track-count > 0;
+        clicked => { LibraryState.play-from(SongListKind.feature, 0); }
+    }
+    TextButton {
+        icon: Icons.shuffle;
+        text: @tr("Shuffle");
+        enabled: LibraryState.feature-track-count > 0;
+        clicked => { LibraryState.shuffle-feature(); }
+    }
+    if !root.compact: TextButton {
+        icon: Icons.songs;
+        text: @tr("All songs");
+        clicked => { LibraryState.open-feature(); }
+    }
+}
+
+component FeatureCover inherits CoverImage {
+    in property <length> size;
+
+    width: root.size;
+    height: root.size;
+    source: LibraryState.feature-cover;
+    has-cover: LibraryState.feature-has-cover;
+}
+
+component FeatureWindow inherits MenuWindow {
+    in property <bool> compact;
+    // Width the window gets (its own would depend on the cover).
+    in property <length> available;
+
+    property <int> rows: root.compact ? Size.feature-rows-compact : Size.feature-rows;
+    property <bool> wide: root.available >= Size.feature-wide;
+
+    // The cover is as tall as the text beside it, from title to buttons.
+    if root.wide: HorizontalLayout {
         spacing: Space.xl;
 
         VerticalLayout {
             alignment: start;
-            CoverImage {
-                width: root.cover;
-                height: root.cover;
-                source: LibraryState.feature-cover;
-                has-cover: LibraryState.feature-has-cover;
-            }
+            FeatureCover { size: column.preferred-height; }
         }
-
-        VerticalLayout {
+        column := VerticalLayout {
             horizontal-stretch: 1;
             spacing: Space.xs;
 
-            Text {
-                text: LibraryState.feature-title;
-                font-family: Typography.display-family;
-                font-size: root.compact ? Typography.title : Typography.headline;
-                font-weight: Typography.semibold;
-                color: Palette.text-primary;
-                overflow: elide;
+            FeatureHeading { compact: root.compact; }
+            FeatureSongs {
+                max-rows: root.rows;
+                show-artist: true;
             }
-            Text {
-                text: LibraryState.feature-subtitle;
-                font-size: Typography.body;
-                color: Palette.text-secondary;
-                overflow: elide;
-            }
-
-            Rectangle {
-                height: Space.md;
-                Rectangle {
-                    y: parent.height - self.height;
-                    height: Size.border;
-                    background: Palette.rule;
-                }
-            }
-
-            for song[index] in LibraryState.feature-tracks: FeatureRow {
-                visible: index < root.rows;
-                height: index < root.rows ? Size.feature-row-height : 0;
-                song: song;
-                index: index;
-                show-artist: !root.compact;
-            }
-
-            if root.more > 0: Text {
-                text: root.more == 1 ? @tr("…and 1 more song") : @tr("…and {} more songs", root.more);
-                font-size: Typography.caption;
-                color: more-touch.has-hover ? Palette.text-primary : Palette.text-muted;
-                accessible-role: button;
-                accessible-action-default => { LibraryState.open-feature(); }
-                more-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { LibraryState.open-feature(); }
-                }
-            }
-
             Rectangle {
                 vertical-stretch: 1;
                 min-height: Space.md;
             }
+            FeatureActions { compact: root.compact; }
+        }
+    }
 
-            HorizontalLayout {
-                spacing: Space.sm;
-                alignment: start;
-                TextButton {
-                    primary: true;
-                    icon: Icons.play;
-                    text: @tr("Play");
-                    enabled: LibraryState.feature-track-count > 0;
-                    clicked => { LibraryState.play-from(SongListKind.feature, 0); }
-                }
-                TextButton {
-                    icon: Icons.shuffle;
-                    text: @tr("Shuffle");
-                    enabled: LibraryState.feature-track-count > 0;
-                    clicked => { LibraryState.shuffle-feature(); }
-                }
-                if !root.compact: TextButton {
-                    icon: Icons.songs;
-                    text: @tr("All songs");
-                    clicked => { LibraryState.open-feature(); }
-                }
+    // Narrow: the songs get the whole width, below the cover.
+    if !root.wide: VerticalLayout {
+        spacing: Space.xs;
+
+        HorizontalLayout {
+            spacing: Space.lg;
+
+            FeatureCover { size: Size.feature-cover-narrow; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+
+                FeatureHeading { compact: true; }
+                Rectangle { vertical-stretch: 1; }
+                FeatureActions { compact: true; }
             }
         }
+        FeatureSongs { max-rows: root.rows; }
     }
 }
 
@@ -321,6 +370,7 @@ export component HomeView inherits Rectangle {
 
             if LibraryState.has-feature: FeatureWindow {
                 compact: root.compact;
+                available: scroll.width;
             }
             if !LibraryState.has-feature: WelcomeWindow {
                 open-imports => { root.open-imports(); }

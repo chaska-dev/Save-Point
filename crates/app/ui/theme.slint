@@ -361,8 +361,6 @@ export global Size {
     // Covers and shelves
     // Grid columns aim at this cover size and stretch to fill the row.
     out property <length> card-target: 200px;
-    out property <length> feature-cover: 280px;
-    out property <length> feature-cover-compact: 160px;
     out property <length> detail-cover: 240px;
     out property <length> detail-cover-compact: 140px;
     out property <length> cursor-frame: 2px;
@@ -372,7 +370,10 @@ export global Size {
     out property <int> feature-rows-compact: 4;
     out property <length> feature-row-height: 30px;
     out property <length> feature-number-width: 64px;
-    out property <length> feature-artist-max: 320px;
+    // Width from which the cover stands beside the songs; below it, a
+    // smaller one goes above them.
+    out property <length> feature-wide: 760px;
+    out property <length> feature-cover-narrow: 128px;
     out property <int> shelf-rows: 2;
 
     // Library
