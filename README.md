@@ -5,6 +5,14 @@
 <h1 align="center">Save Point</h1>
 
 <p align="center">
+  <a href="README.md"><img src="docs/buttons/lang-en.svg" height="36" alt="English"></a>
+  &nbsp;
+  <a href="README.es.md"><img src="docs/buttons/lang-es.svg" height="36" alt="Español"></a>
+  &nbsp;
+  <a href="README.pt-BR.md"><img src="docs/buttons/lang-pt-br.svg" height="36" alt="Português"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/chaska-dev/Save-Point/releases/latest"><img src="https://img.shields.io/github/v/release/chaska-dev/Save-Point?label=release&color=f2c14e" alt="Latest release"></a>
   <a href="https://github.com/chaska-dev/Save-Point/releases"><img src="https://img.shields.io/github/downloads/chaska-dev/Save-Point/total?color=4a5e9c" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 and 11">
