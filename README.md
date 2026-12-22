@@ -4,6 +4,14 @@
 
 <h1 align="center">Save Point</h1>
 
+<p align="center">
+  <a href="README.md"><img src="docs/buttons/lang-en.svg" height="36" alt="English"></a>
+  &nbsp;
+  <a href="README.es.md"><img src="docs/buttons/lang-es.svg" height="36" alt="Español"></a>
+  &nbsp;
+  <a href="README.pt-BR.md"><img src="docs/buttons/lang-pt-br.svg" height="36" alt="Português"></a>
+</p>
+
 <p align="center">Your local music, like the music room of a game.</p>
 
 <p align="center">
@@ -18,7 +26,7 @@
 
 Save Point is a lightweight, native music player for Windows. It is written
 in Rust with a [Slint] interface: no Electron, no embedded browser. It opens
-almost instantly, the program is about 16 MB, and it stays under 60 MB of
+almost instantly, the program is about 25 MB, and it stays under 60 MB of
 RAM while idle, even with libraries of thousands of songs.
 
 Besides your own music, it can import YouTube / YouTube Music playlists as
@@ -43,12 +51,12 @@ has the same player plus a "Now playing" overlay for OBS.
     <td align="center">Playlist page, with its sort menu</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/albums.png" alt="Albums grid with covers"></td>
-    <td width="50%"><img src="docs/screenshots/settings-light.png" alt="Settings in the light scheme: language, color scheme, accent and controls colors"></td>
+    <td width="50%"><img src="docs/screenshots/albums.png" alt="Albums grid with covers, and the switch to a list"></td>
+    <td width="50%"><img src="docs/screenshots/settings.en.png" alt="Settings on one board: appearance, library, desktop overlay and about, each in its own card"></td>
   </tr>
   <tr>
     <td align="center">Albums</td>
-    <td align="center">Settings, light scheme</td>
+    <td align="center">Settings on one board, light scheme</td>
   </tr>
 </table>
 
@@ -94,6 +102,8 @@ whether to delete your data as well.
 - **Sections:** Home, Songs, Albums, Artists, Favorites, Playlists, Queue,
   Import and Settings, with album, artist and playlist pages and instant
   search.
+- **Grid or list:** see albums and artists as covers or as a list, with square
+  or round covers.
 - **Expanded "Now playing" view** with a large cover and the queue.
 - **Sorting:** the Songs view and playlist pages sort by title, artist,
   album, date added or length, or keep your own order: drag songs to
@@ -113,7 +123,7 @@ whether to delete your data as well.
   that is playing, in a corner or wherever you drag it, with its own
   opacity, click-through and a global shortcut (`Ctrl` + `Alt` + `O` by
   default). Its look is a skin you can swap or make yourself (see below).
-- **English and Spanish:** pick the language in Settings, or let it follow
+- **English, Spanish and Brazilian Portuguese:** pick the language in Settings, or let it follow
   Windows.
 - **Appearance:** four color schemes (Dark by default, Indigo, Light and Black), an
   accent color and a controls color of your choice (from a palette or as a
@@ -155,7 +165,8 @@ Anyone can make one. There is nothing to install or compile:
    for example `neon`.
 3. Edit `neon\overlay.slint`, a short text file in the
    [Slint](https://slint.dev) language: colors, sizes, fonts and layout.
-4. In **Settings > Desktop overlay**, press **Reload** and pick `neon`.
+4. In **Settings > Desktop overlay**, press **Configure**, then **Reload**, and
+   pick `neon`.
 
 The `AGENTS.md` file in that folder has the rules and the data a skin gets
 (title, artist, album, cover, progress and times). You can also give it to
