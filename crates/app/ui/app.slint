@@ -11,6 +11,7 @@ import { Sidebar } from "components/sidebar.slint";
 import { SearchField } from "components/search_field.slint";
 import { TransportBar } from "components/transport_bar.slint";
 import { ErrorToast, NoticeToast } from "components/toast.slint";
+import { UpdatePrompt } from "components/update_prompt.slint";
 import { TrackTextBox } from "components/text_box.slint";
 import { IconButton } from "components/buttons.slint";
 import { Icons } from "icons.slint";
@@ -356,6 +357,13 @@ export component AppWindow inherits Window {
     if !root.mini: TrackTextBox {
         width: min(Size.textbox-width, root.width / 2);
         x: root.width - self.width - Space.xl;
+        y: root.height - Size.transport-height - self.height - Space.lg;
+    }
+
+    // On the left, clear of the song box and the toasts. Settings has its own
+    // update controls.
+    if UpdateState.prompt && !root.mini && root.current-view != View.settings: UpdatePrompt {
+        x: Size.rail-width + Space.lg;
         y: root.height - Size.transport-height - self.height - Space.lg;
     }
 

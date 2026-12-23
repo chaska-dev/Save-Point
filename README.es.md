@@ -84,13 +84,16 @@ mismo reproductor más un overlay de "Reproduciendo" para OBS.
 > compilar la app tú mismo a partir de este código (consulta
 > [Compilar desde el código fuente](#compilar-desde-el-código-fuente)).
 
-Para actualizar desde la versión 0.2.3 en adelante, abre **Ajustes > Acerca de**
-y pulsa **Buscar actualizaciones**: si hay una versión más nueva, **Actualizar**
-descarga su instalador desde los Releases de este repositorio, cierra la app,
-instala encima y la vuelve a abrir. No se envía nada hasta que pulsas el botón.
-También puedes ejecutar el instalador de una versión más nueva sobre la
-anterior. En ambos casos se conservan tu biblioteca, favoritos, playlists y
-ajustes.
+Para actualizar desde la versión 0.2.3 en adelante, abre **Ajustes > Acerca
+de** y pulsa **Buscar actualizaciones**: si hay una versión más nueva,
+**Actualizar** descarga su instalador desde los Releases de este repositorio,
+cierra la app, instala encima y la vuelve a abrir. Save Point también busca una
+versión nueva al abrirse y te avisa en una ventana pequeña; **No volver a
+mostrar**, o el interruptor de **Acerca de**, lo desactiva para siempre, y
+desde entonces solo consulta GitHub cuando pulsas el botón. Al actualizar, tus
+accesos directos quedan como estaban. También puedes ejecutar el instalador de
+una versión más nueva sobre la anterior. En ambos casos se conservan tu
+biblioteca, favoritos, playlists y ajustes.
 
 Para desinstalar, usa **Configuración > Aplicaciones** en Windows. El
 desinstalador pregunta si también quieres borrar tus datos.

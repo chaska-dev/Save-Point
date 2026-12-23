@@ -87,11 +87,14 @@ player mais um overlay "Now playing" (tocando agora) para o OBS.
 
 Para atualizar a partir da versão 0.2.3, abra **Configurações > Sobre** e
 clique em **Procurar atualizações**: se houver uma versão mais nova,
-**Atualizar** baixa o
-instalador dela nas Releases deste repositório, fecha o app, instala por cima e
-o abre de novo. Nada é enviado até você clicar no botão. Você também pode
-executar o instalador de uma versão mais nova por cima da antiga. De qualquer
-forma, sua biblioteca, favoritos, playlists e configurações são mantidos.
+**Atualizar** baixa o instalador dela nas Releases deste repositório, fecha o
+app, instala por cima e o abre de novo. O Save Point também procura uma versão
+nova ao abrir e avisa em uma janela pequena; **Não mostrar novamente**, ou o
+botão em **Sobre**, desativa isso de vez, e então ele só consulta o GitHub
+quando você clica no botão. Ao atualizar, seus atalhos ficam como estavam. Você
+também pode executar o instalador de uma versão mais nova por cima da antiga.
+De qualquer forma, sua biblioteca, favoritos, playlists e configurações são
+mantidos.
 
 Para desinstalar, use **Configurações > Aplicativos** no Windows. O
 desinstalador pergunta se você quer apagar seus dados também.

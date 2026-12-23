@@ -82,7 +82,7 @@ fn run() -> Result<(), AppError> {
     let window = AppWindow::new()?;
     appearance_bridge::install(&window, config.clone(), paths.config_file.clone());
     window_chrome::install(&window);
-    update_bridge::install(&window);
+    update_bridge::install(&window, config.clone(), paths.config_file.clone());
     let bridge = UiBridge::install(&window, initial_volume)?;
     let library_bridge = LibraryBridge::install(
         &window,

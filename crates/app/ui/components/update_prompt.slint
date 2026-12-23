@@ -1,0 +1,92 @@
+// Small window that announces a new version. It can be closed until the
+// next start, or turned off for good (Settings turns it back on).
+
+import { Palette, Space, Size, Typography, Motion } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { UpdateState, UpdatePhase } from "../update_state.slint";
+import { MenuWindow } from "menu_window.slint";
+import { IconButton, TextButton } from "buttons.slint";
+
+export component UpdatePrompt inherits Rectangle {
+    property <bool> entered;
+    init => { root.entered = true; }
+
+    width: Size.update-prompt-width;
+    height: window.preferred-height;
+    opacity: root.entered ? 1 : 0;
+    animate opacity { duration: Motion.normal; }
+
+    // Keeps clicks off whatever is underneath.
+    TouchArea { }
+
+    window := MenuWindow {
+        width: parent.width;
+        height: parent.height;
+        inner-padding: Space.lg;
+        inner-spacing: Space.sm;
+        background: Palette.menu-solid;
+
+        HorizontalLayout {
+            spacing: Space.sm;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("New version available");
+                font-family: Typography.display-family;
+                font-size: Typography.subtitle;
+                font-weight: Typography.semibold;
+                color: Palette.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            IconButton {
+                icon: Icons.close;
+                label: @tr("Dismiss");
+                icon-size: Size.icon-small;
+                clicked => { UpdateState.prompt = false; }
+            }
+        }
+
+        Text {
+            text: UpdateState.phase == UpdatePhase.downloading ? @tr("Downloading version {}…", UpdateState.latest)
+                : UpdateState.phase == UpdatePhase.installing ? @tr("Installing. Save Point opens again when it is done.")
+                : UpdateState.phase == UpdatePhase.failed ? @tr("Could not update: {}", UpdateState.error)
+                : @tr("Version {} is available. Your library, favorites and settings are kept.", UpdateState.latest);
+            font-size: Typography.body;
+            color: UpdateState.phase == UpdatePhase.failed ? Palette.error-text : Palette.text-secondary;
+            wrap: word-wrap;
+        }
+
+        if UpdateState.phase == UpdatePhase.available: HorizontalLayout {
+            padding-top: Space.xs;
+            spacing: Space.sm;
+            alignment: start;
+            TextButton {
+                primary: true;
+                icon: Icons.download;
+                text: @tr("Update");
+                clicked => { UpdateState.install(); }
+            }
+            TextButton {
+                text: @tr("What's new");
+                clicked => { UpdateState.open-release-page(); }
+            }
+        }
+
+        if UpdateState.phase == UpdatePhase.available: HorizontalLayout {
+            alignment: start;
+            Text {
+                text: @tr("Don't show again");
+                font-size: Typography.caption;
+                color: never.has-hover ? Palette.text-primary : Palette.text-muted;
+                animate color { duration: Motion.fast; }
+                accessible-role: button;
+                accessible-label: self.text;
+                accessible-action-default => { UpdateState.set-notify(false); }
+                never := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { UpdateState.set-notify(false); }
+                }
+            }
+        }
+    }
+}

@@ -81,12 +81,15 @@ has the same player plus a "Now playing" overlay for OBS.
 > false positive. You can always build the app yourself from this source
 > code (see [Build from source](#build-from-source)).
 
-To update from version 0.2.3 on, open **Settings > About** and press
-**Check for updates**: if there is a newer version, **Update** downloads
-its installer from this repository's Releases, closes the app, installs
-over it and opens it again. Nothing is sent until you press the button.
-You can also run the installer of a newer version over the old one. Either
-way your library, favorites, playlists and settings are kept.
+To update from version 0.2.3 on, open **Settings > About** and press **Check
+for updates**: if there is a newer version, **Update** downloads its installer
+from this repository's Releases, closes the app, installs over it and opens it
+again. Save Point also looks for a new version when it opens and tells you in a
+small window; **Don't show again** there, or the switch in **About**, turns
+that off for good, and then it only asks GitHub when you press the button.
+Updating leaves your shortcuts as they are. You can also run the installer of a
+newer version over the old one. Either way your library, favorites, playlists
+and settings are kept.
 
 To uninstall, use **Settings > Apps** in Windows. The uninstaller asks
 whether to delete your data as well.
