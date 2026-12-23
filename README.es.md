@@ -177,8 +177,10 @@ tanto conserva la skin por defecto. Comparte la carpeta de tu skin en
 2. Ejecútalo. Se instala solo para tu usuario, sin permisos de administrador.
 
 Requiere Windows 10 u 11 de 64 bits. Para actualizar, pulsa **Buscar
-actualizaciones** en **Ajustes**; tu biblioteca y tus ajustes se
-conservan. Para desinstalar, usa **Configuración > Aplicaciones** en Windows.
+actualizaciones** en **Ajustes**; tu biblioteca y tus ajustes se conservan.
+Save Point te avisa cuando hay una versión nueva; puedes desactivar ese aviso
+para siempre. Para desinstalar, usa **Configuración > Aplicaciones** en
+Windows.
 
 > **¿"Windows protegió su PC"?** El instalador todavía no está firmado: haz clic
 > en **Más información** y luego en **Ejecutar de todas formas**. Algunos

@@ -65,10 +65,27 @@ component UpdateBlock inherits VerticalLayout {
             : UpdateState.phase == UpdatePhase.downloading ? @tr("Downloading version {}…", UpdateState.latest)
             : UpdateState.phase == UpdatePhase.installing ? @tr("Installing. Save Point opens again when it is done.")
             : UpdateState.phase == UpdatePhase.failed ? @tr("Could not update: {}", UpdateState.error)
+            : UpdateState.notify ? @tr("Looks for a newer version on GitHub when the app opens.")
             : @tr("Looks for a newer version on GitHub. Nothing is sent until you press the button.");
         font-size: Typography.caption;
         color: UpdateState.phase == UpdatePhase.failed ? Palette.error-text : Palette.text-muted;
         wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Space.md;
+        alignment: start;
+        Toggle {
+            label: notify-label.text;
+            checked: UpdateState.notify;
+            toggled(value) => { UpdateState.set-notify(value); }
+        }
+        notify-label := Text {
+            text: @tr("Tell me about new versions");
+            font-size: Typography.body;
+            color: Palette.text-primary;
+            vertical-alignment: center;
+        }
     }
 }
 

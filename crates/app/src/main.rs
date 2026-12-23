@@ -8,6 +8,7 @@ mod bridge;
 mod covers;
 mod format;
 mod i18n;
+mod icon_refresh;
 mod import_bridge;
 mod library_bridge;
 mod logging;
@@ -85,7 +86,7 @@ fn run() -> Result<(), AppError> {
     let window = AppWindow::new()?;
     appearance_bridge::install(&window, config.clone(), paths.config_file.clone());
     window_chrome::install(&window);
-    update_bridge::install(&window);
+    update_bridge::install(&window, config.clone(), paths.config_file.clone());
     let bridge = UiBridge::install(&window, initial_volume)?;
     let library_bridge = LibraryBridge::install(
         &window,
@@ -149,6 +150,7 @@ fn run() -> Result<(), AppError> {
     }));
 
     window.show()?;
+    icon_refresh::after_update(&paths.cache_dir);
     attach_media_controls_when_ready(&window, &bridge, MEDIA_ATTACH_ATTEMPTS);
 
     // Files passed on the command line win over the saved session.

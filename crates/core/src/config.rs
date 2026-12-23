@@ -26,6 +26,7 @@ pub struct Config {
     pub obs: ObsConfig,
     pub extensions: ExtensionsConfig,
     pub overlay: OverlayConfig,
+    pub updates: UpdatesConfig,
 }
 
 /// Lowest overlay opacity: below it the overlay is too faint to find.
@@ -93,6 +94,21 @@ pub enum OverlayCorner {
     #[default]
     BottomRight,
     Custom,
+}
+
+/// Announcing new versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdatesConfig {
+    /// Look for a newer version when the app opens and announce it. Off:
+    /// the app only looks when asked to in Settings.
+    pub notify: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self { notify: true }
+    }
 }
 
 /// Where the music lives and how the library is kept up to date.
@@ -609,6 +625,17 @@ mod tests {
         let text = "[library]\nalbumless = \"hidden\"\n";
         let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
         assert_eq!(config.library.albumless, AlbumlessSongs::Hidden);
+    }
+
+    #[test]
+    fn update_notice_is_on_until_turned_off() {
+        let old = Config::from_toml_str("[playback]\nvolume = 0.5\n", Path::new("x.toml"));
+        assert!(old.expect("parse").updates.notify);
+        let mut config = Config::default();
+        config.updates.notify = false;
+        let text = config.to_toml_string().expect("serialize");
+        let back = Config::from_toml_str(&text, Path::new("x.toml")).expect("parse");
+        assert!(!back.updates.notify);
     }
 
     #[test]

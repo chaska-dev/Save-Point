@@ -171,8 +171,9 @@ keeps the default skin meanwhile. Share your skin folder on
 2. Run it. It installs for your user only, with no administrator rights.
 
 Requires 64-bit Windows 10 or 11. To update, press **Check for updates** in
-**Settings**; your library and settings are kept. To uninstall, use
-**Settings > Apps** in Windows.
+**Settings**; your library and settings are kept. Save Point tells you when
+there is a new version; you can turn that notice off for good. To uninstall,
+use **Settings > Apps** in Windows.
 
 > **"Windows protected your PC"?** The installer is not signed yet: click
 > **More info**, then **Run anyway**. Some antivirus programs flag new

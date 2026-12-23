@@ -480,6 +480,18 @@ msgstr "Instalando. O Save Point abre de novo quando terminar."
 msgid "Could not update: {}"
 msgstr "Não foi possível atualizar: {}"
 
+msgid "New version available"
+msgstr "Nova versão disponível"
+
+msgid "Don't show again"
+msgstr "Não mostrar novamente"
+
+msgid "Tell me about new versions"
+msgstr "Avisar sobre novas versões"
+
+msgid "Looks for a newer version on GitHub when the app opens."
+msgstr "Procura uma versão mais nova no GitHub ao abrir o app."
+
 msgid "Looks for a newer version on GitHub. Nothing is sent until you press the button."
 msgstr "Procura uma versão mais nova no GitHub. Nada é enviado até você clicar no botão."
 

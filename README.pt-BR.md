@@ -179,8 +179,9 @@ padrão. Compartilhe a pasta da sua skin no
 
 Requer Windows 10 ou 11 de 64 bits. Para atualizar, clique em **Procurar
 atualizações** em **Configurações**; sua biblioteca e suas configurações são
-mantidas. Para desinstalar, use
-**Configurações > Aplicativos** no Windows.
+mantidas. O Save Point avisa quando há uma versão nova; você pode desativar
+esse aviso de vez. Para desinstalar, use **Configurações > Aplicativos** no
+Windows.
 
 > **"O Windows protegeu o computador"?** O instalador ainda não tem assinatura:
 > clique em **Mais informações** e depois em **Executar assim mesmo**. Alguns

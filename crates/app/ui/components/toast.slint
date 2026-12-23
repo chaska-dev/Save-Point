@@ -10,6 +10,7 @@ export component ErrorToast inherits Rectangle {
     callback dismissed();
 
     width: Size.toast-width;
+    height: self.preferred-height;
     border-radius: Radius.window;
     border-width: Size.border;
     border-color: Palette.error-border;
