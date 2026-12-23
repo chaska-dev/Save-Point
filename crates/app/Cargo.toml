@@ -136,6 +136,21 @@ Section CloseRunningApp
   close_done:
 SectionEnd
 
+; An update started from the app (`/P`) leaves the shortcuts as they are:
+; the ones the user removed do not come back, the ones kept still work. The
+; installer would otherwise create both again. `/NS` is its own switch for
+; "no shortcuts"; ">" is how its Start menu page says "none". It is decided
+; here, not by the app, so updates from older versions behave as well.
+Section KeepShortcuts
+  StrCmp $PassiveMode "1" shortcuts_check 0
+  IfSilent 0 shortcuts_kept
+  shortcuts_check:
+    IfFileExists "$INSTDIR\savepoint.exe" 0 shortcuts_kept
+    StrCpy $CMDLINE "$CMDLINE /NS"
+    StrCpy $AppStartMenuFolder ">"
+  shortcuts_kept:
+SectionEnd
+
 ; A tool counts as there when winget's links folder has it or it is on
 ; PATH, the same places the app looks.
 Section ImportTools
