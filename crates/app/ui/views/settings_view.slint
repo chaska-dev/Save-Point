@@ -443,8 +443,8 @@ export component SettingsView inherits Rectangle {
 
         VerticalLayout {
             alignment: start;
-            // Room for the shadow under the last cards.
-            padding-bottom: Space.lg;
+            // Room for the shadow under the last cards of the board.
+            padding-bottom: root.page == SettingsPage.board ? Space.lg : 0px;
 
             if root.page == SettingsPage.board: Board {
                 page-width: scroll.width;
