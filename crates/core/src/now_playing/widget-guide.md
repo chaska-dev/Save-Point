@@ -42,6 +42,15 @@ example `widget-mine.html`, is never touched.
    no cover and a pause.
 5. Keep the page at 600 x 200 (see "Size and layout").
 
+## Sharing a design
+
+Share the `.html` file, or a `.zip` with it and its pictures when they are
+separate files. Whoever gets it opens **Settings > Stream (OBS)** and presses
+**Import**. Nothing is replaced: a design whose name is taken gets a number,
+and a `.zip` with a picture whose name is used by a different file is refused,
+so give pictures names of their own. **Delete** sends only the `.html` file to
+the Recycle Bin, since designs may share pictures.
+
 ## The data: `nowplaying.json`
 
 The script reads this file once a second. It is replaced atomically, so it

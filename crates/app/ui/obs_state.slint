@@ -33,6 +33,10 @@ export global ObsState {
     callback retake-shot();
     // The picture of this file was taken, or not (the error).
     callback shot-done(string, string);
+    // Asks for .html or .zip files and adds their overlays.
+    callback import-styles();
+    // Sends the user's overlay in use to the Recycle Bin.
+    callback delete-style();
     callback choose-folder();
     callback open-folder();
     callback set-format(string);

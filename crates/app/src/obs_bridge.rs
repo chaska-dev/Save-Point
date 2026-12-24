@@ -29,7 +29,7 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::i18n::{tr, trf};
 use crate::sound_hub::{Listener, SoundHub};
-use crate::{AppWindow, ObsState};
+use crate::{AppWindow, ObsState, obs_import, overlay_files};
 
 /// How far (ms) the overlay's own clock may stray from the player before
 /// the files are rewritten: more means a seek, not timer jitter.
@@ -249,6 +249,10 @@ impl ObsBridge {
             call(&w, |b| b.shot_done(file.as_str(), error.clone()));
         });
         let w = weak.clone();
+        state.on_import_styles(move || call(&w, |b| b.import_styles()));
+        let w = weak.clone();
+        state.on_delete_style(move || call(&w, |b| b.delete_style()));
+        let w = weak.clone();
         state.on_set_format(move |format| call(&w, |b| b.set_format(format.as_str())));
         let w = weak.clone();
         state.on_set_hide_when_paused(move |on| call(&w, |b| b.set_hide_when_paused(on)));
@@ -459,6 +463,59 @@ impl ObsBridge {
         self.update_config(|config| config.obs.style = file.to_owned());
         self.show_settings();
         self.show_shot(false);
+    }
+
+    fn import_styles(&self) {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(tr("Import OBS overlays"))
+            .add_filter(tr("OBS overlays"), &["html", "zip"]);
+        if let Some(window) = self.window.upgrade() {
+            dialog = dialog.set_parent(&window.window().window_handle());
+        }
+        let Some(sources) = dialog.pick_files() else {
+            return;
+        };
+        let folder = self.folder();
+        let mut names = Vec::new();
+        let mut problem = None;
+        for source in &sources {
+            match obs_import::import(source, &folder) {
+                Ok(added) => names.extend(added),
+                Err(e) => {
+                    log::warn!("cannot import {}: {e:?}", source.display());
+                    problem = Some(e.text());
+                }
+            }
+        }
+        if let Some(name) = names.first() {
+            self.set_style(name);
+        }
+        let notice = problem.unwrap_or_else(|| trf("Imported: {}", &[&names.join(", ")]));
+        self.set_ui(|state| state.set_notice(notice.into()));
+    }
+
+    /// Sends the user's overlay in use to the Recycle Bin. Only its page:
+    /// other overlays may share its pictures.
+    fn delete_style(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let name = window.global::<ObsState>().get_style();
+        let folder = self.folder();
+        if !now_playing::own_widgets(&folder).contains(&name.to_string()) {
+            return;
+        }
+        let notice = match overlay_files::recycle(&folder.join(name.as_str())) {
+            Ok(()) => {
+                self.set_style(WIDGET_FILE);
+                trf("{} is in the Recycle Bin.", &[&name])
+            }
+            Err(e) => {
+                log::warn!("cannot delete {name}: {e}");
+                trf("Could not delete {}: {}", &[&name, &e])
+            }
+        };
+        self.set_ui(|state| state.set_notice(notice.into()));
     }
 
     /// Shows the picture of the user's overlay in use, taking it first when

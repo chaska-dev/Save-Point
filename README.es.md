@@ -94,6 +94,9 @@ también puedes pedirle a un agente de IA: *"Lee AGENTS.md y haz que
 widget-mine.html se vea como X"*. Compártelo en
 [Discord](https://discord.gg/Vw9HrA229u) cuando esté listo.
 
+**Importar**, en la misma página, agrega estilos que otros comparten (`.html` o
+`.zip`) sin reemplazar los tuyos, y **Eliminar** manda el elegido a la Papelera.
+
 Esta es **Lily**, un overlay personal hecho así (no viene incluido en la app):
 
 <p align="center">

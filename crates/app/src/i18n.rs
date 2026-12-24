@@ -112,6 +112,22 @@ fn fill(template: &str, args: &[&dyn Display]) -> String {
 
 fn spanish(text: &str) -> Option<&'static str> {
     Some(match text {
+        // Importing and deleting overlays
+        "Import skins" => "Importar skins",
+        "Skins" => "Skins",
+        "Imported: {}" => "Importado: {}",
+        "Imported. Turn on HTML and 3D skins to use it." => {
+            "Importado. Activa Skins HTML y 3D para usarlo."
+        }
+        "{} is in the Recycle Bin." => "{} está en la Papelera.",
+        "Could not delete {}: {}" => "No se pudo eliminar {}: {}",
+        "No overlay found in there." => "No hay ningún overlay ahí.",
+        "That is too large to be an overlay." => "Eso es demasiado grande para ser un overlay.",
+        "Another overlay already uses a different file named {}." => {
+            "Otro overlay ya usa un archivo distinto llamado {}."
+        }
+        "Could not import it: {}" => "No se pudo importar: {}",
+
         // Counts and fallbacks
         "song" => "canción",
         "songs" => "canciones",
@@ -198,6 +214,8 @@ fn spanish(text: &str) -> Option<&'static str> {
         // OBS overlay
         "Cannot write to {}: {}" => "No se puede escribir en {}: {}",
         "Folder for OBS files" => "Carpeta para los archivos de OBS",
+        "Import OBS overlays" => "Importar overlays de OBS",
+        "OBS overlays" => "Overlays de OBS",
         "Song title" => "Título de la canción",
         "The picture needs Edge, Chrome or Brave, and none is installed." => {
             "Para la foto hace falta Edge, Chrome o Brave, y no hay ninguno instalado."
@@ -213,6 +231,22 @@ fn spanish(text: &str) -> Option<&'static str> {
 /// Brazilian Portuguese.
 fn portuguese(text: &str) -> Option<&'static str> {
     Some(match text {
+        // Importing and deleting overlays
+        "Import skins" => "Importar skins",
+        "Skins" => "Skins",
+        "Imported: {}" => "Importado: {}",
+        "Imported. Turn on HTML and 3D skins to use it." => {
+            "Importado. Ative Skins HTML e 3D para usar."
+        }
+        "{} is in the Recycle Bin." => "{} está na Lixeira.",
+        "Could not delete {}: {}" => "Não foi possível excluir {}: {}",
+        "No overlay found in there." => "Nenhum overlay encontrado ali.",
+        "That is too large to be an overlay." => "Isso é grande demais para ser um overlay.",
+        "Another overlay already uses a different file named {}." => {
+            "Outro overlay já usa um arquivo diferente chamado {}."
+        }
+        "Could not import it: {}" => "Não foi possível importar: {}",
+
         // Counts and fallbacks
         "song" => "música",
         "songs" => "músicas",
@@ -301,6 +335,8 @@ fn portuguese(text: &str) -> Option<&'static str> {
         // OBS overlay
         "Cannot write to {}: {}" => "Não é possível gravar em {}: {}",
         "Folder for OBS files" => "Pasta para os arquivos do OBS",
+        "Import OBS overlays" => "Importar overlays do OBS",
+        "OBS overlays" => "Overlays do OBS",
         "Song title" => "Título da música",
         "The picture needs Edge, Chrome or Brave, and none is installed." => {
             "A foto precisa do Edge, Chrome ou Brave, e nenhum está instalado."

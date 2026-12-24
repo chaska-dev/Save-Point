@@ -7,7 +7,7 @@ import { Screen } from "../navigation.slint";
 import { ObsState } from "../obs_state.slint";
 import { TextButton } from "../components/buttons.slint";
 import {
-    SettingRow, SettingName, ToggleRow, NameRow, GroupTitle
+    SettingRow, SettingName, ToggleRow, NameRow, GroupTitle, ScrollList, ListActions
 } from "../components/setting_controls.slint";
 
 struct ObsStyle { file: string, name: string, picture: image }
@@ -133,34 +133,58 @@ component FormatField inherits Rectangle {
 }
 
 component StyleList inherits VerticalLayout {
+    in property <length> room;
+    property <length> step: Size.name-row-height + Space.xxs;
+
     alignment: start;
     spacing: Space.xxs;
 
     styles := Styles { }
 
-    GroupTitle { text: @tr("Included"); }
-    for style in styles.all: NameRow {
-        text: style.name;
-        chosen: ObsState.style == style.file;
-        clicked => { ObsState.set-style(style.file); }
-    }
-    VerticalLayout {
-        height: Size.name-row-height;
-        alignment: center;
-        SettingName {
-            text: @tr("Yours");
-            help: @tr("Every other .html file in the folder. AGENTS.md, in the same folder, explains how to design one.");
+    list := ScrollList {
+        // `styles` shows nothing but takes a gap too.
+        room: root.room - actions.preferred-height - 2 * Space.xxs;
+        GroupTitle { text: @tr("Included"); }
+        for style in styles.all: NameRow {
+            text: style.name;
+            chosen: ObsState.style == style.file;
+            clicked => { ObsState.set-style(style.file); }
+        }
+        VerticalLayout {
+            height: Size.name-row-height;
+            alignment: center;
+            SettingName {
+                text: @tr("Yours");
+                help: @tr("Every other .html file in the folder. Import adds the ones people share (.html or .zip). AGENTS.md, in the same folder, explains how to design one.");
+            }
+        }
+        for file[index] in ObsState.own-styles: NameRow {
+            text: file;
+            chosen: ObsState.style == file;
+            clicked => { ObsState.set-style(file); }
+            init => {
+                if ObsState.style == file {
+                    // Under the included ones and both titles.
+                    list.reveal((styles.all.length + 2 + index) * root.step);
+                }
+            }
+        }
+        if ObsState.own-styles.length == 0: Text {
+            text: @tr("None yet");
+            font-size: Typography.caption;
+            color: Palette.text-muted;
         }
     }
-    for file in ObsState.own-styles: NameRow {
-        text: file;
-        chosen: ObsState.style == file;
-        clicked => { ObsState.set-style(file); }
-    }
-    if ObsState.own-styles.length == 0: Text {
-        text: @tr("None yet");
-        font-size: Typography.caption;
-        color: Palette.text-muted;
+    actions := ListActions {
+        target: ObsState.style;
+        deletable: styles.current < 0;
+        import-files => { ObsState.import-styles(); }
+        open-folder => { ObsState.open-folder(); }
+        reload => {
+            ObsState.refresh-styles();
+            if !ObsState.shot-busy { ObsState.retake-shot(); }
+        }
+        delete => { ObsState.delete-style(); }
     }
 }
 
@@ -189,21 +213,13 @@ component StyleStage inherits VerticalLayout {
     alignment: start;
     spacing: Space.md;
 
-    styles := Styles { }
-    property <bool> included: styles.current >= 0;
-
     StreamPreview { }
     HorizontalLayout {
         spacing: Space.sm;
         path := PathField { horizontal-stretch: 1; }
-        if ObsState.own-styles.length > 0 && !root.included: TextButton {
-            icon: Icons.refresh;
-            text: @tr("New picture");
-            enabled: !ObsState.shot-busy;
-            clicked => { ObsState.retake-shot(); }
-        }
         TextButton {
             primary: true;
+            icon: Icons.copy;
             text: @tr("Copy path");
             clicked => { path.copy-path(); }
         }
@@ -260,24 +276,17 @@ component ObsOptions inherits VerticalLayout {
     SettingRow {
         name: @tr("Folder");
         help: ObsState.folder;
-        HorizontalLayout {
-            spacing: Space.sm;
-            TextButton {
-                horizontal-stretch: 1;
-                text: @tr("Open");
-                clicked => { ObsState.open-folder(); }
-            }
-            TextButton {
-                horizontal-stretch: 1;
-                text: @tr("Change");
-                clicked => { ObsState.choose-folder(); }
-            }
+        TextButton {
+            icon: Icons.folder;
+            text: @tr("Change");
+            clicked => { ObsState.choose-folder(); }
         }
     }
     SettingRow {
         name: @tr("Styles");
         help: @tr("Restore puts back the included styles and loses edits made to them. Your own files are not touched.");
         TextButton {
+            icon: Icons.undo;
             text: @tr("Restore");
             enabled: ObsState.enabled;
             clicked => { ObsState.restore-widget(); }
@@ -288,25 +297,47 @@ component ObsOptions inherits VerticalLayout {
 // The whole page, straight on the ground like the overlay's.
 export component ObsSettings inherits VerticalLayout {
     in property <length> page-width;
+    in property <length> page-height;
     property <bool> wide: Screen.width >= Size.compact-width;
+    property <bool> beside: root.page-width >= Size.name-list-beside;
 
     alignment: start;
     init => { ObsState.refresh-styles(); }
 
     if root.wide: HorizontalLayout {
         spacing: Space.xxl;
-        StyleList { width: Size.name-list-width; }
+        StyleList {
+            width: Size.name-list-width;
+            room: max(Size.name-list-compact, root.page-height);
+        }
         StyleStage {
             width: root.page-width - Size.name-list-width - Size.setting-options-width - 2 * Space.xxl;
         }
         ObsOptions { width: Size.setting-options-width; }
     }
-    if !root.wide: VerticalLayout {
+    if !root.wide && root.beside: HorizontalLayout {
+        spacing: Space.xxl;
+        StyleList {
+            width: Size.name-list-width;
+            room: max(Size.name-list-compact, root.page-height);
+        }
+        VerticalLayout {
+            width: root.page-width - Size.name-list-width - Space.xxl;
+            alignment: start;
+            spacing: Space.md;
+            StyleStage { width: parent.width; }
+            ObsOptions { }
+        }
+    }
+    if !root.wide && !root.beside: VerticalLayout {
         spacing: Space.xl;
         StyleStage { width: root.page-width; }
         HorizontalLayout {
             spacing: Space.xxl;
-            StyleList { width: Size.name-list-width; }
+            StyleList {
+                width: Size.name-list-width;
+                room: Size.name-list-compact;
+            }
             ObsOptions { width: root.page-width - Size.name-list-width - Space.xxl; }
         }
     }
@@ -353,10 +384,12 @@ export component ObsSummary inherits HorizontalLayout {
             spacing: Space.sm;
             padding-top: Space.sm;
             TextButton {
+                icon: Icons.settings;
                 text: @tr("Configure");
                 clicked => { root.configure(); }
             }
             TextButton {
+                icon: Icons.copy;
                 text: @tr("Copy path");
                 clicked => { path.copy-path(); }
             }

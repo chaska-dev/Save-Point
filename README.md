@@ -92,6 +92,10 @@ of it (this needs Edge, Chrome or Brave installed). `AGENTS.md`, in the same fol
 also ask an AI agent: *"Read AGENTS.md and make widget-mine.html look like
 X"*. Share it on [Discord](https://discord.gg/Vw9HrA229u) when it is ready.
 
+**Import**, in the same page, adds styles other people share (`.html` or
+`.zip`) without replacing yours, and **Delete** sends the chosen one to the
+Recycle Bin.
+
 Here is **Lily**, a personal overlay made that way (not included in the app):
 
 <p align="center">

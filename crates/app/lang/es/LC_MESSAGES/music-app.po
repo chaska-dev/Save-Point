@@ -732,17 +732,14 @@ msgstr "Configurar"
 msgid "Taking a picture…"
 msgstr "Sacando la foto…"
 
-msgid "New picture"
-msgstr "Nueva foto"
-
 msgid "Included"
 msgstr "Incluidos"
 
 msgid "Yours"
 msgstr "Tuyos"
 
-msgid "Every other .html file in the folder. AGENTS.md, in the same folder, explains how to design one."
-msgstr "Los demás archivos .html de la carpeta. AGENTS.md, en la misma carpeta, explica cómo diseñar uno."
+msgid "Every other .html file in the folder. Import adds the ones people share (.html or .zip). AGENTS.md, in the same folder, explains how to design one."
+msgstr "Los demás archivos .html de la carpeta. Importar agrega los que otros comparten (.html o .zip). AGENTS.md, en la misma carpeta, explica cómo diseñar uno."
 
 msgid "None yet"
 msgstr "Ninguno todavía"
@@ -768,9 +765,6 @@ msgstr "Formato de nowplaying.txt, para una fuente de Texto simple. Usa {{title}
 msgid "Folder"
 msgstr "Carpeta"
 
-msgid "Open"
-msgstr "Abrir"
-
 msgid "Change"
 msgstr "Cambiar"
 
@@ -779,3 +773,6 @@ msgstr "Estilos"
 
 msgid "Restore puts back the included styles and loses edits made to them. Your own files are not touched."
 msgstr "Restaurar vuelve a poner los estilos incluidos y borra los cambios que les hayas hecho. Tus propios archivos no se tocan."
+
+msgid "Click again"
+msgstr "Haz clic otra vez"
