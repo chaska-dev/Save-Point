@@ -14,6 +14,7 @@ mod library_bridge;
 mod logging;
 mod media_controls;
 mod overlay;
+mod overlay_files;
 mod update_bridge;
 mod window_chrome;
 
@@ -106,6 +107,7 @@ fn run() -> Result<(), AppError> {
         &window,
         config.clone(),
         paths.config_file.clone(),
+        &paths.cache_dir,
         bridge.sound_levels(),
     );
     // With the overlay open, closing the main window would leave a window

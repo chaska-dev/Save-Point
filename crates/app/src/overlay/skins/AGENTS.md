@@ -2,13 +2,27 @@
 
 This folder belongs to **Save Point**. The desktop overlay is a small window
 that floats above every other app and shows the song that is playing. Its
-look comes from a **skin**: a folder in here with an `overlay.slint` file.
+look comes from a **skin**: a folder in here with one of these files, or a
+loose `.html` file:
+
+| | `overlay.slint` | `overlay.html` |
+| --- | --- | --- |
+| Made with | [Slint](https://slint.dev), a small UI language | HTML, CSS, JavaScript, Three.js |
+| Good for | cards, bars, text; the lightest option | 3D models, shaders, rich animation |
+| Extra memory | a few MB | 100 to 150 MB while it is on the desktop |
+| Drawn by | the CPU | the graphics card |
+| Works on | every system | Windows with WebView2, once **HTML and 3D skins** is on in Settings |
+
+Choose Slint unless the design needs what only HTML can do. The first part
+of this guide is about Slint skins; **HTML skins** have their own section at
+the end. "Plan for real data" and "Readable on any background" (under Rules)
+apply to both.
 
 Read this file before you make or change a skin, whether you are a person
 or an AI agent asked to "make the overlay look like X".
 
-> The player rewrites this file and `savepoint.slint` at start-up so they
-> always match the app. Keep your notes somewhere else.
+> The player rewrites this file, `savepoint.slint`, `savepoint.js` and `lib`
+> at start-up so they always match the app. Keep your notes somewhere else.
 
 ## Files in this folder
 
@@ -18,6 +32,10 @@ or an AI agent asked to "make the overlay look like X".
 | `save-point/overlay.slint` | Bundled skin in the player's own colors. |
 | `minimal/overlay.slint` | Bundled skin: a dark pill with the song on one line. |
 | `<your skin>/overlay.slint` | Your own skins. Any folder name works. |
+| `<your skin>.html` | Your own HTML skin in a single file. |
+| `savepoint.js` | The same data for HTML skins. Load it, never edit it. Appears once HTML skins are on, like the next two. |
+| `lib/three.js` | Three.js, for HTML skins. Shared by all of them. |
+| `vinyl-3d`, `cassette-3d`, `floppy-3d` | Bundled HTML skins with 3D models. |
 | `AGENTS.md` | This file. |
 
 The player writes a bundled skin only when its folder is missing. To get
@@ -235,3 +253,174 @@ player:
   `savepoint.slint` above your skin and remove the `import` line.
 
 Then press **Reload** in Settings to see it in the real overlay.
+
+## Sharing a skin
+
+Put the skin's folder in a `.zip` and share that; a loose `.html` can be
+shared as it is. Whoever gets it opens
+**Settings > Desktop overlay** and presses **Import**. A `.zip` can hold
+several skins, each in its own folder. Leave out `savepoint.slint`,
+`savepoint.js` and `lib`: the player has them. The limit is 500 files and
+200 MB. Nothing is replaced: a skin whose name is taken gets a number.
+
+# HTML skins
+
+An HTML skin is a normal web page drawn over a see-through window by
+WebView2, the web engine that comes with Windows. It can be:
+
+- **a single `.html` file** with any name, right in this folder. It cannot
+  load other files, except `savepoint.js` and `lib`: put the styles and code
+  inside it, and pictures as `data:` addresses;
+- **a folder with an `overlay.html`**, when it needs files of its own
+  (pictures, models, fonts). If the folder also has an `overlay.slint`, it is
+  a Slint skin.
+
+## Making one
+
+1. In Save Point, open **Settings > Desktop overlay** and turn on **HTML and
+   3D skins**. The bundled ones appear in this folder.
+2. Save the example below as `my-skin.html` in this folder, or copy
+   `vinyl-3d`, `cassette-3d` or `floppy-3d` to a new one.
+3. Press **Reload** and pick it. Errors in the page (file, line, problem) are
+   shown in Settings.
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="overlay-size" content="300x60">
+  <script src="../savepoint.js"></script>
+  <style>
+    html, body { margin: 0; overflow: hidden; background: transparent; }
+    #card { box-sizing: border-box; width: 300px; height: 60px; padding: 18px;
+            border-radius: 12px; background: #101820e0; color: white;
+            font: 16px "Segoe UI"; white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div id="card"></div>
+  <script>
+    savepoint.on('song', (song) => {
+      document.getElementById('card').textContent = song.title;
+    });
+  </script>
+</body>
+</html>
+```
+
+The page must:
+
+- declare its size in CSS pixels with `<meta name="overlay-size"
+  content="WIDTHxHEIGHT">`, at most 2000x2000. The window is exactly that
+  size: whatever goes past it, shadows included, is cut off. Without it the
+  size is the `width` and `height` in `px` that the page's own CSS gives
+  `html` or `body`, or else 480x270;
+- load `../savepoint.js` with a plain `<script>` before its own code, or it
+  never gets the song. In a loose page, `savepoint.js` works too;
+- keep the background of `html` and `body` transparent.
+
+**OBS overlays work here too**, as they are: put a copy of the
+`widget-….html` in this folder. The player answers when the page reads
+`nowplaying.json` and `cover.png`. Sound statistics (`sound.json`) are the
+one thing they do not get here.
+
+No picture is needed: the first time the skin is on the desktop, the player
+takes one for Settings, and shows the skin's name until then. To choose it
+yourself, add a `preview.png` to the skin's folder (transparent, the declared
+size or twice that).
+
+## The data
+
+`savepoint.on('song', listener)` runs when anything about the song changes,
+up to four times a second while it plays:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `playing` | boolean | `false` while paused. |
+| `title`, `artist`, `album` | string | The last two are `""` when unknown. |
+| `cover`, `hasCover` | string, boolean | Address of the cover for an `<img>` or a texture. It changes with the picture. |
+| `progress` | number | Position from 0 to 1. |
+| `hasTime` | boolean | `false` when the length is unknown: hide the bar and the times. |
+| `elapsed`, `duration`, `remaining` | string | `m:ss`, `m:ss` and `-m:ss`. |
+
+`savepoint.on('sound', listener, { fps: 24 })` gives the statistics described
+under "Sound statistics": `level`, `bass`, `mid`, `treble`, `beat` and
+`bands` (eight numbers), all 0 to 1. `fps` is 30 at most. The player only
+measures the sound for a page that calls this.
+
+`savepoint.animate(draw, { fps: 30 })` is the loop to use for anything that
+moves. `draw(seconds)` gets the time since the last frame; return `true` to
+go on, `false` to stop. It returns an object whose `wake()` starts it again:
+
+```js
+let playing = false;
+const loop = savepoint.animate((seconds) => {
+  record.rotation.y -= 3.5 * seconds * playing;
+  renderer.render(scene, camera);
+  return playing;
+});
+savepoint.on('song', (song) => { playing = song.playing; loop.wake(); });
+```
+
+No skin draws more than 60 times a second, HTML or Slint: the player holds
+`requestAnimationFrame`, CSS animations and Slint animations to that on any
+screen, 144 or 240 Hz included. Aim for 30; it looks the same on a small
+overlay and costs half.
+
+Because of that, changing `animation-duration` on a CSS animation that is
+already running does nothing: remove the animation and set it again.
+
+## 3D
+
+`<script src="../lib/three.js"></script>` gives a global `THREE` with all of
+Three.js r188 plus `THREE.GLTFLoader`, `THREE.RoundedBoxGeometry` and
+`THREE.RoomEnvironment`. It is a plain script, not a module.
+
+- Create the renderer with `{ alpha: true, antialias: true, powerPreference:
+  'low-power' }` and `setClearColor(0, 0)`.
+- Limit the pixel ratio to 2 and update it when `devicePixelRatio` changes:
+  the Size setting zooms the page.
+- Models: build them in code, or put a `.glb` in the skin folder and load it
+  with `GLTFLoader`. Files compressed with Draco, Meshopt or KTX2 do not load.
+  Aim for under 50,000 triangles and textures of 1024 px or less.
+- Only share models you made or whose license allows it.
+
+## Limits
+
+A skin is code, maybe from a stranger, so the page is shut in:
+
+- **No internet.** No web fonts, no CDN scripts, no web requests, no embedded
+  videos or pages. Put every file in the skin folder.
+- **Only its own folder** can be read, plus `savepoint.js` and `lib`.
+- **It cannot control the player**: no play, pause or skip.
+- **No clicks, links or menus.** Pressing anywhere drags the overlay. New
+  windows, downloads, the clipboard, the camera and the microphone are off.
+- **No `eval` or WebAssembly.**
+- Games in **exclusive full screen** hide every overlay. Borderless windows
+  do not.
+- The position, size, opacity, click-through and shortcut belong to the
+  player, as in Slint skins.
+
+## Rules for HTML skins
+
+1. **Stop when nothing moves.** Use `savepoint.animate` and return `false`
+   once the song is paused and the motion has settled. No endless CSS
+   animations, `setInterval` or your own `requestAnimationFrame` loop.
+2. **30 frames a second at most.** The overlay shares the graphics card with
+   whatever is under it, often a game. Go lower when it looks fine.
+3. **Continuous motion costs power**: an AI agent asks the user before adding
+   it, and offers a still version.
+4. **Show song text with `textContent`**, never `innerHTML`: tags can hold
+   anything.
+5. **Do not redraw canvases or textures on every update**, only when what
+   they show has changed.
+
+## Designing in a browser
+
+Open `overlay.html` in Chrome or Edge with a double click: `savepoint.js`
+notices the player is not there and plays a sample song. Click the page to
+pause; add `?paused` to the address to start paused. `.glb` files and
+textures loaded from the folder are blocked for pages opened this way; for
+those, serve this folder with a local web server, or test in Save Point.

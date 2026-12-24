@@ -104,6 +104,8 @@ export component TextButton inherits Rectangle {
     in property <bool> enabled: true;
     // Danger confirmation state (second click deletes).
     in property <bool> warning;
+    // In a column of buttons: icons and texts line up at the left edge.
+    in property <bool> lined;
     callback clicked();
 
     height: Size.button-height;
@@ -133,6 +135,8 @@ export component TextButton inherits Rectangle {
         padding-left: root.has-icon ? Space.md : Space.lg;
         padding-right: Space.lg;
         spacing: Space.sm;
+        // A button wider than its content keeps icon and text together.
+        alignment: root.lined ? LayoutAlignment.start : LayoutAlignment.center;
         if root.has-icon: VerticalLayout {
             alignment: center;
             Image {

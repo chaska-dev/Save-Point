@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="overlay-size" content="460x200">
+<title>Floppy 3D</title>
+<script src="../savepoint.js"></script>
+<script src="../lib/three.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: transparent;
+    cursor: default; user-select: none;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  #stage { position: relative; width: 460px; height: 200px; }
+  #card {
+    position: absolute; left: 188px; top: 36px; width: 262px; height: 128px;
+    padding: 14px 16px 0; border-radius: 14px;
+    background: rgba(14, 19, 38, 0.94);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 215, 106, 0.2);
+  }
+  .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #caption { color: #ffd76a; font-size: 10px; font-weight: 700; letter-spacing: 2.4px; line-height: 14px; }
+  #title { margin-top: 5px; color: #f5f7fc; font-size: 17px; font-weight: 700; line-height: 23px; }
+  #artist { color: #abb6d4; font-size: 13px; line-height: 19px; height: 19px; }
+  #time { margin-top: 10px; }
+  #bar { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+  #fill { width: 100%; height: 100%; background: #ffd76a; transform-origin: left; transform: scaleX(0); }
+  #times {
+    display: flex; justify-content: space-between; margin-top: 6px;
+    color: #929dbd; font-size: 11px; font-variant-numeric: tabular-nums;
+  }
+  /* Soft shadow under the hovering disk, inside the window */
+  #shadow {
+    position: absolute; left: 20px; top: 174px; width: 150px; height: 24px;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0));
+  }
+  canvas#gl { position: absolute; left: 0; top: 0; width: 190px; height: 200px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="card">
+    <div id="caption">SAVE POINT</div>
+    <div id="title" class="line">Nothing playing</div>
+    <div id="artist" class="line"></div>
+    <div id="time">
+      <div id="bar"><div id="fill"></div></div>
+      <div id="times"><span id="elapsed">0:00</span><span id="duration">0:00</span></div>
+    </div>
+  </div>
+  <div id="shadow"></div>
+  <canvas id="gl"></canvas>
+</div>
+
+<script>
+'use strict';
+const TAU = Math.PI * 2;
+const W = 190, H = 200;
+// Changing songs: the disk comes out of the drive, turns to show the new
+// cover and goes back in.
+const EJECT_S = 0.4, TURN_S = 0.75, INSERT_S = 0.45;
+const INSERTED_Y = 0.13, EJECTED_Y = -0.09;
+
+const el = id => document.getElementById(id);
+const ui = { title: el('title'), artist: el('artist'), time: el('time'), fill: el('fill'), elapsed: el('elapsed'), duration: el('duration') };
+
+// ---------- Renderer and scene ----------
+const canvas = el('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+// Long lens: little perspective, so the turning disk never leaves the canvas
+const camera = new THREE.PerspectiveCamera(20, W / H, 0.1, 20);
+camera.position.set(0, 0, 5.67);
+
+let envMap = null;
+function buildEnvironment() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new THREE.RoomEnvironment();
+  if (envMap) envMap.dispose();
+  envMap = pmrem.fromScene(room, 0.04);
+  scene.environment = envMap.texture;
+  pmrem.dispose();
+}
+buildEnvironment();
+
+const std = (o, env = 0.5) => new THREE.MeshStandardMaterial(Object.assign({ envMapIntensity: env }, o));
+const plastic = new THREE.MeshPhysicalMaterial({
+  color: 0x0e1d52, roughness: 0.42, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.35, envMapIntensity: 0.35
+});
+const groovePlastic = std({ color: 0x081238, roughness: 0.55 }, 0.3);
+const yellow = std({ color: 0xffd76a, roughness: 0.38, metalness: 0.15, emissive: 0x3a2a00 }, 0.5);
+const steel = std({ color: 0xc3cad6, roughness: 0.32, metalness: 1 }, 0.9);
+const steelDark = std({ color: 0x8a93a3, roughness: 0.4, metalness: 1 }, 0.8);
+const media = std({ color: 0x241a16, roughness: 0.3, metalness: 0.4 }, 0.6);
+const black = std({ color: 0x090b14, roughness: 0.6 }, 0.2);
+
+// ---------- Geometry helpers ----------
+function roundedPath(path, x0, y0, x1, y1, r) {
+  path.moveTo(x0 + r, y0);
+  path.lineTo(x1 - r, y0); path.quadraticCurveTo(x1, y0, x1, y0 + r);
+  path.lineTo(x1, y1 - r); path.quadraticCurveTo(x1, y1, x1 - r, y1);
+  path.lineTo(x0 + r, y1); path.quadraticCurveTo(x0, y1, x0, y1 - r);
+  path.lineTo(x0, y0 + r); path.quadraticCurveTo(x0, y0, x0 + r, y0);
+  return path;
+}
+// Extruded slab of total thickness t, centred on z = 0, outline kept at its drawn size
+function slab(shape, t, bevel, material) {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: t - 2 * bevel, bevelEnabled: true, bevelThickness: bevel,
+    bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 16
+  });
+  geo.translate(0, 0, -(t - 2 * bevel) / 2);
+  return new THREE.Mesh(geo, material);
+}
+const plate = (x0, y0, x1, y1, r, t, material) =>
+  slab(roundedPath(new THREE.Shape(), x0, y0, x1, y1, r), t, Math.min(0.006, t / 3), material);
+function add(parent, mesh, x = 0, y = 0, z = 0) {
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+// ---------- The disk ----------
+// The drive and the disk, which sway together
+const rig = new THREE.Group();
+scene.add(rig);
+const disk = new THREE.Group();
+rig.add(disk);
+const HW = 0.75, HH = 0.78, T = 0.11, FACE = T / 2;
+
+const body = new THREE.Shape();
+const R = 0.05, CUT = 0.13;
+body.moveTo(-HW + R, -HH);
+body.lineTo(HW - R, -HH); body.quadraticCurveTo(HW, -HH, HW, -HH + R);
+body.lineTo(HW, HH - CUT);
+body.lineTo(HW - CUT, HH);                 // cut corner
+body.lineTo(-HW + R, HH); body.quadraticCurveTo(-HW, HH, -HW, HH - R);
+body.lineTo(-HW, -HH + R); body.quadraticCurveTo(-HW, -HH, -HW + R, -HH);
+// Write-protect and density notches, see-through
+for (const x of [-0.675, 0.675]) {
+  body.holes.push(roundedPath(new THREE.Path(), x - 0.035, -0.71, x + 0.035, -0.63, 0.008));
+}
+add(disk, slab(body, T, 0.02, plastic));
+// Write-protect slider, covering half of the left notch
+for (const s of [1, -1]) add(disk, plate(-0.71, -0.71, -0.64, -0.672, 0.006, 0.02, yellow), 0, 0, s * (FACE - 0.014));
+
+// Insert arrow, top left
+const arrow = new THREE.Shape();
+arrow.moveTo(-0.66, 0.66); arrow.lineTo(-0.56, 0.66); arrow.lineTo(-0.61, 0.73); arrow.closePath();
+add(disk, slab(arrow, 0.012, 0.003, yellow), 0, 0, FACE);
+
+// Shutter track: a shallow darker recess on both faces
+for (const s of [1, -1]) add(disk, plate(-0.52, 0.28, 0.5, 0.765, 0.015, 0.008, groovePlastic), 0, 0, s * FACE);
+
+// Sliding metal shutter, wrapping around the top edge; its window shows the media
+const shutter = new THREE.Group();
+disk.add(shutter);
+const sheet = new THREE.Shape();
+roundedPath(sheet, -0.3, 0.29, 0.47, 0.787, 0.018);
+sheet.holes.push(roundedPath(new THREE.Path(), 0.17, 0.36, 0.34, 0.69, 0.02));
+for (const s of [1, -1]) {
+  add(shutter, slab(sheet, 0.022, 0.005, steel), 0, 0, s * (FACE + 0.01));
+  add(shutter, plate(0.17, 0.36, 0.34, 0.69, 0.02, 0.006, media), 0, 0, s * (FACE + 0.002));
+  // Pressed ribs
+  for (const x of [-0.22, -0.16]) add(shutter, plate(x, 0.35, x + 0.022, 0.71, 0.01, 0.008, steelDark), 0, 0, s * (FACE + 0.021));
+}
+add(shutter, new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.012, T + 0.04), steel), 0.085, 0.784, 0);
+
+// ---------- Label with the cover ----------
+const LW = 1.16, LH = 0.9, LY = -0.28;
+const labelCanvas = document.createElement('canvas');
+labelCanvas.width = 464; labelCanvas.height = 360;
+const labelCtx = labelCanvas.getContext('2d');
+const labelTex = new THREE.CanvasTexture(labelCanvas);
+labelTex.colorSpace = THREE.SRGBColorSpace;
+labelTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+// Paper label: cream margin, the art, a yellow band on top
+function paintLabel(art) {
+  const g = labelCtx, w = 464, h = 360;
+  g.save();
+  g.clearRect(0, 0, w, h);
+  roundedPath(g, 0, 0, w, h, 18);
+  g.clip();
+  g.fillStyle = '#f3efe2';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffd76a';
+  g.fillRect(0, 0, w, 46);
+  g.fillStyle = '#1b2a5e';
+  g.fillRect(22, 16, 250, 6);
+  g.fillRect(22, 28, 160, 5);
+  g.font = '700 24px "Segoe UI", sans-serif';
+  g.textAlign = 'right';
+  g.textBaseline = 'middle';
+  g.fillText('HD', w - 22, 25);
+  art(g, 14, 58, w - 28, h - 72);
+  g.restore();
+  labelTex.needsUpdate = true;
+}
+
+function placeholderArt(g, x, y, w, h) {
+  const grad = g.createLinearGradient(x, y, x + w, y + h);
+  grad.addColorStop(0, '#31498f');
+  grad.addColorStop(1, '#141f48');
+  g.fillStyle = grad;
+  g.fillRect(x, y, w, h);
+  const cx = x + w / 2, cy = y + h / 2;
+  g.fillStyle = '#ffd76a';
+  g.beginPath(); g.ellipse(cx - 34, cy + 52, 36, 26, -0.35, 0, TAU); g.fill();
+  g.fillRect(cx - 12, cy - 78, 13, 128);
+  g.beginPath();
+  g.moveTo(cx + 1, cy - 78); g.quadraticCurveTo(cx + 66, cy - 58, cx + 56, cy - 2);
+  g.quadraticCurveTo(cx + 48, cy - 38, cx + 1, cy - 40);
+  g.fill();
+}
+
+const coverArt = img => (g, x, y, w, h) => {
+  // Fill the area, cropping the centre
+  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const sw = w / k, sh = h / k;
+  g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+};
+
+const label = new THREE.Mesh(
+  new THREE.PlaneGeometry(LW, LH),
+  new THREE.MeshBasicMaterial({ map: labelTex, color: 0xf2f2f2, transparent: true })
+);
+add(disk, label, 0, LY, FACE + 0.002);
+
+// ---------- Back: metal hub ----------
+const back = new THREE.Group();
+back.rotation.y = Math.PI;   // build facing +z, then turn round
+disk.add(back);
+const Z = FACE;
+add(back, new THREE.Mesh(new THREE.RingGeometry(0.33, 0.37, 64), groovePlastic), 0, -0.1, Z + 0.001);
+const hubDisc = add(back, new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.02, 64), steel), 0, -0.1, Z);
+hubDisc.rotation.x = Math.PI / 2;
+add(back, new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.012, 10, 64), steelDark), 0, -0.1, Z + 0.011);
+add(back, plate(-0.055, -0.155, 0.055, -0.045, 0.012, 0.006, black), 0, 0, Z + 0.011);
+add(back, plate(0.1, -0.17, 0.165, -0.04, 0.025, 0.006, black), 0, 0, Z + 0.011);
+for (const y of [-0.55, -0.63]) add(back, plate(-0.3, y, 0.3, y + 0.025, 0.012, 0.006, groovePlastic), 0, 0, Z);
+
+// ---------- The drive ----------
+const drive = new THREE.Group();
+rig.add(drive);
+const shell = std({ color: 0x2b2d33, roughness: 0.55, metalness: 0.2 }, 0.3);
+const shellDark = std({ color: 0x0a0f22, roughness: 0.6 }, 0.25);
+const led = new THREE.MeshBasicMaterial({ color: 0x4a3a12 });
+const LED_OFF = new THREE.Color(0x4a3a12), LED_ON = new THREE.Color(0xffdf80);
+const DZ = 0.17;   // half its depth
+add(drive, new THREE.Mesh(new THREE.RoundedBoxGeometry(1.7, 0.3, 2 * DZ, 4, 0.05), shell), 0, 0.78, 0);
+// Mouth the disk goes through, seen from below, and its lip in front
+add(drive, new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.17), black), 0, 0.63, 0);
+add(drive, plate(-0.8, 0.645, 0.8, 0.67, 0.01, 0.02, shellDark), 0, 0, DZ);
+add(drive, plate(-0.68, 0.79, -0.42, 0.81, 0.008, 0.012, yellow), 0, 0, DZ);
+add(drive, plate(-0.68, 0.75, -0.5, 0.765, 0.006, 0.012, shellDark), 0, 0, DZ);
+add(drive, plate(0.2, 0.755, 0.27, 0.805, 0.02, 0.014, led), 0, 0, DZ);
+const button = add(drive, plate(0.42, 0.735, 0.7, 0.825, 0.02, 0.05, shellDark), 0, 0, DZ);
+
+// ---------- Lights ----------
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1e30, 0.7));
+const key = new THREE.DirectionalLight(0xffffff, 1.8);
+key.position.set(-2, 2.5, 3);
+const rim = new THREE.DirectionalLight(0x7fa2ff, 1.1);
+rim.position.set(3, 0.5, 1);
+const warm = new THREE.PointLight(0xffd76a, 0, 6, 2);
+warm.position.set(0.9, -0.8, 1.2);
+scene.add(key, rim, warm);
+
+// ---------- State and loop ----------
+const REST = { x: 0.08, y: -0.3, z: 0.035 };
+let playing = false, sway = 0, phase = 0, beat = 0, beatTarget = 0;
+let stage = 'in', step = 0;   // 'in', 'eject', 'turn' or 'insert', and how far along
+let again = false;            // another song came after the turn had shown its cover
+let kick = 0;                 // the drive gives a little when the disk clicks in
+let idle = 0;
+let pendingArt = null;   // cover waiting for the disk to show its back
+
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const follow = (v, target, dt, up, down) =>
+  v + (target - v) * (1 - Math.exp(-dt / (target > v ? up : down)));
+
+function showPending() {
+  if (pendingArt) { paintLabel(pendingArt); pendingArt = null; }
+}
+
+function changeDisk() {
+  if (stage === 'in') { stage = 'eject'; step = 0; }
+  else if (stage === 'insert') { stage = 'eject'; step = 1 - step; }
+  else if (stage === 'turn' && step >= 0.5) again = true;
+  loop.wake();
+}
+
+function moveDisk(dt) {
+  if (stage === 'in') return;
+  step += dt / (stage === 'eject' ? EJECT_S : stage === 'turn' ? TURN_S : INSERT_S);
+  if (stage === 'turn' && step >= 0.5 && !again) showPending();
+  if (step < 1) return;
+  step = 0;
+  if (stage === 'eject') stage = 'turn';
+  else if (stage === 'turn' && again) again = false;
+  else if (stage === 'turn') stage = 'insert';
+  else { stage = 'in'; kick = 1; }
+}
+
+function draw(elapsed) {
+  // Sixty frames a second only while the disk travels; thirty the rest
+  idle += elapsed;
+  if (stage === 'in' && kick === 0 && idle < 0.03) return true;
+  const dt = idle;
+  idle = 0;
+  moveDisk(dt);
+  kick = kick < 0.01 ? 0 : kick * Math.exp(-dt / 0.09);
+  sway = playing ? Math.min(1, sway + dt / 0.8) : Math.max(0, sway - dt / 0.9);
+  if (sway > 0) phase += dt; else phase = 0;
+  beat = follow(beat, beatTarget, dt, 0.03, 0.14);
+  const more = playing || sway > 0 || stage !== 'in' || kick > 0 || Math.abs(beat - beatTarget) > 0.002;
+  if (!more) beat = beatTarget;
+
+  const s = sway * sway * (3 - 2 * sway);
+  rig.rotation.set(
+    REST.x + s * 0.05 * Math.sin(phase * 1.1),
+    REST.y + s * 0.2 * Math.sin(phase * 0.8),
+    REST.z + s * 0.02 * Math.sin(phase * 0.6)
+  );
+  rig.position.y = 0.012 * s * Math.sin(phase * 1.7) + 0.03 * kick;
+  rig.scale.setScalar(0.94 * (1 + 0.02 * beat));
+  // How far out the disk is: 0 in the drive, 1 clear of it
+  const out = stage === 'eject' ? ease(step) : stage === 'insert' ? 1 - ease(step) : stage === 'turn' ? 1 : 0;
+  disk.position.y = INSERTED_Y + (EJECTED_Y - INSERTED_Y) * out;
+  disk.rotation.y = stage === 'turn' ? ease(step) * TAU : 0;
+  // The drive slides the shutter open once the disk is in
+  shutter.position.x = -0.2 * (1 - out);
+  button.position.z = DZ - (stage === 'eject' ? 0.02 * Math.sin(Math.PI * step) : 0);
+  // The light blinks while the disk moves and follows the music after that
+  const lit = stage !== 'in' ? (Math.floor(step * 4) % 2 ? 1 : 0.1) : playing ? 0.45 + 0.55 * beat : 0;
+  led.color.lerpColors(LED_OFF, LED_ON, lit);
+  warm.intensity = 4 * beat;
+  renderer.render(scene, camera);
+  return more;
+}
+
+let loop = { wake() {} };
+
+// ---------- Sharpness ----------
+function resize() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(W, H, false);
+  renderer.render(scene, camera);
+  loop.wake();
+}
+function watchPixelRatio() {
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+    .addEventListener('change', () => { resize(); watchPixelRatio(); }, { once: true });
+}
+canvas.addEventListener('webglcontextrestored', () => { buildEnvironment(); loop.wake(); });
+
+// ---------- Song ----------
+let coverUrl = null, coverRequest = 0, songKey = null;
+
+function setArt(art) {
+  pendingArt = art;
+  if (stage === 'in' || stage === 'insert' || (stage === 'turn' && step >= 0.5 && !again)) showPending();
+  loop.wake();
+}
+
+function setCover(url) {
+  if (url === coverUrl) return;
+  coverUrl = url;
+  const request = ++coverRequest;
+  if (!url) { setArt(placeholderArt); return; }
+  const img = new Image();
+  if (!url.startsWith('data:')) img.crossOrigin = 'anonymous';   // needed for WebGL upload
+  img.onload = () => {
+    if (request === coverRequest) setArt(img.naturalWidth && img.naturalHeight ? coverArt(img) : placeholderArt);
+  };
+  img.onerror = () => { if (request === coverRequest) setArt(placeholderArt); };
+  img.src = url;
+}
+
+function setText(node, value) {
+  if (node.textContent !== value) node.textContent = value;
+}
+const unit = v => Math.min(1, Math.max(0, Number(v) || 0));
+
+paintLabel(placeholderArt);
+resize();
+watchPixelRatio();
+loop = savepoint.animate(draw, { fps: 60 });
+
+savepoint.on('song', d => {
+  if (!d) return;
+  setText(ui.title, String(d.title || 'Nothing playing'));
+  setText(ui.artist, String(d.artist || ''));
+  ui.time.style.visibility = d.hasTime ? 'visible' : 'hidden';
+  setText(ui.elapsed, String(d.elapsed || '0:00'));
+  setText(ui.duration, String(d.duration || '0:00'));
+  ui.fill.style.transform = `scaleX(${d.hasTime ? unit(d.progress) : 0})`;
+
+  // A new song changes the disk; the first one is just shown
+  const next = JSON.stringify([d.title, d.artist, d.album, d.duration]);
+  if (songKey !== null && next !== songKey) {
+    changeDisk();
+  }
+  songKey = next;
+  setCover(d.hasCover && d.cover ? String(d.cover) : '');
+
+  if (!!d.playing !== playing) {
+    playing = !!d.playing;
+    if (!playing) beatTarget = 0;
+    loop.wake();
+  }
+});
+
+savepoint.on('sound', d => {
+  if (!d || !playing) return;
+  beatTarget = unit(d.beat);
+  loop.wake();
+}, { fps: 24 });
+</script>
+</body>
+</html>

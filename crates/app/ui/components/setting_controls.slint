@@ -9,6 +9,9 @@ import { AppearanceState } from "../appearance_state.slint";
 import { Toggle } from "toggle.slint";
 import { Slider } from "slider.slint";
 import { Cursor } from "menu_window.slint";
+import { Icons } from "../icons.slint";
+import { TextButton } from "buttons.slint";
+import { ScrollBar } from "scroll_bar.slint";
 
 // The explanation on show, and the window position of the name it belongs
 // to. Drawn by `HelpBubble`, over everything else in the page.
@@ -268,6 +271,124 @@ export component NameRow inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+// Rows that scroll on their own past `room`, so a long list never
+// stretches the page.
+export component ScrollList inherits Rectangle {
+    in property <length> room;
+
+    // Scrolls until the row at `y` can be seen, once every row is there:
+    // rows ask for it while the list is still being filled.
+    public function reveal(y: length) {
+        root.wanted = y;
+        root.waiting = true;
+    }
+    property <length> wanted;
+    property <bool> waiting;
+
+    Timer {
+        interval: 1ms;
+        running: root.waiting;
+        triggered => {
+            root.waiting = false;
+            root.show-row(root.wanted);
+        }
+    }
+    function show-row(y: length) {
+        let hidden = max(0px, rows.preferred-height - root.height);
+        let step = Size.name-row-height + Space.xxs;
+        if y + Size.name-row-height > root.height - view.content-y || y < -view.content-y {
+            // Whole rows at the top.
+            view.content-y = -min(hidden, max(0px, floor((y - root.height / 2) / step) * step));
+        }
+    }
+
+    property <bool> scrolls: rows.preferred-height > root.height;
+
+    height: min(rows.preferred-height, root.room);
+
+    view := Flickable {
+        x: 0;
+        width: parent.width - (root.scrolls ? Size.scroll-hit-width : 0px);
+        height: parent.height;
+        content-width: self.width;
+        content-height: rows.preferred-height;
+
+        rows := VerticalLayout {
+            width: view.width;
+            alignment: start;
+            spacing: Space.xxs;
+            @children
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-y <=> view.content-y;
+        content-height: view.content-height;
+        visible-height: view.height;
+    }
+}
+
+// Deletes `target` on the second click; choosing another one starts over.
+export component DeleteButton inherits TextButton {
+    in property <string> target;
+    callback confirmed();
+    property <bool> asked;
+
+    changed target => { root.asked = false; }
+    icon: Icons.trash;
+    text: root.asked ? @tr("Click again") : @tr("Delete");
+    warning: root.asked;
+    clicked => {
+        if root.asked {
+            root.asked = false;
+            root.confirmed();
+        } else {
+            root.asked = true;
+        }
+    }
+}
+
+// What can be done with a list of overlays, the same for the desktop and
+// for OBS.
+export component ListActions inherits VerticalLayout {
+    // The chosen one, and whether it can be deleted.
+    in property <string> target;
+    in property <bool> deletable;
+    callback import-files();
+    callback open-folder();
+    callback reload();
+    callback delete();
+
+    padding-top: Space.md;
+    spacing: Space.sm;
+
+    TextButton {
+        lined: true;
+        icon: Icons.download;
+        text: @tr("Import");
+        clicked => { root.import-files(); }
+    }
+    TextButton {
+        lined: true;
+        icon: Icons.folder;
+        text: @tr("Open folder");
+        clicked => { root.open-folder(); }
+    }
+    TextButton {
+        lined: true;
+        icon: Icons.refresh;
+        text: @tr("Reload");
+        clicked => { root.reload(); }
+    }
+    DeleteButton {
+        lined: true;
+        enabled: root.deletable;
+        target: root.target;
+        confirmed => { root.delete(); }
     }
 }
 

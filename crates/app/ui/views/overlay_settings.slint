@@ -8,7 +8,7 @@ import { PlayerState } from "../player_state.slint";
 import { OverlayState, OverlayCorner } from "../overlay_state.slint";
 import { TextButton } from "../components/buttons.slint";
 import {
-    SettingName, ToggleRow, SliderRow, NameRow
+    SettingName, ToggleRow, SliderRow, NameRow, ScrollList, ListActions
 } from "../components/setting_controls.slint";
 
 // Clickable corner of the miniature screen.
@@ -252,6 +252,8 @@ component ShortcutField inherits Rectangle {
 }
 
 component SkinList inherits VerticalLayout {
+    in property <length> room;
+
     alignment: start;
     spacing: Space.xxs;
 
@@ -260,26 +262,29 @@ component SkinList inherits VerticalLayout {
         alignment: center;
         SettingName {
             text: @tr("Skin");
-            help: @tr("Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how.");
+            help: @tr("Import adds the skins people share (.zip, .slint or .html). You can also paste files or folders in with Open folder and press Reload. The AGENTS.md file in there explains how to make your own.");
         }
     }
-    for name in OverlayState.skins: NameRow {
-        text: name;
-        chosen: OverlayState.skin == name;
-        clicked => { OverlayState.set-skin(name); }
+    list := ScrollList {
+        room: root.room - Size.name-row-height - actions.preferred-height - 2 * Space.xxs;
+        for name[index] in OverlayState.skins: NameRow {
+            text: name;
+            chosen: OverlayState.skin == name;
+            clicked => { OverlayState.set-skin(name); }
+            init => {
+                if OverlayState.skin == name {
+                    list.reveal(index * (Size.name-row-height + Space.xxs));
+                }
+            }
+        }
     }
-    VerticalLayout {
-        padding-top: Space.sm;
-        spacing: Space.sm;
-        TextButton {
-            text: @tr("Open folder");
-            clicked => { OverlayState.open-folder(); }
-        }
-        TextButton {
-            icon: Icons.refresh;
-            text: @tr("Reload");
-            clicked => { OverlayState.reload(); }
-        }
+    actions := ListActions {
+        target: OverlayState.skin;
+        deletable: !OverlayState.skin-bundled;
+        import-files => { OverlayState.import-files(); }
+        open-folder => { OverlayState.open-folder(); }
+        reload => { OverlayState.reload(); }
+        delete => { OverlayState.delete-skin(); }
     }
 }
 
@@ -291,6 +296,31 @@ component OverlayOptions inherits VerticalLayout {
         help: @tr("A small window above every other app with the song that is playing. It hides while nothing is loaded.");
         checked: OverlayState.visible;
         toggled(value) => { OverlayState.set-visible(value); }
+    }
+    if OverlayState.html-supported && OverlayState.html-available: ToggleRow {
+        name: @tr("HTML and 3D skins");
+        help: @tr("Adds skins made with HTML, with 3D models. While one is on the desktop it uses 100 to 150 MB more memory; off, nothing extra runs.");
+        checked: OverlayState.html-skins;
+        toggled(value) => { OverlayState.set-html-skins(value); }
+    }
+    if OverlayState.html-supported && !OverlayState.html-available: VerticalLayout {
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        spacing: Space.sm;
+        Text {
+            text: @tr("HTML and 3D skins need WebView2, a free Windows component from Microsoft. Install it and restart Save Point.");
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            TextButton {
+                icon: Icons.download;
+                text: @tr("Get WebView2");
+                clicked => { OverlayState.get-webview(); }
+            }
+        }
     }
     SliderRow {
         name: @tr("Size");
@@ -351,8 +381,16 @@ component OverlayOptions inherits VerticalLayout {
     }
 }
 
+component Notice inherits Text {
+    text: OverlayState.notice;
+    font-size: Typography.caption;
+    color: Palette.text-primary;
+    wrap: word-wrap;
+}
+
 component SkinError inherits Text {
-    text: @tr("This skin has errors, so the default one is shown:") + "\n" + OverlayState.skin-error;
+    text: (OverlayState.skin-is-html ? @tr("This skin has errors:")
+        : @tr("This skin has errors, so the default one is shown:")) + "\n" + OverlayState.skin-error;
     font-size: Typography.caption;
     color: Palette.error-text;
     wrap: word-wrap;
@@ -362,30 +400,56 @@ component SkinError inherits Text {
 // ground, without a menu window.
 export component OverlaySettings inherits VerticalLayout {
     in property <length> page-width;
+    in property <length> page-height;
     property <bool> wide: Screen.width >= Size.compact-width;
+    property <bool> beside: root.page-width >= Size.name-list-beside;
 
     alignment: start;
     spacing: Space.lg;
 
     if root.wide: HorizontalLayout {
         spacing: Space.xxl;
-        SkinList { width: Size.name-list-width; }
+        SkinList {
+            width: Size.name-list-width;
+            room: max(Size.name-list-compact, root.page-height);
+        }
         VerticalLayout {
             width: root.page-width - Size.name-list-width - Size.setting-options-width - 2 * Space.xxl;
             alignment: start;
             spacing: Space.md;
             OverlayMonitor { width: parent.width; }
+            if OverlayState.notice != "": Notice { }
             if OverlayState.skin-error != "": SkinError { }
         }
         OverlayOptions { width: Size.setting-options-width; }
     }
-    if !root.wide: VerticalLayout {
+    if !root.wide && root.beside: HorizontalLayout {
+        spacing: Space.xxl;
+        SkinList {
+            width: Size.name-list-width;
+            room: max(Size.name-list-compact, root.page-height);
+        }
+        VerticalLayout {
+            width: root.page-width - Size.name-list-width - Space.xxl;
+            alignment: start;
+            spacing: Space.md;
+            OverlayMonitor { width: parent.width; }
+            if OverlayState.notice != "": Notice { }
+            if OverlayState.skin-error != "": SkinError { }
+            OverlayOptions { }
+        }
+    }
+    if !root.wide && !root.beside: VerticalLayout {
         spacing: Space.xl;
         OverlayMonitor { width: root.page-width; }
+        if OverlayState.notice != "": Notice { }
         if OverlayState.skin-error != "": SkinError { }
         HorizontalLayout {
             spacing: Space.xxl;
-            SkinList { width: Size.name-list-width; }
+            SkinList {
+                width: Size.name-list-width;
+                room: Size.name-list-compact;
+            }
             OverlayOptions { width: root.page-width - Size.name-list-width - Space.xxl; }
         }
     }

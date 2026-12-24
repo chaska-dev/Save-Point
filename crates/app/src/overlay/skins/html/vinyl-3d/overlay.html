@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="overlay-size" content="460x200">
+<title>Vinyl 3D</title>
+<script src="../savepoint.js"></script>
+<script src="../lib/three.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: transparent;
+    cursor: default; user-select: none;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  #stage { position: relative; width: 460px; height: 200px; }
+  #card {
+    position: absolute; left: 96px; top: 36px; width: 354px; height: 128px;
+    padding: 20px 16px 0 130px; border-radius: 16px;
+    background: rgba(16, 24, 32, 0.93);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title { color: #f4f7f9; font-size: 17px; font-weight: 700; line-height: 23px; }
+  #artist { color: #a9bac7; font-size: 13px; line-height: 19px; height: 19px; }
+  #time { margin-top: 13px; }
+  #bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+  #fill { width: 100%; height: 100%; background: #4dd6b0; transform-origin: left; transform: scaleX(0); }
+  #times {
+    display: flex; justify-content: space-between; margin-top: 7px;
+    color: #90a1ae; font-size: 11px; font-variant-numeric: tabular-nums;
+  }
+  /* Contact shadow under the record, inside the window */
+  #shadow {
+    position: absolute; left: 6px; top: 130px; width: 188px; height: 60px;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
+  }
+  canvas#gl { position: absolute; left: 0; top: 0; width: 232px; height: 200px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="card">
+    <div id="title" class="line">Nothing playing</div>
+    <div id="artist" class="line"></div>
+    <div id="time">
+      <div id="bar"><div id="fill"></div></div>
+      <div id="times"><span id="elapsed">0:00</span><span id="duration">0:00</span></div>
+    </div>
+  </div>
+  <div id="shadow"></div>
+  <canvas id="gl"></canvas>
+</div>
+
+<script>
+'use strict';
+const TAU = Math.PI * 2;
+const RPS = (100 / 3) / 60;      // 33 1/3 rpm
+const SEG = 128;
+const LABEL_R = 0.39;
+const W = 232, H = 200;
+
+const el = id => document.getElementById(id);
+const ui = { title: el('title'), artist: el('artist'), time: el('time'), fill: el('fill'), elapsed: el('elapsed'), duration: el('duration') };
+
+// ---------- Renderer and scene ----------
+const canvas = el('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 20);
+camera.position.set(0, 0, 4.34);
+camera.setViewOffset(W, H, 16, 0, W, H);   // record sits left of centre, room for the arm
+
+let envMap = null;
+function buildEnvironment() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new THREE.RoomEnvironment();
+  if (envMap) envMap.dispose();
+  envMap = pmrem.fromScene(room, 0.04);
+  scene.environment = envMap.texture;
+  pmrem.dispose();
+}
+buildEnvironment();
+
+const std = (o, env = 0.5) => new THREE.MeshStandardMaterial(Object.assign({ envMapIntensity: env }, o));
+
+function canvasTexture(size, draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+// Broad, soft grooves: nothing finer than a few screen pixels, so no moire
+function drawGrooves(g, s) {
+  const c = s / 2;
+  g.fillStyle = '#141519';
+  g.fillRect(0, 0, s, s);
+  const grad = g.createRadialGradient(c, c, 0, c, c, c);
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let r = 0.43; r < 0.95; r += 0.04) {
+    const v = 22 + Math.round(rand() * 8);
+    grad.addColorStop(r, '#131418');
+    grad.addColorStop(r + 0.02, `rgb(${v},${v},${v + 3})`);
+  }
+  grad.addColorStop(0.955, '#141519');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, s, s);
+  // Gaps between "songs"
+  g.strokeStyle = '#0b0c0f';
+  g.lineWidth = s * 0.009;
+  for (const k of [0.63, 0.80]) { g.beginPath(); g.arc(c, c, c * k, 0, TAU); g.stroke(); }
+}
+
+// Light wedges belong to the lights, so they do not spin
+function drawSheen(g, s) {
+  const c = s / 2;
+  const cone = g.createConicGradient(0, c, c);
+  const stops = [[0, 0], [0.04, 0], [0.12, 0.22], [0.2, 0], [0.54, 0], [0.62, 0.17], [0.70, 0], [1, 0]];
+  for (const [at, a] of stops) cone.addColorStop(at, `rgba(185,208,232,${a})`);
+  g.fillStyle = cone;
+  g.fillRect(0, 0, s, s);
+  g.globalCompositeOperation = 'destination-out';
+  const rings = g.createRadialGradient(c, c, 0, c, c, c);
+  for (let r = 0.43; r < 0.96; r += 0.05) {
+    rings.addColorStop(r, 'rgba(0,0,0,0.3)');
+    rings.addColorStop(r + 0.025, 'rgba(0,0,0,0)');
+  }
+  g.fillStyle = rings;
+  g.fillRect(0, 0, s, s);
+}
+
+const tilt = new THREE.Group();   // fixed orientation
+tilt.rotation.set(0.86, 0, -0.08);
+const platter = new THREE.Group();   // record, pulses on the beat
+const spin = new THREE.Group();      // rotates around the disc axis
+platter.add(spin);
+tilt.add(platter);
+scene.add(tilt);
+
+const flat = geo => geo.rotateX(-Math.PI / 2);   // lay XY shapes on the XZ plane
+const THICK = 0.095;
+const TOP = THICK / 2;
+
+const face = new THREE.Mesh(
+  flat(new THREE.CircleGeometry(0.985, SEG)),
+  std({ map: canvasTexture(1024, drawGrooves), roughness: 0.34, metalness: 0.3 }, 0.18)
+);
+face.position.y = TOP;
+const side = new THREE.Mesh(
+  new THREE.CylinderGeometry(1, 1, THICK - 0.02, SEG, 1, true),
+  std({ color: 0x1b1c20, roughness: 0.22, metalness: 0.5 }, 0.8)
+);
+side.position.y = -0.01;
+// Bevel between face and side, also carries the bass glow
+const rimMat = std({ color: 0x2c2f36, roughness: 0.18, metalness: 0.7 }, 0.9);
+const bevel = new THREE.Mesh(flat(new THREE.TorusGeometry(0.984, 0.016, 10, SEG)), rimMat);
+bevel.position.y = TOP - 0.014;
+spin.add(face, side, bevel);
+
+const sheen = new THREE.Mesh(
+  flat(new THREE.RingGeometry(LABEL_R + 0.02, 0.965, SEG)),
+  new THREE.MeshBasicMaterial({
+    map: canvasTexture(512, drawSheen), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+sheen.position.y = TOP + 0.003;
+platter.add(sheen);
+
+// ---------- Label ----------
+const labelTex = canvasTexture(256, () => {});
+const labelCtx = labelTex.image.getContext('2d');
+
+function drawPlaceholder() {
+  const g = labelCtx, c = 128;
+  const grad = g.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#4dd6b0');
+  grad.addColorStop(1, '#2b4a78');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(255,255,255,0.35)';
+  g.lineWidth = 3;
+  for (const r of [112, 86]) { g.beginPath(); g.arc(c, c, r, 0, TAU); g.stroke(); }
+  // Note off centre, so the spin is visible
+  g.fillStyle = 'rgba(255,255,255,0.94)';
+  g.beginPath(); g.ellipse(c - 8, 82, 17, 12, -0.35, 0, TAU); g.fill();
+  g.fillRect(c + 3, 32, 6, 50);
+  g.beginPath();
+  g.moveTo(c + 9, 32); g.quadraticCurveTo(c + 38, 40, c + 34, 66);
+  g.quadraticCurveTo(c + 30, 50, c + 9, 48);
+  g.fill();
+  labelTex.needsUpdate = true;
+}
+
+const label = new THREE.Mesh(
+  flat(new THREE.CircleGeometry(LABEL_R, 72)),
+  new THREE.MeshBasicMaterial({ map: labelTex, color: 0xf2f2f2 })
+);
+label.position.y = TOP + 0.005;
+const spindle = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.03, 0.036, 0.09, 24),
+  std({ color: 0xd5dbe3, roughness: 0.2, metalness: 1 }, 1)
+);
+spindle.position.y = TOP + 0.04;
+const collar = new THREE.Mesh(
+  flat(new THREE.RingGeometry(0.036, 0.066, 32)),
+  std({ color: 0x15171b, roughness: 0.5, metalness: 0.4 })
+);
+collar.position.y = TOP + 0.008;
+spin.add(label, collar, spindle);
+
+// ---------- Tonearm ----------
+const chrome = std({ color: 0xaeb6c2, roughness: 0.28, metalness: 1 }, 0.85);
+const dark = std({ color: 0x23262d, roughness: 0.35, metalness: 0.7 }, 0.9);
+const teal = std({ color: 0x4dd6b0, roughness: 0.35, metalness: 0.4 }, 0.6);
+const PIVOT = new THREE.Vector3(0.95, 0, -0.75);
+const ARM_Y = TOP + 0.13;
+const ARM_L = 1.2;
+
+const cyl = (r1, r2, h, mat, y) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 32), mat);
+  m.position.y = y;
+  return m;
+};
+const base = new THREE.Group();
+base.position.copy(PIVOT);
+base.add(
+  cyl(0.15, 0.165, 0.07, dark, -0.01),
+  cyl(0.11, 0.11, 0.025, chrome, 0.035),
+  cyl(0.055, 0.065, 0.15, chrome, 0.11)
+);
+tilt.add(base);
+
+const swing = new THREE.Group();   // turns around the pivot
+swing.position.set(PIVOT.x, ARM_Y, PIVOT.z);
+const pitch = new THREE.Group();   // lifts the needle
+swing.add(pitch);
+tilt.add(swing);
+
+const hub = cyl(0.075, 0.075, 0.075, dark, 0.005);
+const cap = cyl(0.038, 0.05, 0.03, chrome, 0.055);
+swing.add(hub, cap);
+
+// Gently curved tube along +x
+const path = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-0.2, 0, 0), new THREE.Vector3(0.3, 0, 0), new THREE.Vector3(0.7, 0, -0.012),
+  new THREE.Vector3(0.93, 0, 0.012), new THREE.Vector3(ARM_L - 0.15, 0, 0.02)
+]);
+pitch.add(new THREE.Mesh(new THREE.TubeGeometry(path, 48, 0.026, 14), chrome));
+const weight = cyl(0.074, 0.074, 0.12, dark, 0);
+weight.rotation.z = Math.PI / 2;
+weight.position.x = -0.22;
+const weightRing = cyl(0.078, 0.078, 0.022, chrome, 0);
+weightRing.rotation.z = Math.PI / 2;
+weightRing.position.x = -0.18;
+pitch.add(weight, weightRing);
+
+const head = new THREE.Group();
+head.position.set(ARM_L - 0.07, -0.006, 0.02);
+head.rotation.y = -0.3;
+const shell = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.21, 0.052, 0.11, 3, 0.02), dark);
+const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.056, 0.114), teal);
+stripe.position.x = -0.035;
+const cartridge = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.11, 0.045, 0.075, 2, 0.012), teal);
+cartridge.position.set(0.035, -0.04, 0);
+const stylus = cyl(0.006, 0.002, 0.04, chrome, -0.078);
+stylus.position.x = 0.07;
+const lift = cyl(0.007, 0.007, 0.075, chrome, 0.003);
+lift.rotation.x = Math.PI / 2;
+lift.position.set(0.02, 0.003, 0.085);
+head.add(shell, stripe, cartridge, stylus, lift);
+pitch.add(head);
+
+// Pivot-to-needle angle that puts the needle at radius r from the spindle
+const PIVOT_D = Math.hypot(PIVOT.x, PIVOT.z);
+const TO_CENTRE = Math.atan2(-PIVOT.z, -PIVOT.x);
+const armAngle = r => TO_CENTRE - Math.acos((PIVOT_D * PIVOT_D + ARM_L * ARM_L - r * r) / (2 * PIVOT_D * ARM_L));
+const PARK = armAngle(1.21);
+
+// ---------- Lights ----------
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x20242c, 0.45));
+const key = new THREE.DirectionalLight(0xffffff, 1.4);
+key.position.set(-2.2, 2.4, 2.0);
+const fillLight = new THREE.DirectionalLight(0x9fb8ff, 0.7);
+fillLight.position.set(2.5, 0.2, 1.5);
+const rimLight = new THREE.PointLight(0x4dd6b0, 0, 6, 2);
+rimLight.position.set(1.25, -0.55, 0.9);
+scene.add(key, fillLight, rimLight);
+const rimCool = new THREE.Color(0x4dd6b0);
+const rimHot = new THREE.Color(0xc65bff);
+
+// ---------- State and loop ----------
+let playing = false, speed = 0, arm = 0, progress = 0, drift = 0, first = true;
+let beat = 0, bass = 0, beatTarget = 0, bassTarget = 0;
+
+const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+// Fast attack, slower release
+const follow = (v, target, dt, up, down) =>
+  v + (target - v) * (1 - Math.exp(-dt / (target > v ? up : down)));
+const towards = (v, target, step) => v < target ? Math.min(target, v + step) : Math.max(target, v - step);
+
+function pose() {
+  // Swing over the record first, then lower the needle (reverse when lifting)
+  const over = smooth(arm / 0.72);
+  const down = smooth((arm - 0.72) / 0.28);
+  const playAngle = armAngle(0.9 - 0.36 * drift);
+  swing.rotation.y = -(PARK + (playAngle - PARK) * over);
+  const raised = 0.075;
+  const onRecord = -Math.asin((ARM_Y - TOP - 0.098) / ARM_L);
+  pitch.rotation.z = raised + (onRecord - raised) * down;
+}
+
+function draw(dt) {
+  speed = playing ? Math.min(1, speed + dt / 0.4) : Math.max(0, speed - dt / 0.8);
+  spin.rotation.y = (spin.rotation.y - TAU * RPS * speed * dt) % TAU;   // clockwise
+  const armTarget = playing ? 1 : 0;
+  arm = towards(arm, armTarget, dt / 0.9);
+  drift = towards(drift, progress, dt * 0.6);
+  beat = follow(beat, beatTarget, dt, 0.03, 0.14);
+  bass = follow(bass, bassTarget, dt, 0.05, 0.22);
+  const more = playing || speed > 0 || arm !== armTarget ||
+    Math.abs(beat - beatTarget) > 0.002 || Math.abs(bass - bassTarget) > 0.002;
+  if (!more) { beat = beatTarget; bass = bassTarget; drift = progress; }
+
+  platter.scale.setScalar(1 + 0.022 * beat);
+  rimLight.color.lerpColors(rimCool, rimHot, bass);
+  rimLight.intensity = 8 * bass;
+  rimMat.emissive.copy(rimLight.color);
+  rimMat.emissiveIntensity = 0.6 * bass * bass;
+  pose();
+  renderer.render(scene, camera);
+  return more;
+}
+
+let loop = { wake() {} };
+
+// ---------- Sharpness ----------
+function resize() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(W, H, false);
+  renderer.render(scene, camera);
+  loop.wake();
+}
+function watchPixelRatio() {
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+    .addEventListener('change', () => { resize(); watchPixelRatio(); }, { once: true });
+}
+canvas.addEventListener('webglcontextrestored', () => { buildEnvironment(); loop.wake(); });
+
+// ---------- Song ----------
+let coverUrl = null, coverRequest = 0;
+
+function setCover(url) {
+  if (url === coverUrl) return;
+  coverUrl = url;
+  const request = ++coverRequest;
+  if (!url) { drawPlaceholder(); loop.wake(); return; }
+  const img = new Image();
+  if (!url.startsWith('data:')) img.crossOrigin = 'anonymous';   // needed for WebGL upload
+  img.onload = () => {
+    if (request !== coverRequest) return;
+    const s = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!s) drawPlaceholder();
+    else labelCtx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 256, 256);
+    labelTex.needsUpdate = true;
+    loop.wake();
+  };
+  img.onerror = () => { if (request === coverRequest) { drawPlaceholder(); loop.wake(); } };
+  img.src = url;
+}
+
+function setText(node, value) {
+  if (node.textContent !== value) node.textContent = value;
+}
+const unit = v => Math.min(1, Math.max(0, Number(v) || 0));
+
+drawPlaceholder();
+resize();
+watchPixelRatio();
+loop = savepoint.animate(draw, { fps: 30 });
+
+savepoint.on('song', d => {
+  if (!d) return;
+  setText(ui.title, String(d.title || 'Nothing playing'));
+  setText(ui.artist, String(d.artist || ''));
+  ui.time.style.visibility = d.hasTime ? 'visible' : 'hidden';
+  setText(ui.elapsed, String(d.elapsed || '0:00'));
+  setText(ui.duration, String(d.duration || '0:00'));
+  progress = d.hasTime ? unit(d.progress) : 0;
+  ui.fill.style.transform = `scaleX(${progress})`;
+  setCover(d.hasCover && d.cover ? String(d.cover) : '');
+
+  const next = !!d.playing;
+  // A player that opens paused shows the arm already parked, with no motion
+  if (first) { first = false; drift = progress; arm = next ? 1 : 0; playing = next; loop.wake(); return; }
+  if (next !== playing) {
+    playing = next;
+    if (!playing) beatTarget = bassTarget = 0;
+    loop.wake();
+  }
+});
+
+savepoint.on('sound', d => {
+  if (!d || !playing) return;
+  beatTarget = unit(d.beat);
+  bassTarget = unit(d.bass);
+  loop.wake();
+}, { fps: 24 });
+</script>
+</body>
+</html>

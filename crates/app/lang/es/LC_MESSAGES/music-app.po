@@ -504,8 +504,8 @@ msgstr "Una ventana pequeña encima de todas las apps con la canción que suena.
 msgid "Skin"
 msgstr "Skin"
 
-msgid "Each skin is a folder in the overlays folder. To make your own, copy one; the AGENTS.md file there explains how."
-msgstr "Cada skin es una carpeta dentro de la carpeta de overlays. Para crear el tuyo, copia uno; el archivo AGENTS.md de ahí explica cómo."
+msgid "Import adds the skins people share (.zip, .slint or .html). You can also paste files or folders in with Open folder and press Reload. The AGENTS.md file in there explains how to make your own."
+msgstr "Importar agrega los skins que otros comparten (.zip, .slint o .html). También puedes pegar archivos o carpetas con Abrir carpeta y pulsar Recargar. El archivo AGENTS.md de ahí explica cómo hacer el tuyo."
 
 msgid "Open folder"
 msgstr "Abrir carpeta"
@@ -689,3 +689,24 @@ msgstr "Sin atajo"
 
 msgid "Configure"
 msgstr "Configurar"
+
+msgid "HTML and 3D skins"
+msgstr "Skins HTML y 3D"
+
+msgid "Adds skins made with HTML, with 3D models. While one is on the desktop it uses 100 to 150 MB more memory; off, nothing extra runs."
+msgstr "Agrega skins hechos con HTML, con modelos 3D. Con uno en el escritorio se usan de 100 a 150 MB más de memoria; apagado, no se ejecuta nada extra."
+
+msgid "HTML and 3D skins need WebView2, a free Windows component from Microsoft. Install it and restart Save Point."
+msgstr "Los skins HTML y 3D necesitan WebView2, un componente gratuito de Windows hecho por Microsoft. Instálalo y reinicia Save Point."
+
+msgid "Get WebView2"
+msgstr "Obtener WebView2"
+
+msgid "This skin has errors:"
+msgstr "Este skin tiene errores:"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Click again"
+msgstr "Haz clic otra vez"

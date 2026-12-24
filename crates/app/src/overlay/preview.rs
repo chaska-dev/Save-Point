@@ -31,6 +31,8 @@ const MAX_SIDE: f32 = 2000.0;
 /// What to draw.
 pub struct Request {
     pub dir: PathBuf,
+    /// Where the pictures taken of pages are.
+    pub pictures: PathBuf,
     pub skin: String,
     /// Physical pixels per logical pixel of the skin.
     pub scale: f32,
@@ -103,13 +105,14 @@ fn draw(request: &Request) -> Outcome {
             error: String::new(),
         };
     }
-    let (definition, error) = match skins::compile(&request.dir, &request.skin) {
-        Ok(definition) => (Some(definition), String::new()),
-        Err(error) => (
-            skins::compile_builtin(&request.dir, skins::BUNDLED[0].0).ok(),
-            error,
-        ),
-    };
+    let (definition, error) =
+        match skins::compile_picture(&request.dir, &request.pictures, &request.skin) {
+            Ok(definition) => (Some(definition), String::new()),
+            Err(error) => (
+                skins::compile_builtin(&request.dir, skins::BUNDLED[0].0).ok(),
+                error,
+            ),
+        };
     let picture = definition.and_then(|definition| {
         paint(&definition, request, &window, &now)
             .inspect_err(|e| log::warn!("cannot draw the skin preview: {e}"))
@@ -202,6 +205,7 @@ mod tests {
         for skin in ["save-point", "missing"] {
             let request = Request {
                 dir: dir.clone(),
+                pictures: PathBuf::new(),
                 skin: skin.into(),
                 scale: 0.5,
                 song: Some(Song {

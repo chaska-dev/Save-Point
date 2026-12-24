@@ -365,6 +365,7 @@ component OverlayCard inherits Card {
                 alignment: start;
                 padding-top: Space.sm;
                 TextButton {
+                    icon: Icons.settings;
                     text: @tr("Configure");
                     clicked => { SettingsNav.page = SettingsPage.overlay; }
                 }
@@ -450,6 +451,7 @@ export component SettingsView inherits Rectangle {
             }
             if root.page == SettingsPage.overlay: OverlaySettings {
                 page-width: scroll.width;
+                page-height: root.height;
             }
         }
     }
