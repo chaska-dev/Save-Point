@@ -9,6 +9,16 @@ export global OverlayState {
     // Skin folder names found in the overlays folder, and the chosen one.
     in-out property <[string]> skins;
     in-out property <string> skin;
+    // The chosen skin is a page (overlay.html) and not a Slint file.
+    in-out property <bool> skin-is-html;
+    // It comes with the app, so it cannot be deleted.
+    in-out property <bool> skin-bundled: true;
+    // What the last import or deletion did; empty when there is nothing to say.
+    in-out property <string> notice;
+    // HTML skins: offered, possible on this system, and WebView2 found.
+    in-out property <bool> html-skins;
+    in-out property <bool> html-supported;
+    in-out property <bool> html-available;
     // 0.2 to 1.
     in-out property <float> opacity: 1;
     // Size compared with the skin's own, 0.25 to 2.
@@ -39,6 +49,9 @@ export global OverlayState {
     callback preview-done();
     callback set-visible(bool);
     callback set-skin(string);
+    callback set-html-skins(bool);
+    // Opens Microsoft's page to download WebView2.
+    callback get-webview();
     // While the slider moves; `commit-opacity` once it is released.
     callback set-opacity(float);
     callback commit-opacity(float);
@@ -56,4 +69,8 @@ export global OverlayState {
     callback open-folder();
     // Reads the overlays folder again and reloads the chosen skin.
     callback reload();
+    // Asks for .zip, .slint or .html files and adds their skins.
+    callback import-files();
+    // Sends the chosen skin to the Recycle Bin.
+    callback delete-skin();
 }

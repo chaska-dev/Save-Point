@@ -470,6 +470,7 @@ export component SettingsView inherits Rectangle {
             }
             if root.page == SettingsPage.overlay: OverlaySettings {
                 page-width: scroll.width;
+                page-height: root.height;
             }
             if root.page == SettingsPage.obs: ObsSettings {
                 page-width: scroll.width;

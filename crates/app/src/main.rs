@@ -119,8 +119,13 @@ fn run() -> Result<(), AppError> {
         sound.clone(),
     );
 
-    let overlay =
-        overlay::Overlay::install(&window, config.clone(), paths.config_file.clone(), sound);
+    let overlay = overlay::Overlay::install(
+        &window,
+        config.clone(),
+        paths.config_file.clone(),
+        &paths.cache_dir,
+        sound,
+    );
     // With the overlay open, closing the main window would leave a window
     // behind: closing the player always ends the app.
     window.window().on_close_requested(|| {

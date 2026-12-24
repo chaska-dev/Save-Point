@@ -51,6 +51,9 @@ pub struct OverlayConfig {
     pub visible: bool,
     /// Folder name of the skin inside the overlays folder.
     pub skin: String,
+    /// Offer HTML skins too. They need WebView2 and more memory, so they
+    /// are off until the user asks.
+    pub html_skins: bool,
     /// Opacity of the whole overlay, `MIN_OVERLAY_OPACITY` to 1.0.
     pub opacity: f32,
     /// Size of the whole overlay compared with the skin's own size,
@@ -74,6 +77,7 @@ impl Default for OverlayConfig {
         Self {
             visible: false,
             skin: DEFAULT_OVERLAY_SKIN.to_owned(),
+            html_skins: false,
             opacity: 1.0,
             scale: 1.0,
             corner: OverlayCorner::default(),

@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="overlay-size" content="400x260">
+<title>Cassette 3D</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; }
+  canvas { display: block; width: 400px; height: 260px; }
+</style>
+<script src="../savepoint.js"></script>
+<script src="../lib/three.js"></script>
+</head>
+<body>
+<script>
+(() => {
+  'use strict';
+  const W = 400, H = 260;
+  const PI = Math.PI, TAU = PI * 2;
+
+  // --- Renderer, camera, light --------------------------------------------
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+  renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const FOV = 12;
+  const camera = new THREE.PerspectiveCamera(FOV, W / H, 1, 100);
+  camera.position.z = (11.1 * H / W / 2) / Math.tan(FOV * PI / 360);
+
+  let envTarget = null;
+  function buildEnvironment() {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new THREE.RoomEnvironment();
+    if (envTarget) envTarget.dispose();
+    envTarget = pmrem.fromScene(room, 0.04);
+    scene.environment = envTarget.texture;
+    pmrem.dispose();
+  }
+  buildEnvironment();
+  // Turned so the room's big lamp does not wash out one side of the shell.
+  scene.environmentRotation.set(0, 1.1, 0);
+  scene.environmentIntensity = 0.95;
+  const key = new THREE.DirectionalLight(0xffffff, 1.4);
+  key.position.set(-5, 7, 9);
+  const rim = new THREE.DirectionalLight(0x9db8ff, 0.6);
+  rim.position.set(8, -3, 4);
+  scene.add(key, rim);
+
+  // --- Materials -----------------------------------------------------------
+  const physical = (o) => new THREE.MeshPhysicalMaterial(o);
+  const standard = (o) => new THREE.MeshStandardMaterial(o);
+  const smoke = (opacity, color) => physical({
+    color, roughness: 0.16, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08,
+    transparent: true, opacity, depthWrite: false,
+  });
+  const shellFront = smoke(0.58, 0x2a3246);
+  const shellBack = smoke(0.88, 0x0c0f18);
+  const shellThick = smoke(0.74, 0x2c354a);
+  const glass = smoke(0.07, 0x9fbaf0);
+  const steel = standard({ color: 0xc9ced8, metalness: 1, roughness: 0.28 });
+  const hole = standard({ color: 0x05060a, roughness: 0.9 });
+  const ivory = physical({ color: 0xece9e0, roughness: 0.34, clearcoat: 0.5 });
+  const trim = standard({ color: 0x10131b, roughness: 0.35, metalness: 0.4 });
+
+  // --- Geometry helpers ----------------------------------------------------
+  function roundRect(path, x, y, w, h, r) {
+    // Start past the corner: a repeated end point breaks bevelled holes.
+    path.moveTo(x + r + 0.01, y);
+    path.lineTo(x + w - r, y);
+    path.quadraticCurveTo(x + w, y, x + w, y + r);
+    path.lineTo(x + w, y + h - r);
+    path.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    path.lineTo(x + r, y + h);
+    path.quadraticCurveTo(x, y + h, x, y + h - r);
+    path.lineTo(x, y + r);
+    path.quadraticCurveTo(x, y, x + r, y);
+    return path;
+  }
+  const rectShape = (x, y, w, h, r) => roundRect(new THREE.Shape(), x, y, w, h, r);
+  const rectHole = (x, y, w, h, r) => roundRect(new THREE.Path(), x, y, w, h, r);
+  const circleHole = (x, y, r) => new THREE.Path().absarc(x, y, r, 0, TAU, true);
+
+  // A bevelled slab of total thickness `t`, centred on z = 0.
+  function slab(shape, t, bevel, material) {
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: t - bevel * 2, bevelThickness: bevel, bevelSize: bevel,
+      bevelOffset: -bevel, bevelSegments: 4, curveSegments: 24,
+    });
+    g.translate(0, 0, -(t / 2 - bevel));
+    return new THREE.Mesh(g, material);
+  }
+  function add(parent, mesh, x = 0, y = 0, z = 0) {
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  function disc(radius, depth, material, segments = 32) {
+    const g = new THREE.CylinderGeometry(radius, radius, depth, segments);
+    g.rotateX(PI / 2);
+    return new THREE.Mesh(g, material);
+  }
+
+  // --- The cassette --------------------------------------------------------
+  const tilt = new THREE.Group();    // fixed viewing angle plus the sway
+  const flipper = new THREE.Group(); // turns once on a song change
+  tilt.add(flipper);
+  scene.add(tilt);
+
+  const WIN = { x: -3.45, y: -0.75, w: 6.9, h: 2.0, r: 0.42 };
+  const LAB = { x: -4.55, y: -1.6, w: 9.1, h: 4.42, r: 0.3 };
+  const HUB_X = 2.125, HUB_Y = 0.25, EMPTY = 1.1, FULL = 2.4;
+
+  const front = rectShape(-5, -3.175, 10, 6.35, 0.38);
+  front.holes.push(rectHole(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r));
+  add(flipper, slab(front, 0.2, 0.08, shellFront), 0, 0, 0.45).renderOrder = 4;
+  add(flipper, slab(rectShape(-5, -3.175, 10, 6.35, 0.38), 0.2, 0.08, shellBack), 0, 0, -0.45).renderOrder = 1;
+
+  // Side walls, so the two halves read as one solid shell.
+  const wall = rectShape(-5, -3.175, 10, 6.35, 0.38);
+  wall.holes.push(rectHole(-4.86, -3.035, 9.72, 6.07, 0.26));
+  add(flipper, slab(wall, 0.9, 0.05, shellThick)).renderOrder = 2;
+  const seam = rectShape(-5.012, -3.187, 10.024, 6.374, 0.39);
+  seam.holes.push(rectHole(-4.96, -3.135, 9.92, 6.27, 0.34));
+  add(flipper, slab(seam, 0.05, 0.01, trim));
+
+  add(flipper, slab(rectShape(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r), 0.04, 0.01, glass), 0, 0, 0.5).renderOrder = 5;
+
+  // Thick lower trapezoid with its real holes.
+  const trapezoid = new THREE.Shape();
+  trapezoid.moveTo(-3.9, -3.165);
+  trapezoid.lineTo(3.9, -3.165);
+  trapezoid.lineTo(3.32, -1.76);
+  trapezoid.quadraticCurveTo(3.27, -1.68, 3.14, -1.68);
+  trapezoid.lineTo(-3.14, -1.68);
+  trapezoid.quadraticCurveTo(-3.27, -1.68, -3.32, -1.76);
+  trapezoid.closePath();
+  const holes = [
+    [-2.55, -2.62, 0.2], [2.55, -2.62, 0.2],
+    [-1.62, -2.45, 0.3], [1.62, -2.45, 0.3],
+  ];
+  for (const [x, y, r] of holes) trapezoid.holes.push(circleHole(x, y, r));
+  trapezoid.holes.push(rectHole(-0.86, -2.93, 0.4, 0.34, 0.07), rectHole(0.46, -2.93, 0.4, 0.34, 0.07));
+  add(flipper, slab(trapezoid, 1.38, 0.13, shellThick)).renderOrder = 6;
+  for (const [x, y, r] of holes) {
+    add(flipper, new THREE.Mesh(new THREE.TorusGeometry(r + 0.015, 0.035, 10, 32), trim), x, y, 0.69);
+    add(flipper, disc(r, 0.06, hole), x, y, -0.5);
+  }
+  for (const x of [-0.66, 0.66]) add(flipper, new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.34, 0.06), hole), x, -2.76, -0.5);
+
+  function screw(x, y, z, turn, face) {
+    const s = new THREE.Group();
+    add(s, disc(0.17, 0.05, hole), 0, 0, 0);
+    add(s, disc(0.125, 0.09, steel), 0, 0, 0.025);
+    for (const a of [0, PI / 2]) {
+      const slot = add(s, new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.036, 0.02), hole), 0, 0, 0.072);
+      slot.rotation.z = a + turn;
+    }
+    if (face < 0) s.rotation.y = PI;
+    add(flipper, s, x, y, z);
+  }
+  for (const face of [1, -1]) {
+    screw(-4.7, 2.9, 0.54 * face, 0.3, face);
+    screw(4.7, 2.9, 0.54 * face, 1.1, face);
+    screw(-4.68, -2.86, 0.54 * face, 0.8, face);
+    screw(4.68, -2.86, 0.54 * face, 0.1, face);
+    screw(0, -1.99, 0.68 * face, 0.55, face);
+  }
+
+  // Back face details, seen for a moment during the flip.
+  for (const y of [1.9, 1.45, 1.0]) {
+    add(flipper, new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.07, 0.03), trim), 0, y, -0.56);
+  }
+  for (const x of [-HUB_X, HUB_X]) add(flipper, new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 10, 48), trim), x, HUB_Y, -0.56);
+
+  // --- Hubs, tape packs and tape path -------------------------------------
+  function packTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d');
+    g.fillStyle = '#3d2419';
+    g.fillRect(0, 0, 512, 512);
+    for (let r = 60; r < 256; r += 2.6) {
+      g.strokeStyle = (r * 7) % 5 < 2.5 ? 'rgba(160,108,76,.34)' : 'rgba(10,4,2,.32)';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(256, 256, r, 0, TAU);
+      g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  // Unlit, so the tape stays deep brown on any desktop.
+  const packFace = new THREE.MeshBasicMaterial({ map: packTexture(), toneMapped: false });
+  const packEdge = standard({ color: 0x24150e, roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide });
+
+  const hubShape = new THREE.Shape().absarc(0, 0, 0.98, 0, TAU, false);
+  const teeth = new THREE.Path();
+  for (let i = 0; i < 6; i++) {
+    const a = i * TAU / 6;
+    const at = (r, b) => [r * Math.cos(b), r * Math.sin(b)];
+    if (!i) teeth.moveTo(...at(0.6, a - 0.33));
+    teeth.lineTo(...at(0.6, a - 0.17));
+    teeth.lineTo(...at(0.37, a - 0.12));
+    teeth.lineTo(...at(0.37, a + 0.12));
+    teeth.lineTo(...at(0.6, a + 0.17));
+    teeth.absarc(0, 0, 0.6, a + 0.17, a + TAU / 6 - 0.17, false);
+  }
+  teeth.closePath();
+  hubShape.holes.push(teeth);
+
+  function reel(x) {
+    const ringGeometry = new THREE.RingGeometry(0.9, FULL, 72, 1);
+    const face = add(flipper, new THREE.Mesh(ringGeometry, packFace), x, HUB_Y, 0.16);
+    const edge = new THREE.CylinderGeometry(1, 1, 0.42, 72, 1, true);
+    edge.rotateX(PI / 2);
+    const side = add(flipper, new THREE.Mesh(edge, packEdge), x, HUB_Y, -0.05);
+
+    const hub = new THREE.Group();
+    add(hub, slab(hubShape, 0.54, 0.05, ivory), 0, 0, 0.11);
+    add(hub, new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.028, 8, 64), trim), 0, 0, 0.385);
+    // One mark, so the turn is easy to see.
+    add(hub, disc(0.065, 0.03, trim, 16), 0, 0.88, 0.385);
+    add(flipper, hub, x, HUB_Y, 0);
+    add(flipper, disc(0.64, 0.04, hole), x, HUB_Y, -0.3);
+
+    let radius = 0;
+    return {
+      hub,
+      face,
+      get radius() { return radius; },
+      set radius(r) {
+        if (r === radius) return;
+        radius = r;
+        const p = ringGeometry.attributes.position;
+        const uv = ringGeometry.attributes.uv;
+        const outer = p.count / 2;
+        for (let i = outer; i < p.count; i++) {
+          const k = r / Math.hypot(p.getX(i), p.getY(i));
+          p.setXY(i, p.getX(i) * k, p.getY(i) * k);
+        }
+        for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (FULL * 2) + 0.5, p.getY(i) / (FULL * 2) + 0.5);
+        p.needsUpdate = uv.needsUpdate = true;
+        side.scale.set(r, r, 1);
+      },
+    };
+  }
+  const left = reel(-HUB_X);
+  const right = reel(HUB_X);
+
+  const tapeMaterial = standard({ color: 0x5a3626, roughness: 0.3, metalness: 0.35 });
+  const unit = new THREE.BoxGeometry(1, 0.045, 0.4);
+  function strip() { return add(flipper, new THREE.Mesh(unit, tapeMaterial)); }
+  function stretch(mesh, ax, ay, bx, by) {
+    mesh.position.set((ax + bx) / 2, (ay + by) / 2, -0.05);
+    mesh.scale.x = Math.hypot(bx - ax, by - ay);
+    mesh.rotation.z = Math.atan2(by - ay, bx - ax);
+  }
+  const ROLL_X = 4.3, ROLL_Y = -2.52, ROLL_R = 0.24;
+  for (const x of [-ROLL_X, ROLL_X]) {
+    add(flipper, disc(ROLL_R - 0.02, 0.5, ivory), x, ROLL_Y, -0.05);
+    add(flipper, disc(0.08, 0.6, steel), x, ROLL_Y, -0.05);
+  }
+  stretch(strip(), -ROLL_X, ROLL_Y - ROLL_R, -3.6, -2.92);
+  stretch(strip(), -3.6, -2.92, 3.6, -2.92);
+  stretch(strip(), 3.6, -2.92, ROLL_X, ROLL_Y - ROLL_R);
+  add(flipper, new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.42), standard({ color: 0xc9a55a, roughness: 0.8 })), 0, -2.75, -0.05);
+  const runLeft = strip(), runRight = strip();
+
+  // --- Label ---------------------------------------------------------------
+  const S = 120; // canvas pixels per unit
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = Math.round(LAB.w * S);
+  labelCanvas.height = Math.round(LAB.h * S);
+  const ctx = labelCanvas.getContext('2d');
+  const labelTexture = new THREE.CanvasTexture(labelCanvas);
+  labelTexture.colorSpace = THREE.SRGBColorSpace;
+  labelTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const labelMaterial = new THREE.MeshBasicMaterial({ map: labelTexture, toneMapped: false, transparent: false });
+
+  const labelShape = rectShape(LAB.x, LAB.y, LAB.w, LAB.h, LAB.r);
+  labelShape.holes.push(rectHole(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r));
+  const labelGeometry = new THREE.ShapeGeometry(labelShape, 16);
+  {
+    const p = labelGeometry.attributes.position, uv = labelGeometry.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - LAB.x) / LAB.w, (p.getY(i) - LAB.y) / LAB.h);
+  }
+  add(flipper, new THREE.Mesh(labelGeometry, labelMaterial), 0, 0, 0.565);
+
+  const bezel = rectShape(WIN.x - 0.1, WIN.y - 0.1, WIN.w + 0.2, WIN.h + 0.2, WIN.r + 0.1);
+  bezel.holes.push(rectHole(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r));
+  add(flipper, slab(bezel, 0.14, 0.04, trim), 0, 0, 0.6);
+
+  // Tape counter marks on the window.
+  const tick = new THREE.MeshBasicMaterial({ color: 0xdfe6f5, transparent: true, opacity: 0.55, depthWrite: false });
+  for (let i = -3; i <= 3; i++) {
+    const h = i % 3 ? 0.11 : 0.2;
+    add(flipper, new THREE.Mesh(new THREE.PlaneGeometry(0.035, h), tick), i * 0.17, WIN.y + 0.09 + h / 2, 0.54).renderOrder = 7;
+  }
+
+  // --- Soft shadow ---------------------------------------------------------
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 560;
+  shadowCanvas.height = 364;
+  {
+    const g = shadowCanvas.getContext('2d');
+    g.shadowColor = 'rgba(0,0,0,.55)';
+    g.shadowBlur = 24;
+    g.shadowOffsetX = 1000;
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.roundRect(-1000 + 32, 32, 496, 300, 26); // 50 px per unit
+    g.fill();
+  }
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.2, 7.28),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false }));
+  shadow.position.set(0.08, -0.16, -1.3);
+  shadow.renderOrder = -1;
+  scene.add(shadow);
+
+  // --- Label artwork -------------------------------------------------------
+  const INK = '#171a24', PAPER = '#f6efdc';
+  const DEFAULT_STRIPES = ['#e4573d', '#f0a136', '#2f8f8b'];
+  const font = (weight, size) => `${weight} ${size}px "Segoe UI", system-ui, sans-serif`;
+
+  // Three lively colours of the cover, by hue.
+  function paletteOf(image) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(image, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      const bins = Array.from({ length: 12 }, () => ({ weight: 0, r: 0, g: 0, b: 0 }));
+      for (let i = 0; i < d.length; i += 4) {
+        const color = { h: 0, s: 0, l: 0 };
+        new THREE.Color(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255).getHSL(color, THREE.LinearSRGBColorSpace);
+        const weight = color.s * (1 - Math.abs(color.l - 0.5) * 1.7);
+        if (weight < 0.12) continue;
+        const bin = bins[Math.floor(color.h * 12) % 12];
+        bin.weight += weight;
+        bin.r += d[i] * weight;
+        bin.g += d[i + 1] * weight;
+        bin.b += d[i + 2] * weight;
+      }
+      const best = bins.filter((b) => b.weight > 3).sort((a, b) => b.weight - a.weight).slice(0, 3)
+        .map((b) => [b.r / b.weight, b.g / b.weight, b.b / b.weight]);
+      if (!best.length) return ['#3d4560', '#737d99', '#b4bbcd']; // grey cover
+      // Fewer than three hues: add shades of the first one.
+      for (const k of [0.62, 1.35]) {
+        if (best.length < 3) best.push(best[0].map((v) => Math.min(255, v * k)));
+      }
+      return best.map((c3) => `rgb(${c3.map(Math.round).join(',')})`);
+    } catch (e) {
+      return DEFAULT_STRIPES;
+    }
+  }
+
+  function cut(text, width) {
+    if (ctx.measureText(text).width <= width) return text;
+    const chars = Array.from(text);
+    let low = 0, high = chars.length;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (ctx.measureText(chars.slice(0, mid).join('') + '\u2026').width <= width) low = mid;
+      else high = mid - 1;
+    }
+    return chars.slice(0, low).join('').trimEnd() + '\u2026';
+  }
+
+  let shown = { title: '', artist: '', elapsed: '', duration: '', image: null, stripes: DEFAULT_STRIPES };
+  let painted = '';
+  function paint() {
+    const signature = JSON.stringify([shown.title, shown.artist, shown.elapsed, shown.duration,
+      shown.image ? shown.image.src : '', shown.stripes]);
+    if (signature === painted) return;
+    painted = signature;
+    const width = labelCanvas.width, height = labelCanvas.height;
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, width, height);
+
+    // Stripes run behind the window.
+    shown.stripes.forEach((color, i) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 228 + i * 66, width, 56);
+    });
+
+    // Cover.
+    const cx = 26, cy = 22, size = 160;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, size, size, 14);
+    ctx.clip();
+    if (shown.image) {
+      const im = shown.image;
+      const side = Math.min(im.naturalWidth, im.naturalHeight) || 0;
+      if (side) ctx.drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) / 2, side, side, cx, cy, size, size);
+      else ctx.drawImage(im, cx, cy, size, size);
+    } else {
+      ctx.fillStyle = '#2b3042';
+      ctx.fillRect(cx, cy, size, size);
+      ctx.fillStyle = PAPER;
+      ctx.strokeStyle = PAPER;
+      ctx.lineWidth = 9;
+      for (const [x, y] of [[cx + 52, cy + 114], [cx + 104, cy + 102]]) {
+        ctx.beginPath();
+        ctx.ellipse(x, y, 19, 15, -0.35, 0, TAU);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cx + 67, cy + 112);
+      ctx.lineTo(cx + 67, cy + 54);
+      ctx.lineTo(cx + 119, cy + 42);
+      ctx.lineTo(cx + 119, cy + 100);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(23,26,36,.5)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, size, size, 14);
+    ctx.stroke();
+
+    // Title and artist, on ruled lines.
+    const x = 214, room = width - x - 30;
+    ctx.fillStyle = 'rgba(23,26,36,.25)';
+    if (shown.artist) ctx.fillRect(x, 112, room, 3);
+    ctx.fillRect(x, 180, room, 3);
+    ctx.fillStyle = INK;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    let titleSize = 70;
+    ctx.font = font(700, titleSize);
+    while (titleSize > 58 && ctx.measureText(shown.title).width > room) ctx.font = font(700, --titleSize);
+    const single = !shown.artist;
+    ctx.fillText(cut(shown.title, room), x, single ? 128 : 92);
+    if (!single) {
+      ctx.font = font(600, 52);
+      ctx.fillStyle = '#343a4d';
+      ctx.fillText(cut(shown.artist, room), x, 164);
+    }
+
+    // Times and side mark.
+    ctx.fillStyle = INK;
+    ctx.font = font(700, 56);
+    ctx.textBaseline = 'middle';
+    const base = height - 46;
+    ctx.fillText(shown.elapsed, 44, base);
+    ctx.textAlign = 'right';
+    ctx.fillText(shown.duration, width - 44, base);
+    ctx.textAlign = 'center';
+    ctx.font = font(700, 34);
+    ctx.fillStyle = '#4a5064';
+    ctx.letterSpacing = '8px';
+    ctx.fillText('SIDE A \u00b7 STEREO', width / 2 + 4, base);
+    ctx.letterSpacing = '0px';
+    labelTexture.needsUpdate = true;
+  }
+
+  // --- State ---------------------------------------------------------------
+  let playing = false;
+  let started = false;
+  let songKey = null;
+  let next = shown;           // what the label must show
+  let progress = 0.5, progressTarget = 0.5;
+  let flip = 0;               // 0 = resting, otherwise 0..1
+  let swapped = true;
+  let again = false;
+  let clockTime = 0;
+  let energy = 0, kick = 0, beat = 0;
+  let coverSource = '', coverImage = null, coverStripes = DEFAULT_STRIPES;
+  let loop = null;
+  const wake = () => { if (loop) loop.wake(); };
+
+  function loadCover(source) {
+    if (source === coverSource) return;
+    coverSource = source;
+    coverImage = null;
+    coverStripes = DEFAULT_STRIPES;
+    if (!source) return;
+    const image = new Image();
+    image.onload = () => {
+      if (source !== coverSource) return;
+      coverImage = image;
+      coverStripes = paletteOf(image);
+      next = { ...next, image: coverImage, stripes: coverStripes };
+      if (swapped) shown = next;
+      wake();
+    };
+    image.src = source;
+  }
+
+  savepoint.on('song', (song) => {
+    const id = JSON.stringify([song.title, song.artist, song.album]);
+    const changed = id !== songKey;
+    const first = songKey === null;
+    songKey = id;
+    playing = !!song.playing;
+    loadCover(song.hasCover && song.cover ? String(song.cover) : '');
+    progressTarget = song.hasTime ? Math.min(1, Math.max(0, Number(song.progress) || 0)) : 0.5;
+    next = {
+      title: String(song.title || ''), artist: String(song.artist || ''),
+      elapsed: String(song.elapsed || ''),
+      duration: song.hasTime ? String(song.duration || '') : '--:--',
+      image: coverImage, stripes: coverStripes,
+    };
+    if (changed && !first) {
+      if (!flip) { flip = 1e-6; swapped = false; }
+      else if (swapped) again = true;
+    }
+    if (first) progress = progressTarget;
+    if (swapped) shown = next;
+    wake();
+  });
+
+  savepoint.on('sound', (sound) => {
+    const b = playing ? Number(sound.beat) || 0 : 0;
+    if (b - beat > 0.35) kick = 1;
+    beat = b;
+    energy = playing ? Number(sound.bass) || 0 : 0;
+  }, { fps: 20 });
+
+  // --- Frame ---------------------------------------------------------------
+  const TAPE_SPEED = 3.0;
+  const radiusOf = (part) => Math.sqrt(EMPTY * EMPTY + part * (FULL * FULL - EMPTY * EMPTY));
+  let swayAmount = 0;
+
+  function draw(dt) {
+    if (flip) {
+      flip = Math.min(1, flip + dt / 1.0);
+      if (!swapped && flip >= 0.5) {
+        swapped = true;
+        shown = next;
+        progress = progressTarget;
+      }
+      if (flip === 1) {
+        flip = 0;
+        if (again) { again = false; flip = 1e-6; swapped = false; }
+      }
+    }
+    if (swapped) {
+      progress += (progressTarget - progress) * Math.min(1, dt * 8);
+      if (Math.abs(progressTarget - progress) < 0.001) progress = progressTarget;
+    }
+
+    left.radius = radiusOf(1 - progress);
+    right.radius = radiusOf(progress);
+    if (playing) {
+      left.hub.rotation.z = (left.hub.rotation.z + dt * TAPE_SPEED / left.radius) % TAU;
+      right.hub.rotation.z = (right.hub.rotation.z + dt * TAPE_SPEED / right.radius) % TAU;
+      left.face.rotation.z = left.hub.rotation.z;
+      right.face.rotation.z = right.hub.rotation.z;
+    }
+    stretch(runLeft, -HUB_X - left.radius * 0.93, HUB_Y - left.radius * 0.36, -ROLL_X - ROLL_R, ROLL_Y);
+    stretch(runRight, HUB_X + right.radius * 0.93, HUB_Y - right.radius * 0.36, ROLL_X + ROLL_R, ROLL_Y);
+
+    clockTime += dt;
+    kick *= Math.exp(-dt * 7);
+    const wanted = playing ? 0.35 + 0.65 * energy : 0;
+    swayAmount += (wanted - swayAmount) * Math.min(1, dt * 4);
+    if (!playing && swayAmount < 0.004) swayAmount = 0;
+    if (kick < 0.004) kick = 0;
+    tilt.rotation.set(
+      -0.13 + Math.sin(clockTime * 1.7) * 0.012 * swayAmount - kick * 0.012,
+      -0.17 + Math.sin(clockTime * 1.1) * 0.022 * swayAmount,
+      Math.sin(clockTime * 2.3) * 0.004 * swayAmount);
+    tilt.scale.setScalar(0.99 + kick * 0.006);
+
+    const eased = flip < 0.5 ? 4 * flip ** 3 : 1 - (-2 * flip + 2) ** 3 / 2;
+    const angle = eased * TAU;
+    flipper.rotation.x = angle;
+    flipper.scale.setScalar(1 - 0.11 * Math.abs(Math.sin(angle / 2)));
+    labelMaterial.color.setScalar(0.45 + 0.55 * Math.max(0, Math.cos(angle)));
+    shadow.scale.y = 0.3 + 0.7 * Math.abs(Math.cos(angle));
+
+    paint();
+    renderer.render(scene, camera);
+    return playing || flip !== 0 || progress !== progressTarget || swayAmount > 0 || kick > 0;
+  }
+
+  // --- Size, zoom and start ------------------------------------------------
+  function resize() {
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(W, H, false);
+    wake();
+  }
+  function watchRatio() {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+      .addEventListener('change', () => { resize(); watchRatio(); }, { once: true });
+  }
+  resize();
+  watchRatio();
+  addEventListener('resize', resize);
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    // After three.js has rebuilt its own state.
+    queueMicrotask(() => { buildEnvironment(); wake(); });
+  });
+  loop = savepoint.animate(draw, { fps: 30 });
+})();
+</script>
+</body>
+</html>

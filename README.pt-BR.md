@@ -116,6 +116,34 @@ qualquer lugar, ajuste a opacidade ou ative o clique através dela.
 | --- | --- |
 | <img src="docs/screenshots/overlay-save-point.png" width="360" alt="skin save-point: cartão azul-escuro com a capa, um rótulo NOW PLAYING amarelo, título, artista e uma barra de progresso com os tempos"> | <img src="docs/screenshots/overlay-minimal.png" width="320" alt="skin minimal: pílula escura com uma capa redonda e o título e o artista em uma linha"> |
 
+### Skins 3D (opcional)
+
+Ative **Skins HTML e 3D** em **Configurações > Overlay na área de trabalho >
+Configurar** para ter mais três, modeladas em 3D e que se movem com a música.
+Grátis, como todo o resto:
+
+<p align="center">
+  <img src="docs/screenshots/overlay-floppy-3d.webp" width="460" alt="Skin floppy-3d, gravada: a cada música nova o disquete 3D sai do drive, gira para mostrar a capa nova e volta a entrar"><br>
+  <code>floppy-3d</code>: o disquete sai e volta a entrar a cada música nova.
+</p>
+
+| `vinyl-3d` | `cassette-3d` |
+| --- | --- |
+| <img src="docs/screenshots/overlay-vinyl-3d.png" width="280" alt="skin vinyl-3d: um disco de vinil 3D com a capa no rótulo e o braço, ao lado de um cartão escuro com título, artista e progresso"> | <img src="docs/screenshots/overlay-cassette-3d.png" width="240" alt="skin cassette-3d: uma fita cassete 3D com o título e o artista na etiqueta de papel e a fita que avança com a música"> |
+
+Elas vêm desligadas, e assim não gastam nada. Com uma na área de trabalho,
+usam de 100 a 150 MB a mais de memória e um pouco da placa de vídeo. Precisam
+do Windows com o **WebView2**, um componente gratuito da Microsoft que o
+Windows 11 e o Windows 10 atualizado já têm; sem ele, o resto do app funciona
+igual e as Configurações têm um botão para obtê-lo. Toda skin, sua ou
+importada, é limitada a 60 quadros por segundo, por mais rápida que seja a tela.
+
+Você também pode criar as suas com HTML, CSS e Three.js: solte um arquivo
+`.html` na pasta de overlays (a imagem das Configurações é criada sozinha) ou copie uma das pastas
+e edite o `overlay.html` dela. Uma skin não pode acessar a internet nem seus
+outros arquivos. O `AGENTS.md` lista os dados que ela recebe e todos os
+limites.
+
 ### Crie sua própria skin
 
 Abra `%APPDATA%\SavePoint\overlays`, copie a pasta `save-point` ou `minimal`
@@ -126,6 +154,14 @@ nessa pasta tem as regras, para você ou para um agente de IA. Se uma skin tiver
 um erro, o app mostra a linha, e enquanto isso o overlay mantém a skin
 padrão. Compartilhe a pasta da sua skin no
 [Discord](https://discord.gg/Vw9HrA229u), ou encontre mais lá.
+
+### Importar, excluir e compartilhar
+
+Em **Configurações > Overlay na área de trabalho > Configurar**, **Importar**
+adiciona skins de um `.zip`, um `.html` ou um `overlay.slint`. Para adicionar uma
+pasta inteira, cole-a com **Abrir pasta** e clique em **Recarregar**. Nada do que você já tem é substituído.
+**Excluir** envia a skin escolhida para a Lixeira; as que vêm com o app não
+podem ser excluídas.
 
 ## Recursos
 

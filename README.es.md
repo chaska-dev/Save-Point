@@ -114,6 +114,34 @@ o haz que los clics la atraviesen.
 | --- | --- |
 | <img src="docs/screenshots/overlay-save-point.png" width="360" alt="Skin save-point: tarjeta azul oscuro con la portada, un rótulo amarillo NOW PLAYING, título, artista y una barra de progreso con tiempos"> | <img src="docs/screenshots/overlay-minimal.png" width="320" alt="Skin minimal: píldora oscura con una portada redonda y el título y el artista en una línea"> |
 
+### Skins 3D (opcional)
+
+Activa **Skins HTML y 3D** en **Ajustes > Overlay en el escritorio >
+Configurar** para tener tres más, modeladas en 3D y que se mueven con la
+música. Gratis, como todo lo demás:
+
+<p align="center">
+  <img src="docs/screenshots/overlay-floppy-3d.webp" width="460" alt="Skin floppy-3d, grabada: con cada canción nueva el disquete 3D sale de la disquetera, se gira para mostrar la portada nueva y vuelve a entrar"><br>
+  <code>floppy-3d</code>: el disquete sale y vuelve a entrar con cada canción nueva.
+</p>
+
+| `vinyl-3d` | `cassette-3d` |
+| --- | --- |
+| <img src="docs/screenshots/overlay-vinyl-3d.png" width="280" alt="Skin vinyl-3d: un vinilo 3D con la portada en la etiqueta y su brazo, junto a una tarjeta oscura con título, artista y progreso"> | <img src="docs/screenshots/overlay-cassette-3d.png" width="240" alt="Skin cassette-3d: un casete 3D con el título y el artista en su etiqueta de papel y una cinta que avanza con la canción"> |
+
+Vienen apagadas, y así no gastan nada. Con una en el escritorio se usan de
+100 a 150 MB más de memoria y algo de la tarjeta gráfica. Necesitan Windows con
+**WebView2**, un componente gratuito de Microsoft que Windows 11 y los
+Windows 10 actualizados ya traen; sin él, el resto de la app funciona igual y
+Ajustes tiene un botón para obtenerlo. Toda skin, tuya o
+importada, se limita a 60 cuadros por segundo, por rápida que sea la pantalla.
+
+También puedes crear las tuyas con HTML, CSS y Three.js: suelta un archivo
+`.html` en la carpeta de overlays (la imagen de Ajustes se crea sola) o copia una de las
+carpetas y edita su `overlay.html`. Una skin no puede entrar a internet ni
+leer tus otros archivos. `AGENTS.md` explica los datos que recibe y todos los
+límites.
+
 ### Crea tu propia skin
 
 Abre `%APPDATA%\SavePoint\overlays`, copia la carpeta `save-point` o `minimal`
@@ -122,6 +150,13 @@ con un nombre nuevo y edita su `overlay.slint`. Luego pulsa **Recargar** en
 un agente de IA. Si una skin tiene un error, Ajustes muestra la línea y mientras
 tanto conserva la skin por defecto. Comparte la carpeta de tu skin en
 [Discord](https://discord.gg/Vw9HrA229u), o encuentra más ahí.
+
+### Importar, eliminar y compartir
+
+En **Ajustes > Overlay en el escritorio > Configurar**, **Importar** agrega
+skins desde un `.zip`, un `.html` o un `overlay.slint`. Para agregar una carpeta
+entera, pégala con **Abrir carpeta** y pulsa **Recargar**. Nunca reemplaza las que ya tienes. **Eliminar**
+manda la skin elegida a la Papelera; las que trae la app no se pueden eliminar.
 
 ## Características
 

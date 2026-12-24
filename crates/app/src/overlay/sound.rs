@@ -15,10 +15,73 @@ use slint_interpreter::{ComponentInstance, Value};
 use super::skins::GLOBAL;
 use crate::sound_hub::{self, Listener, SoundHub};
 
-/// Updates a second when the skin does not say.
-const DEFAULT_FPS: u32 = 24;
+/// Updates a second when the skin does not say, and the most it may ask.
+const DEFAULT_FPS: i32 = 24;
+pub const MAX_FPS: i32 = sound_hub::MAX_FPS as i32;
 /// Changes smaller than this are not sent (no redraw for nothing).
 const MIN_CHANGE: f32 = 0.004;
+
+/// What draws the statistics: a Slint skin or an HTML page.
+pub trait SoundTarget {
+    /// Updates a second it asked for; `None` when it does not use them.
+    fn wanted_fps(&self) -> Option<i32>;
+    /// Sends the values that changed.
+    fn send(&self, old: &SoundStats, next: &SoundStats);
+}
+
+impl SoundTarget for ComponentInstance {
+    fn wanted_fps(&self) -> Option<i32> {
+        if !matches!(
+            self.get_global_property(GLOBAL, "wants-sound"),
+            Ok(Value::Bool(true))
+        ) {
+            return None;
+        }
+        Some(match self.get_global_property(GLOBAL, "sound-fps") {
+            Ok(Value::Number(n)) if n.is_finite() => (n as i32).clamp(1, MAX_FPS),
+            _ => DEFAULT_FPS,
+        })
+    }
+
+    fn send(&self, old: &SoundStats, next: &SoundStats) {
+        let set = |name: &str, value: Value| {
+            if let Err(e) = self.set_global_property(GLOBAL, name, value) {
+                log::debug!("overlay property {name}: {e}");
+            }
+        };
+        for (name, value, old) in [
+            ("level", next.level, old.level),
+            ("bass", next.bass, old.bass),
+            ("mid", next.mid, old.mid),
+            ("treble", next.treble, old.treble),
+            ("beat", next.beat, old.beat),
+        ] {
+            if changed(old, value) {
+                set(name, Value::Number(f64::from(value)));
+            }
+        }
+        if bands_changed(old, next) {
+            let bands: Vec<Value> = next
+                .bands
+                .iter()
+                .map(|band| Value::Number(f64::from(*band)))
+                .collect();
+            set("bands", Value::Model(ModelRc::new(VecModel::from(bands))));
+        }
+    }
+}
+
+/// A value that reached 0 is always sent, so the skin settles.
+fn changed(old: f32, new: f32) -> bool {
+    (new - old).abs() >= MIN_CHANGE || (new == 0.0 && old != 0.0)
+}
+
+fn bands_changed(old: &SoundStats, next: &SoundStats) -> bool {
+    next.bands
+        .iter()
+        .zip(&old.bands)
+        .any(|(new, old)| changed(*old, *new))
+}
 
 pub struct SoundFeed {
     hub: Rc<SoundHub>,
@@ -39,33 +102,25 @@ impl SoundFeed {
     /// passes them to [`push`](Self::push).
     pub fn sync(
         &self,
-        instance: &ComponentInstance,
+        target: &dyn SoundTarget,
         active: bool,
         on_stats: impl Fn(&SoundStats) + 'static,
     ) {
-        let wants = matches!(
-            instance.get_global_property(GLOBAL, "wants-sound"),
-            Ok(Value::Bool(true))
-        );
-        if !(wants && active) {
-            self.stop(Some(instance));
+        let Some(fps) = target.wanted_fps().filter(|_| active) else {
+            self.stop(Some(target));
             return;
-        }
-        let fps = match instance.get_global_property(GLOBAL, "sound-fps") {
-            // Saturating float-to-int cast, then the hub's own limits.
-            Ok(Value::Number(n)) if n.is_finite() => (n.max(1.0) as u32).min(sound_hub::MAX_FPS),
-            _ => DEFAULT_FPS,
         };
-        self.hub.listen(Listener::Overlay, fps, on_stats);
+        self.hub
+            .listen(Listener::Overlay, fps.unsigned_abs(), on_stats);
     }
 
     /// Stops the updates and, given the skin, sends it silence.
-    pub fn stop(&self, instance: Option<&ComponentInstance>) {
+    pub fn stop(&self, target: Option<&dyn SoundTarget>) {
         let was_on = self.hub.stop(Listener::Overlay);
-        if was_on && let Some(instance) = instance {
-            self.push(instance, SoundStats::default());
+        if was_on && let Some(target) = target {
+            self.push(target, SoundStats::default());
         }
-        if instance.is_none() {
+        if target.is_none() {
             *self.sent.borrow_mut() = SoundStats::default();
         }
     }
@@ -73,11 +128,7 @@ impl SoundFeed {
     /// A new skin starts from its sample values: replace them with
     /// silence before it is shown.
     pub fn start_skin(&self, instance: &ComponentInstance) {
-        let wants = matches!(
-            instance.get_global_property(GLOBAL, "wants-sound"),
-            Ok(Value::Bool(true))
-        );
-        if wants {
+        if instance.wanted_fps().is_some() {
             *self.sent.borrow_mut() = SoundStats {
                 level: 1.0,
                 bass: 1.0,
@@ -91,40 +142,21 @@ impl SoundFeed {
     }
 
     /// Sends the skin the values that changed.
-    pub fn push(&self, instance: &ComponentInstance, next: SoundStats) {
+    pub fn push(&self, target: &dyn SoundTarget, next: SoundStats) {
         let mut sent = self.sent.borrow_mut();
-        let set = |name: &str, value: Value| {
-            if let Err(e) = instance.set_global_property(GLOBAL, name, value) {
-                log::debug!("overlay property {name}: {e}");
-            }
-        };
-        // A value that reached 0 is always sent, so the skin settles.
-        let changed =
-            |old: f32, new: f32| (new - old).abs() >= MIN_CHANGE || (new == 0.0 && old != 0.0);
-        for (name, value, old) in [
-            ("level", next.level, sent.level),
-            ("bass", next.bass, sent.bass),
-            ("mid", next.mid, sent.mid),
-            ("treble", next.treble, sent.treble),
-            ("beat", next.beat, sent.beat),
-        ] {
-            if changed(old, value) {
-                set(name, Value::Number(f64::from(value)));
-            }
+        let same = [
+            (sent.level, next.level),
+            (sent.bass, next.bass),
+            (sent.mid, next.mid),
+            (sent.treble, next.treble),
+            (sent.beat, next.beat),
+        ]
+        .into_iter()
+        .all(|(old, new)| !changed(old, new));
+        if same && !bands_changed(&sent, &next) {
+            return;
         }
-        if next
-            .bands
-            .iter()
-            .zip(&sent.bands)
-            .any(|(new, old)| changed(*old, *new))
-        {
-            let bands: Vec<Value> = next
-                .bands
-                .iter()
-                .map(|band| Value::Number(f64::from(*band)))
-                .collect();
-            set("bands", Value::Model(ModelRc::new(VecModel::from(bands))));
-        }
+        target.send(&sent, &next);
         *sent = next;
     }
 }

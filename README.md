@@ -113,6 +113,32 @@ click-through.
 | --- | --- |
 | <img src="docs/screenshots/overlay-save-point.png" width="360" alt="save-point skin: dark blue card with the cover, a yellow NOW PLAYING label, title, artist and a progress bar with times"> | <img src="docs/screenshots/overlay-minimal.png" width="320" alt="minimal skin: dark pill with a round cover and the title and artist on one line"> |
 
+### 3D skins (optional)
+
+Turn on **HTML and 3D skins** in **Settings > Desktop overlay > Configure** to
+get three more, modelled in 3D and moving with the music. Free, like the rest:
+
+<p align="center">
+  <img src="docs/screenshots/overlay-floppy-3d.webp" width="460" alt="floppy-3d skin, recorded: on every new song the 3D floppy disk comes out of its drive, turns to show the new cover and goes back in"><br>
+  <code>floppy-3d</code>: the disk comes out and goes back in with every new song.
+</p>
+
+| `vinyl-3d` | `cassette-3d` |
+| --- | --- |
+| <img src="docs/screenshots/overlay-vinyl-3d.png" width="280" alt="vinyl-3d skin: a 3D record with the cover as its label and a tonearm, next to a dark card with title, artist and progress"> | <img src="docs/screenshots/overlay-cassette-3d.png" width="240" alt="cassette-3d skin: a 3D cassette with the title and artist on its paper label and tape that winds with the song"> |
+
+They are off by default, and then cost nothing. While one is on the desktop
+it uses 100 to 150 MB more memory and some of the graphics card. They need
+Windows with **WebView2**, a free Microsoft component that Windows 11 and
+up-to-date Windows 10 already have; without it the rest of the app works the
+same, and Settings has a button to get it. Every skin, yours or
+imported, is held to 60 frames a second, however fast the screen is.
+
+You can make these too, with HTML, CSS and Three.js: drop an `.html` file in
+the overlays folder (its picture for Settings is taken for you), or copy one of the folders
+and edit its `overlay.html`. A skin cannot reach the internet or your other
+files. `AGENTS.md` lists the data it gets and all the limits.
+
 ### Make your own skin
 
 Open `%APPDATA%\SavePoint\overlays`, copy the `save-point` or `minimal`
@@ -121,6 +147,13 @@ in **Settings > Desktop overlay > Configure** and pick it. `AGENTS.md` in that f
 or for an AI agent. If a skin has an error, Settings shows the line and
 keeps the default skin meanwhile. Share your skin folder on
 [Discord](https://discord.gg/Vw9HrA229u), or find more there.
+
+### Import, delete and share
+
+In **Settings > Desktop overlay > Configure**, **Import** adds skins from a
+`.zip`, a `.html` or an `overlay.slint`. To add a whole folder, paste it in with
+**Open folder** and press **Reload**. Nothing you already have is replaced. **Delete** sends the chosen
+skin to the Recycle Bin; the ones that come with the app cannot be deleted.
 
 ## Features
 

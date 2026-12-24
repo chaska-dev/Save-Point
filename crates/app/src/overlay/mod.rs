@@ -5,6 +5,12 @@
 //! Nothing here runs until the overlay is first shown, apart from the
 //! global shortcut thread, which sleeps in `GetMessage`.
 
+#[cfg(windows)]
+mod html;
+#[cfg(not(windows))]
+#[path = "html_none.rs"]
+mod html;
+mod import;
 mod native;
 mod preview;
 mod shortcut;
@@ -13,9 +19,9 @@ mod sound;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use music_core::Config;
 use music_core::config::{
@@ -26,18 +32,30 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, Vec
 use slint_interpreter::{ComponentDefinition, ComponentInstance, Value};
 
 use crate::format::format_time;
+use crate::i18n::{tr, trf};
 use crate::sound_hub::SoundHub;
 use crate::{AppWindow, OverlayCorner as UiCorner, OverlayState, PlayerState};
 
 use shortcut::Shortcut;
-use sound::SoundFeed;
+use sound::{SoundFeed, SoundTarget};
 
 /// Folder next to the config file that holds the skins.
 const OVERLAYS_DIR: &str = "overlays";
+/// Folder in the cache for the web engine's own files.
+const ENGINE_DIR: &str = "webview";
+/// Pictures of HTML skins, inside the cache folder.
+const PICTURES_DIR: &str = "skin-pictures";
+const UNFINISHED_PICTURE: &str = "unfinished.tmp";
+/// From a page being loaded to its picture: pages often fade in.
+const PICTURE_DELAY: Duration = Duration::from_millis(1500);
+/// Where to get WebView2 on a computer without it.
+const WEBVIEW_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/#download";
 /// How often the song data is copied to the overlay while it is shown.
 const FEED_INTERVAL: Duration = Duration::from_millis(250);
 /// Distance from the screen edges in a corner, in logical pixels.
 const CORNER_MARGIN: f32 = 16.0;
+/// Most frames a second a skin draws, however fast the screen is.
+const MAX_FRAMES: u32 = 60;
 /// Waits after the last move of a drag before saving the position.
 const SAVE_DELAY: Duration = Duration::from_millis(600);
 /// Delay before restoring a visible overlay at start-up, so the main
@@ -47,6 +65,30 @@ const STARTUP_DELAY: Duration = Duration::from_millis(400);
 const SETUP_ATTEMPTS: u32 = 40;
 const SETUP_RETRY: Duration = Duration::from_millis(25);
 
+/// Holds a skin to [`MAX_FRAMES`]: Slint draws animations at the screen's
+/// rate, four times as often on a 240 Hz one.
+#[derive(Default)]
+struct Pace {
+    due: Option<Instant>,
+}
+
+impl Pace {
+    /// Timers and screens are never exactly on time.
+    const SLACK: Duration = Duration::from_millis(1);
+
+    /// Whether a frame may be drawn now; counts it if so.
+    fn frame(&mut self, now: Instant) -> bool {
+        let interval = Duration::from_secs(1) / MAX_FRAMES;
+        let due = self.due.unwrap_or(now);
+        if now + Self::SLACK < due {
+            return false;
+        }
+        // Late by more than a frame: start over instead of catching up.
+        self.due = Some((due + interval).max(now));
+        true
+    }
+}
+
 pub struct Overlay {
     window: slint::Weak<AppWindow>,
     config: Rc<RefCell<Config>>,
@@ -54,6 +96,13 @@ pub struct Overlay {
     dir: PathBuf,
     /// The skin's window, created the first time the overlay is shown.
     instance: RefCell<Option<ComponentInstance>>,
+    /// Name of the HTML skin that goes in that window, if it is one.
+    html_skin: RefCell<Option<String>>,
+    /// Its page, once the native window exists.
+    page: RefCell<Option<html::Page>>,
+    engine_dir: PathBuf,
+    /// Pictures taken of pages that bring none, for Settings.
+    pictures: PathBuf,
     /// Its native handle once it exists (Windows).
     hwnd: Cell<*mut c_void>,
     shown: Cell<bool>,
@@ -84,6 +133,8 @@ struct Feed {
     cover: Image,
     has_cover: bool,
     progress: f32,
+    /// In seconds.
+    length: f32,
     has_time: bool,
     elapsed: String,
     duration: String,
@@ -97,6 +148,7 @@ impl Overlay {
         window: &AppWindow,
         config: Rc<RefCell<Config>>,
         config_file: PathBuf,
+        cache_dir: &Path,
         sound: Rc<SoundHub>,
     ) -> Rc<Self> {
         let dir = config_file
@@ -106,12 +158,21 @@ impl Overlay {
         if let Err(e) = skins::install(&dir) {
             log::warn!("cannot prepare the overlays folder: {e}");
         }
+        if config.borrow().overlay.html_skins
+            && let Err(e) = skins::install_html(&dir)
+        {
+            log::warn!("cannot prepare the HTML skins: {e}");
+        }
         let overlay = Rc::new(Self {
             window: window.as_weak(),
             config,
             config_file,
             dir,
             instance: RefCell::default(),
+            html_skin: RefCell::default(),
+            page: RefCell::default(),
+            engine_dir: cache_dir.join(ENGINE_DIR),
+            pictures: cache_dir.join(PICTURES_DIR),
             hwnd: Cell::new(std::ptr::null_mut()),
             shown: Cell::new(false),
             created: Cell::new(false),
@@ -147,6 +208,11 @@ impl Overlay {
         let overlay = &config.overlay;
         state.set_visible(overlay.visible);
         state.set_skin(overlay.skin.as_str().into());
+        state.set_html_skins(overlay.html_skins);
+        state.set_html_supported(cfg!(windows));
+        state.set_html_available(html::available());
+        state.set_skin_is_html(skins::is_html(&self.dir, &overlay.skin));
+        state.set_skin_bundled(skins::is_bundled(&overlay.skin));
         state.set_opacity(overlay.opacity);
         state.set_scale(overlay.scale);
         state.set_corner(ui_corner(overlay.corner));
@@ -158,7 +224,7 @@ impl Overlay {
     }
 
     fn refresh_skin_list(&self, window: &AppWindow) {
-        let names: Vec<SharedString> = skins::list(&self.dir)
+        let names: Vec<SharedString> = skins::list(&self.dir, self.html_on())
             .into_iter()
             .map(SharedString::from)
             .collect();
@@ -172,6 +238,8 @@ impl Overlay {
 
         state.on_set_visible(self.with(|o, on: bool| o.set_visible(on)));
         state.on_set_skin(self.with(|o, name: SharedString| o.set_skin(&name)));
+        state.on_set_html_skins(self.with(|o, on: bool| o.set_html_skins(on)));
+        state.on_get_webview(|| crate::update_bridge::open_url(WEBVIEW_URL));
         state.on_set_opacity(self.with(|o, value: f32| o.apply_opacity(value)));
         state.on_commit_opacity(self.with(|o, value: f32| {
             let value = value.clamp(MIN_OVERLAY_OPACITY, 1.0);
@@ -197,6 +265,8 @@ impl Overlay {
         state.on_clear_shortcut(self.with0(|o| o.set_shortcut(None)));
         state.on_open_folder(self.with0(|o| open_folder(&o.dir)));
         state.on_reload(self.with0(|o| o.reload()));
+        state.on_import_files(self.with0(|o| o.import_files()));
+        state.on_delete_skin(self.with0(|o| o.delete_skin()));
 
         let weak = self.self_weak.borrow().clone();
         state.on_record_shortcut(move |text, ctrl, alt, shift, win| {
@@ -286,8 +356,38 @@ impl Overlay {
 
     fn set_skin(&self, name: &str) {
         self.edit(|config| config.overlay.skin = name.to_owned());
-        self.state(|state| state.set_skin(name.into()));
+        self.state(|state| {
+            state.set_skin(name.into());
+            state.set_skin_is_html(skins::is_html(&self.dir, name));
+            state.set_skin_bundled(skins::is_bundled(name));
+            state.set_skin_error(SharedString::default());
+            state.set_notice(SharedString::default());
+        });
         self.rebuild();
+    }
+
+    /// HTML skins are on and this computer can show them.
+    fn html_on(&self) -> bool {
+        self.config.borrow().overlay.html_skins && html::available()
+    }
+
+    fn set_html_skins(&self, on: bool) {
+        // It may have been installed since the app started.
+        let available = html::available();
+        self.state(|state| state.set_html_available(available));
+        let on = on && available;
+        if on && let Err(e) = skins::install_html(&self.dir) {
+            log::warn!("cannot prepare the HTML skins: {e}");
+        }
+        self.edit(|config| config.overlay.html_skins = on);
+        self.state(|state| state.set_html_skins(on));
+        let skin = self.config.borrow().overlay.skin.clone();
+        if !on && skins::is_html(&self.dir, &skin) {
+            self.set_skin(skins::BUNDLED[0].0);
+        }
+        if let Some(window) = self.window.upgrade() {
+            self.refresh_skin_list(&window);
+        }
     }
 
     fn reload(&self) {
@@ -297,6 +397,84 @@ impl Overlay {
             state.set_revision(state.get_revision().wrapping_add(1));
         }
         self.rebuild();
+    }
+
+    fn dialog(&self, title: &'static str) -> rfd::FileDialog {
+        let dialog = rfd::FileDialog::new().set_title(tr(title));
+        match self.window.upgrade() {
+            Some(window) => dialog.set_parent(&window.window().window_handle()),
+            None => dialog,
+        }
+    }
+
+    fn import_files(&self) {
+        let files = self
+            .dialog("Import skins")
+            .add_filter(tr("Skins"), &["zip", "slint", "html"])
+            .pick_files();
+        self.import(&files.unwrap_or_default());
+    }
+
+    /// Adds the skins in `sources` and picks the first one that can be used.
+    fn import(&self, sources: &[PathBuf]) {
+        if sources.is_empty() {
+            return;
+        }
+        let mut names = Vec::new();
+        let mut problem = None;
+        for source in sources {
+            match import::import(source, &self.dir) {
+                Ok(added) => names.extend(added),
+                Err(e) => {
+                    log::warn!("cannot import {}: {e:?}", source.display());
+                    problem = Some(e.text());
+                }
+            }
+        }
+        if let Some(window) = self.window.upgrade() {
+            self.refresh_skin_list(&window);
+        }
+        let html_on = self.html_on();
+        let usable = names
+            .iter()
+            .find(|name| html_on || !skins::is_html(&self.dir, name));
+        if let Some(name) = usable {
+            self.set_skin(name);
+        }
+        let notice = match problem {
+            Some(problem) => problem,
+            None if usable.is_none() => {
+                tr("Imported. Turn on HTML and 3D skins to use it.").to_owned()
+            }
+            None => trf("Imported: {}", &[&names.join(", ")]),
+        };
+        self.state(|state| state.set_notice(notice.into()));
+    }
+
+    /// Sends the chosen skin to the Recycle Bin. The bundled ones stay: the
+    /// player would write them again.
+    fn delete_skin(&self) {
+        let name = self.config.borrow().overlay.skin.clone();
+        let folder = self.dir.join(&name);
+        if skins::is_bundled(&name) || !(folder.is_dir() || skins::is_loose(&self.dir, &name)) {
+            return;
+        }
+        // Not in use any more, so nothing holds its files.
+        self.set_skin(skins::BUNDLED[0].0);
+        let notice = match crate::overlay_files::recycle(&folder) {
+            Ok(()) => {
+                skins::forget_pictures(&self.pictures, &name);
+                trf("{} is in the Recycle Bin.", &[&name])
+            }
+            Err(e) => {
+                log::warn!("cannot delete {}: {e}", folder.display());
+                trf("Could not delete {}: {}", &[&name, &e])
+            }
+        };
+        if let Some(window) = self.window.upgrade() {
+            self.refresh_skin_list(&window);
+        }
+        self.state(|state| state.set_notice(notice.into()));
     }
 
     fn set_corner(&self, corner: UiCorner) {
@@ -403,6 +581,7 @@ impl Overlay {
         });
         let request = preview::Request {
             dir: self.dir.clone(),
+            pictures: self.pictures.clone(),
             skin: self.config.borrow().overlay.skin.clone(),
             scale: zoom * window.window().scale_factor(),
             song,
@@ -411,7 +590,10 @@ impl Overlay {
         let started = preview::start(request, move |outcome| {
             let _ = weak.upgrade_in_event_loop(move |window| {
                 let state = window.global::<OverlayState>();
-                state.set_skin_error(outcome.error.into());
+                // A page reports its errors while it runs, not here.
+                if !outcome.error.is_empty() || !state.get_skin_is_html() {
+                    state.set_skin_error(outcome.error.into());
+                }
                 if let Some(picture) = outcome.picture {
                     state.set_preview(Image::from_rgba8_premultiplied(picture.pixels));
                     state.set_preview_width(picture.width);
@@ -481,6 +663,10 @@ impl Overlay {
     /// pictures and timers. The next show compiles it again.
     fn release(&self) {
         self.sound.stop(None);
+        // The page goes before the window it lives in.
+        let page = self.page.borrow_mut().take();
+        drop(page);
+        *self.html_skin.borrow_mut() = None;
         // Taken out first so the borrow ends before the instance drops.
         let instance = self.instance.borrow_mut().take();
         if let Some(instance) = instance
@@ -506,7 +692,14 @@ impl Overlay {
     /// program when it has errors. Returns false if nothing could be built.
     fn build(&self) -> bool {
         let skin = self.config.borrow().overlay.skin.clone();
-        let definition = match skins::compile(&self.dir, &skin) {
+        let is_html = skins::is_html(&self.dir, &skin);
+        let compiled = if is_html && !self.html_on() {
+            Err(format!("{skin}: HTML skins are off or WebView2 is missing"))
+        } else {
+            skins::compile(&self.dir, &skin)
+        };
+        *self.html_skin.borrow_mut() = (is_html && compiled.is_ok()).then(|| skin.clone());
+        let definition = match compiled {
             Ok(definition) => {
                 self.state(|state| state.set_skin_error(SharedString::default()));
                 definition
@@ -545,28 +738,36 @@ impl Overlay {
             log::warn!("overlay drag unavailable: {e}");
         }
         let weak = self.self_weak.borrow().clone();
-        instance.window().on_winit_window_event(move |_, event| {
-            match event {
-                winit::event::WindowEvent::Moved(position) => {
-                    if let Some(overlay) = weak.upgrade() {
-                        overlay.moved(position.x, position.y);
+        let mut pace = Pace::default();
+        instance
+            .window()
+            .on_winit_window_event(move |window, event| {
+                match event {
+                    winit::event::WindowEvent::RedrawRequested if !pace.frame(Instant::now()) => {
+                        // Asked for again, so the last change is never lost.
+                        window.request_redraw();
+                        return EventResult::PreventDefault;
                     }
-                }
-                // The screen's scale changed (another monitor, new DPI):
-                // Slint takes it as is, then the chosen size goes back on.
-                winit::event::WindowEvent::ScaleFactorChanged { .. } => {
-                    let weak = weak.clone();
-                    Timer::single_shot(Duration::ZERO, move || {
+                    winit::event::WindowEvent::Moved(position) => {
                         if let Some(overlay) = weak.upgrade() {
-                            let scale = overlay.config.borrow().overlay.scale;
-                            overlay.apply_scale(scale);
+                            overlay.moved(position.x, position.y);
                         }
-                    });
+                    }
+                    // The screen's scale changed (another monitor, new DPI):
+                    // Slint takes it as is, then the chosen size goes back on.
+                    winit::event::WindowEvent::ScaleFactorChanged { .. } => {
+                        let weak = weak.clone();
+                        Timer::single_shot(Duration::ZERO, move || {
+                            if let Some(overlay) = weak.upgrade() {
+                                let scale = overlay.config.borrow().overlay.scale;
+                                overlay.apply_scale(scale);
+                            }
+                        });
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
-            EventResult::Propagate
-        });
+                EventResult::Propagate
+            });
         self.sound.start_skin(&instance);
         *self.instance.borrow_mut() = Some(instance);
         let opacity = self.config.borrow().overlay.opacity;
@@ -604,6 +805,7 @@ impl Overlay {
             } else {
                 0.0
             },
+            length,
             has_time,
             elapsed: format_time(f64::from(position)),
             duration: format_time(f64::from(length)),
@@ -617,23 +819,188 @@ impl Overlay {
 
     /// Sound statistics run only for a skin that asks, while a song plays.
     fn sync_sound(&self, playing: bool) {
-        let instance = self.instance.borrow();
-        let Some(instance) = instance.as_ref() else {
-            return;
-        };
         let weak = self.self_weak.borrow().clone();
-        self.sound
-            .sync(instance, playing && self.shown.get(), move |stats| {
-                if let Some(overlay) = weak.upgrade()
-                    && let Some(instance) = overlay.instance.borrow().as_ref()
-                {
-                    overlay.sound.push(instance, *stats);
+        let active = playing && self.shown.get();
+        self.with_sound_target(|target| {
+            self.sound.sync(target, active, move |stats| {
+                if let Some(overlay) = weak.upgrade() {
+                    overlay.with_sound_target(|target| overlay.sound.push(target, *stats));
                 }
             });
+        });
+    }
+
+    /// The page of an HTML skin, or else the Slint skin.
+    fn with_sound_target(&self, action: impl FnOnce(&dyn SoundTarget)) {
+        if self.html_skin.borrow().is_some() {
+            if let Some(page) = self.page.borrow().as_ref() {
+                action(page);
+            }
+        } else if let Some(instance) = self.instance.borrow().as_ref() {
+            action(instance);
+        }
+    }
+
+    /// Starts the HTML skin inside the overlay's window, which exists by
+    /// now. The song follows once the page says it is ready.
+    fn open_page(&self) {
+        let Some(skin) = self.html_skin.borrow().clone() else {
+            return;
+        };
+        let opened = {
+            let instance = self.instance.borrow();
+            let Some(instance) = instance.as_ref() else {
+                return;
+            };
+            let weak = self.self_weak.borrow().clone();
+            html::Page::open(
+                instance.window(),
+                &self.dir,
+                &skin,
+                self.engine_dir.clone(),
+                move |message| {
+                    // Out of the engine's own call first.
+                    let weak = weak.clone();
+                    Timer::single_shot(Duration::ZERO, move || {
+                        if let Some(overlay) = weak.upgrade() {
+                            overlay.page_message(message);
+                        }
+                    });
+                },
+            )
+        };
+        match opened {
+            Ok(page) => {
+                let (scale, opacity) = {
+                    let overlay = &self.config.borrow().overlay;
+                    (overlay.scale, overlay.opacity)
+                };
+                page.set_scale(scale);
+                // A picture is taken of the page as it is, then it fades.
+                if self.missing_picture().is_none() {
+                    page.set_opacity(opacity);
+                }
+                page.set_shown(self.shown.get());
+                *self.page.borrow_mut() = Some(page);
+            }
+            Err(e) => {
+                log::warn!("cannot open the overlay page {skin}: {e}");
+                self.state(|state| state.set_skin_error(e.as_str().into()));
+            }
+        }
+    }
+
+    /// Where a picture of the page on the desktop should go, when Settings
+    /// has none to show for it.
+    fn missing_picture(&self) -> Option<PathBuf> {
+        let skin = self.html_skin.borrow().clone()?;
+        let file = skins::taken_picture(&self.dir, &self.pictures, &skin)?;
+        (!file.exists()).then_some(file)
+    }
+
+    /// Takes that picture once the page has had time to settle.
+    fn take_picture_soon(&self) {
+        if self.missing_picture().is_none() {
+            return;
+        }
+        let weak = self.self_weak.borrow().clone();
+        Timer::single_shot(PICTURE_DELAY, move || {
+            if let Some(overlay) = weak.upgrade()
+                && !overlay.take_picture()
+            {
+                let opacity = overlay.config.borrow().overlay.opacity;
+                overlay.apply_opacity(opacity);
+            }
+        });
+    }
+
+    /// Returns whether one is on its way; the opacity comes back after it.
+    fn take_picture(&self) -> bool {
+        let (Some(file), Some(skin)) = (self.missing_picture(), self.html_skin.borrow().clone())
+        else {
+            return false;
+        };
+        let page = self.page.borrow();
+        // A hidden page draws nothing.
+        let Some(page) = page.as_ref().filter(|_| self.shown.get()) else {
+            return false;
+        };
+        skins::forget_pictures(&self.pictures, &skin);
+        if let Err(e) = std::fs::create_dir_all(&self.pictures) {
+            log::debug!("cannot keep pictures of skins: {e}");
+            return false;
+        }
+        // Whole or not at all: it gets its name once it is complete.
+        let unfinished = self.pictures.join(UNFINISHED_PICTURE);
+        let weak = self.self_weak.borrow().clone();
+        page.take_picture(&unfinished.clone(), move |taken| {
+            // Out of the engine's own call first.
+            Timer::single_shot(Duration::ZERO, move || {
+                if taken && let Err(e) = std::fs::rename(&unfinished, &file) {
+                    log::debug!("cannot keep the picture of a skin: {e}");
+                }
+                if let Some(overlay) = weak.upgrade() {
+                    let opacity = overlay.config.borrow().overlay.opacity;
+                    overlay.apply_opacity(opacity);
+                    overlay.state(|state| {
+                        state.set_revision(state.get_revision().wrapping_add(1));
+                    });
+                }
+            });
+        })
+    }
+
+    fn page_message(&self, message: html::Message) {
+        match message {
+            html::Message::Loaded => {
+                // Set before it loaded, the opacity did not reach the page.
+                if self.missing_picture().is_none() {
+                    let opacity = self.config.borrow().overlay.opacity;
+                    self.apply_opacity(opacity);
+                }
+                self.take_picture_soon();
+            }
+            html::Message::Ready => {
+                if let Some(page) = self.page.borrow().as_ref() {
+                    page.set_ready();
+                }
+                if self.missing_picture().is_none() {
+                    let opacity = self.config.borrow().overlay.opacity;
+                    self.apply_opacity(opacity);
+                }
+                *self.last.borrow_mut() = Feed::default();
+                self.tick();
+            }
+            html::Message::Drag => self.drag(),
+            html::Message::Sound(fps) => {
+                if let Some(page) = self.page.borrow().as_ref() {
+                    page.set_sound_fps(fps);
+                }
+            }
+            html::Message::Error(error) => {
+                log::warn!("overlay page: {error}");
+                self.state(|state| state.set_skin_error(error.as_str().into()));
+            }
+        }
     }
 
     fn push(&self, next: Feed) {
         let mut last = self.last.borrow_mut();
+        if self.html_skin.borrow().is_some() {
+            if let Some(page) = self.page.borrow().as_ref()
+                && next != *last
+            {
+                if last.title.is_empty()
+                    || next.cover != last.cover
+                    || next.has_cover != last.has_cover
+                {
+                    page.set_cover(next.has_cover.then(|| next.cover.to_rgba8()).flatten());
+                }
+                page.send_song(&next);
+                *last = next;
+            }
+            return;
+        }
         let instance = self.instance.borrow();
         let Some(instance) = instance.as_ref() else {
             return;
@@ -707,6 +1074,9 @@ impl Overlay {
             self.finish_setup(front, SETUP_ATTEMPTS);
             return;
         }
+        if let Some(page) = self.page.borrow().as_ref() {
+            page.set_shown(true);
+        }
         if cfg!(windows) {
             if !self.hwnd.get().is_null() {
                 native::set_shown(self.hwnd.get(), true);
@@ -739,6 +1109,7 @@ impl Overlay {
                     native::restore_foreground(front);
                     overlay.apply_click_through();
                     overlay.apply_saved_scale();
+                    overlay.open_page();
                 }
                 None if attempts_left > 0 && cfg!(windows) => {
                     overlay.finish_setup(front, attempts_left - 1);
@@ -756,6 +1127,9 @@ impl Overlay {
             return;
         }
         self.shown.set(false);
+        if let Some(page) = self.page.borrow().as_ref() {
+            page.set_shown(false);
+        }
         if cfg!(windows) {
             if !self.hwnd.get().is_null() {
                 native::set_shown(self.hwnd.get(), false);
@@ -778,6 +1152,9 @@ impl Overlay {
     fn apply_opacity(&self, value: f32) {
         let value = value.clamp(MIN_OVERLAY_OPACITY, 1.0);
         self.set_property("skin-opacity", Value::Number(f64::from(value)));
+        if let Some(page) = self.page.borrow().as_ref() {
+            page.set_opacity(value);
+        }
     }
 
     fn apply_click_through(&self) {
@@ -852,6 +1229,9 @@ impl Overlay {
                 size
             }
         };
+        if let Some(page) = self.page.borrow().as_ref() {
+            page.set_scale(value);
+        }
         self.place_sized(size);
     }
 
@@ -996,4 +1376,21 @@ fn native_handle(window: &slint::Window) -> Option<*mut c_void> {
 #[cfg(not(windows))]
 fn native_handle(_window: &slint::Window) -> Option<*mut c_void> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_screens_still_get_sixty_frames() {
+        for rate in [60_u32, 75, 144, 240] {
+            let start = Instant::now();
+            let mut pace = Pace::default();
+            let drawn = (0..rate * 10)
+                .filter(|tick| pace.frame(start + Duration::from_secs(1) / rate * *tick))
+                .count();
+            assert!((595..=602).contains(&drawn), "{rate} Hz: {drawn} in 10 s");
+        }
+    }
 }
