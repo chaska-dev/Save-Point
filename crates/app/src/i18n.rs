@@ -223,6 +223,7 @@ fn spanish(text: &str) -> Option<&'static str> {
         "This style drew nothing." => "Este estilo no dibujó nada.",
         "Could not take the picture: {}" => "No se pudo sacar la foto: {}",
         "Widgets restored." => "Widgets restaurados.",
+        "Cannot open port {}: {}" => "No se puede abrir el puerto {}: {}",
         "Done. {}." => "Listo. {}.",
         _ => return None,
     })
@@ -344,6 +345,7 @@ fn portuguese(text: &str) -> Option<&'static str> {
         "This style drew nothing." => "Este estilo não desenhou nada.",
         "Could not take the picture: {}" => "Não foi possível tirar a foto: {}",
         "Widgets restored." => "Widgets restaurados.",
+        "Cannot open port {}: {}" => "Não é possível abrir a porta {}: {}",
         "Done. {}." => "Pronto. {}.",
         _ => return None,
     })

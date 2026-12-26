@@ -20,9 +20,11 @@
 //! point at a fixed, known path.
 //!
 //! Every file is replaced atomically (temporary file + rename), so a reader
-//! never sees half a file. Nothing here starts threads or touches the
-//! network: the caller decides when to write.
+//! never sees half a file. The writer starts no threads and does not touch
+//! the network: the caller decides when to write. For OBS on another PC,
+//! [`server`] can serve the folder; it is off unless the user turns it on.
 
+pub mod server;
 pub mod shot;
 
 use std::fmt::Write as _;

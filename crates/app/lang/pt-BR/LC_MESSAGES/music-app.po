@@ -426,6 +426,33 @@ msgstr "Copiar caminho"
 msgid "Path copied. Paste it in OBS."
 msgstr "Caminho copiado. Cole no OBS."
 
+msgid "Copy address"
+msgstr "Copiar endereço"
+
+msgid "Address copied. Paste it in OBS on the other PC."
+msgstr "Endereço copiado. Cole no OBS do outro PC."
+
+msgid "Leave Local file unticked and paste the address in URL."
+msgstr "Deixe Arquivo local desmarcado e cole o endereço em URL."
+
+msgid "OBS on another PC"
+msgstr "OBS em outro PC"
+
+msgid "Gives you an address to paste in OBS on another PC of your home network, instead of a path. While it is on, that network can see the song and the overlays, and nothing else. If Windows asks, allow Save Point on private networks. Off, no port is open."
+msgstr "Dá um endereço para colar no OBS de outro PC da sua rede doméstica, em vez de um caminho. Enquanto está ativado, essa rede pode ver a música e os overlays, e nada mais. Se o Windows perguntar, permita o Save Point em redes privadas. Desligado, nenhuma porta fica aberta."
+
+msgid "This PC is in several networks. Pick the address that starts like the other PC's:"
+msgstr "Este PC está em várias redes. Escolha o endereço que começa como o do outro PC:"
+
+msgid "Show the address"
+msgstr "Mostrar o endereço"
+
+msgid "The address is hidden in case this is on stream. Click it to see it and to pick another network."
+msgstr "O endereço está oculto caso isto apareça na transmissão. Clique nele para vê-lo e para escolher outra rede."
+
+msgid "The address is hidden in case this is on stream. Click it to see it."
+msgstr "O endereço está oculto caso isto apareça na transmissão. Clique nele para vê-lo."
+
 msgid "Open folder"
 msgstr "Abrir pasta"
 

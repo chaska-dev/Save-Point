@@ -13,13 +13,24 @@ export global ObsState {
     in-out property <bool> shot-busy;
     // Why there is no picture, empty when there is one or it is on its way.
     in-out property <string> shot-error;
-    // Full path of that overlay, to paste into OBS.
+    // Full path of that overlay, to paste into OBS, or its address in the
+    // local network when OBS runs on another PC.
     in-out property <string> widget-path;
+    in-out property <bool> by-address;
+    // The same with the PC's address masked, shown until the user clicks it:
+    // Settings may be on stream.
+    in-out property <string> masked-path;
+    in-out property <bool> address-shown;
     // Layout of nowplaying.txt.
     in-out property <string> format;
     in-out property <bool> hide-when-paused;
     // Keep sound.json (sound statistics) up to date while a song plays.
     in-out property <bool> sound-data;
+    // Offer the overlays to OBS on another PC of the local network.
+    in-out property <bool> network;
+    // This PC's addresses, one for each network it is in, and the one in use.
+    in-out property <[string]> addresses;
+    in-out property <string> address;
     // Last write error, empty when everything works.
     in-out property <string> status;
     // Short confirmation after restoring the widgets.
@@ -42,5 +53,7 @@ export global ObsState {
     callback set-format(string);
     callback set-hide-when-paused(bool);
     callback set-sound-data(bool);
+    callback set-network(bool);
+    callback set-address(string);
     callback restore-widget();
 }

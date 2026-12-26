@@ -80,7 +80,11 @@ Muestra en tu stream la canción que estás escuchando. La app trae cuatro estil
   <img src="docs/screenshots/obs-settings.es.png" width="880" alt="Página Stream (OBS) en Ajustes: los estilos incluidos y los tuyos a la izquierda, una vista previa grande, la ruta para copiar y las opciones">
 </p>
 
-Sin servidor ni puertos: OBS lee archivos locales de la carpeta `obs` que está
+**¿OBS en otro PC?** Activa **OBS en otro PC** en la misma página, pulsa
+**Copiar dirección** y pégala en la **URL** de la fuente Navegador, con
+**Archivo local** sin marcar. Los dos PCs deben estar en la misma red.
+
+Si no, no hay servidor ni puertos: OBS lee archivos locales de la carpeta `obs` que está
 junto a `savepoint.exe`. Ahí también están `nowplaying.txt` y `cover.png` para
 fuentes simples de Texto e Imagen.
 
