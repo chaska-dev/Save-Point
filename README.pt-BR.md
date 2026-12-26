@@ -82,7 +82,11 @@ estilos:
   <img src="docs/screenshots/obs-settings.pt-BR.png" width="880" alt="Página Transmissão (OBS) nas Configurações: os estilos incluídos e os seus à esquerda, uma prévia grande, o caminho para copiar e as opções">
 </p>
 
-Sem servidor nem porta: o OBS lê arquivos locais da pasta `obs` ao lado do
+**OBS em outro PC?** Ative **OBS em outro PC** na mesma página, clique em
+**Copiar endereço** e cole na **URL** da fonte Navegador, com **Arquivo
+local** desmarcado. Os dois PCs precisam estar na mesma rede.
+
+Caso contrário, não há servidor nem porta: o OBS lê arquivos locais da pasta `obs` ao lado do
 `savepoint.exe`. Ela também tem `nowplaying.txt` e `cover.png` para fontes
 simples de texto e imagem.
 

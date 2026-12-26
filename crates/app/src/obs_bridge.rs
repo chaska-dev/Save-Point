@@ -12,6 +12,10 @@
 //! overlays that draw an equalizer. The timer is the shared [`SoundHub`];
 //! the writing happens on the same worker thread. Paused or stopped, one
 //! last write of silence, then nothing.
+//!
+//! With "OBS on another PC" on (off by default), [`server`] also offers the
+//! folder to the local network, and Settings shows an address instead of a
+//! path.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -22,6 +26,7 @@ use std::thread::JoinHandle;
 use music_core::Config;
 use music_core::audio::levels::SoundStats;
 use music_core::model::TrackInfo;
+use music_core::now_playing::server::{self, Server};
 use music_core::now_playing::shot::{self, ShotError};
 use music_core::now_playing::{self, NowPlaying, NowPlayingWriter, Timing, WIDGET_FILE};
 use music_core::playback::PlaybackState;
@@ -34,6 +39,8 @@ use crate::{AppWindow, ObsState, obs_import, overlay_files};
 /// How far (ms) the overlay's own clock may stray from the player before
 /// the files are rewritten: more means a seek, not timer jitter.
 const DRIFT_MS: i64 = 1500;
+/// Shown instead of this PC's address until the user clicks it.
+const MASKED_ADDRESS: &str = "•••.•••.•••.•••";
 /// `sound.json` writes a second while a song plays.
 const SOUND_FPS: u32 = 24;
 /// Failed `sound.json` writes in a row (a second's worth) before it is
@@ -180,6 +187,8 @@ pub struct ObsBridge {
     /// Folder used when the user did not pick one.
     default_folder: PathBuf,
     worker: RefCell<Option<Worker>>,
+    /// Offers the folder to OBS on another PC, when wanted.
+    server: RefCell<Option<Server>>,
     /// Current song, whatever the settings.
     track: RefCell<Option<NowPlaying>>,
     playing: Cell<bool>,
@@ -214,6 +223,7 @@ impl ObsBridge {
             config_path,
             default_folder: program_folder_default(data_dir),
             worker: RefCell::new(None),
+            server: RefCell::new(None),
             track: RefCell::new(None),
             playing: Cell::new(false),
             position: Cell::new((0.0, 0)),
@@ -258,6 +268,10 @@ impl ObsBridge {
         state.on_set_hide_when_paused(move |on| call(&w, |b| b.set_hide_when_paused(on)));
         let w = weak.clone();
         state.on_set_sound_data(move |on| call(&w, |b| b.set_sound_data(on)));
+        let w = weak.clone();
+        state.on_set_network(move |on| call(&w, |b| b.set_network(on)));
+        let w = weak.clone();
+        state.on_set_address(move |ip| call(&w, |b| b.set_address(ip.as_str())));
         let w = weak;
         state.on_restore_widget(move || call(&w, |b| b.restore_widget()));
 
@@ -322,6 +336,9 @@ impl ObsBridge {
         self.stop_sound();
         if let Some(worker) = self.worker.borrow_mut().take() {
             worker.stop();
+        }
+        if let Some(server) = self.server.borrow_mut().take() {
+            server.finish();
         }
     }
 
@@ -406,6 +423,7 @@ impl ObsBridge {
         worker.send(Job::InstallWidgets(false));
         worker.send(Job::SoundData(self.config.borrow().obs.sound_data));
         *self.worker.borrow_mut() = Some(worker);
+        self.sync_server();
         *self.sent.borrow_mut() = None;
         self.sent_timing.set(None);
         self.publish(false);
@@ -419,6 +437,43 @@ impl ObsBridge {
             worker.stop();
         }
         self.set_ui(|state| state.set_status("".into()));
+        self.sync_server();
+    }
+
+    /// Opens or closes the port for OBS on another PC, as the settings say.
+    fn sync_server(&self) {
+        // The old one goes first: it may serve another folder, and the port
+        // must be free.
+        drop(self.server.borrow_mut().take());
+        let (wanted, port) = {
+            let config = self.config.borrow();
+            (config.obs.network, config.obs.port)
+        };
+        if !wanted || self.worker.borrow().is_none() {
+            return;
+        }
+        match Server::start(self.folder(), port) {
+            Ok(server) => *self.server.borrow_mut() = Some(server),
+            Err(e) => {
+                log::warn!("cannot open port {port} for OBS: {e}");
+                self.set_ui(|state| {
+                    state.set_status(trf("Cannot open port {}: {}", &[&port, &e]).into());
+                });
+            }
+        }
+    }
+
+    /// Picks which of this PC's addresses is offered for OBS.
+    fn set_address(&self, address: &str) {
+        self.update_config(|config| config.obs.address = address.parse().ok());
+        self.show_settings();
+    }
+
+    fn set_network(&self, on: bool) {
+        self.update_config(|config| config.obs.network = on);
+        self.set_ui(|state| state.set_status("".into()));
+        self.sync_server();
+        self.show_settings();
     }
 
     fn set_enabled(&self, on: bool) {
@@ -661,6 +716,7 @@ impl ObsBridge {
         let folder = obs.resolved_folder(&self.default_folder);
         let (enabled, format, hide) = (obs.enabled, obs.format.clone(), obs.hide_when_paused);
         let sound = obs.sound_data;
+        let (network, picked) = (obs.network, obs.address);
         let chosen = obs.style.clone();
         drop(config);
         let own = now_playing::own_widgets(&folder);
@@ -672,11 +728,37 @@ impl ObsBridge {
         } else {
             WIDGET_FILE.to_owned()
         };
+        // What to paste into OBS: an address while the port is open, else a path.
+        let port = self.server.borrow().as_ref().map(Server::port);
+        let addresses = port.map(|_| server::local_addresses()).unwrap_or_default();
+        // One that is gone (another network, a new address) gives way to the
+        // default one.
+        let chosen = picked
+            .filter(|ip| addresses.contains(ip))
+            .or_else(|| addresses.first().copied());
+        let address = port
+            .zip(chosen)
+            .map(|(port, ip)| server::overlay_url(ip, port, &style));
+        let chosen: SharedString = chosen.map(|ip| ip.to_string()).unwrap_or_default().into();
+        let addresses: Vec<SharedString> =
+            addresses.iter().map(|ip| ip.to_string().into()).collect();
+        let by_address = address.is_some();
+        // Same port and file, without the numbers of the PC.
+        let masked_path = address
+            .as_deref()
+            .map(|address| address.replacen(chosen.as_str(), MASKED_ADDRESS, 1))
+            .unwrap_or_default();
+        let widget_path = address.unwrap_or_else(|| folder.join(&style).display().to_string());
         let own: Vec<SharedString> = own.into_iter().map(SharedString::from).collect();
         self.set_ui(|state| {
             state.set_enabled(enabled);
             state.set_folder(folder.display().to_string().into());
-            state.set_widget_path(folder.join(&style).display().to_string().into());
+            state.set_widget_path(widget_path.into());
+            state.set_by_address(by_address);
+            state.set_masked_path(masked_path.into());
+            state.set_network(network);
+            state.set_addresses(ModelRc::new(VecModel::from(addresses)));
+            state.set_address(chosen);
             state.set_style(style.into());
             state.set_own_styles(ModelRc::new(VecModel::from(own)));
             state.set_format(format.into());

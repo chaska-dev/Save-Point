@@ -3,6 +3,7 @@
 //! Loading is forgiving: missing fields take defaults, out-of-range values are
 //! clamped, and a broken file never stops the app from starting.
 
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -310,6 +311,13 @@ pub struct ObsConfig {
     /// for overlays that draw an equalizer. Off by default: it measures the
     /// sound and rewrites a small file many times a second.
     pub sound_data: bool,
+    /// Serve the folder to the local network, for OBS on another PC. Off by
+    /// default: no port is open.
+    pub network: bool,
+    /// Port used for that.
+    pub port: u16,
+    /// This PC's address the user picked, when it is in several networks.
+    pub address: Option<Ipv4Addr>,
     /// Overlay file whose path Settings shows, to paste into OBS.
     pub style: String,
 }
@@ -322,6 +330,9 @@ impl Default for ObsConfig {
             format: crate::now_playing::DEFAULT_FORMAT.to_owned(),
             hide_when_paused: false,
             sound_data: false,
+            network: false,
+            port: crate::now_playing::server::DEFAULT_PORT,
+            address: None,
             style: crate::now_playing::WIDGET_FILE.to_owned(),
         }
     }
@@ -437,6 +448,9 @@ impl Config {
         } else {
             format.chars().take(MAX_OBS_FORMAT_CHARS).collect()
         };
+        if self.obs.port == 0 {
+            self.obs.port = crate::now_playing::server::DEFAULT_PORT;
+        }
         // Unreadable colors fall back to the theme's own.
         for color in [&mut self.appearance.accent, &mut self.appearance.controls] {
             *color = color
@@ -556,11 +570,12 @@ mod tests {
         let config = Config::default();
         assert!(config.obs.enabled);
         assert!(!config.obs.sound_data);
+        assert!(!config.obs.network);
         assert_eq!(config.obs.format, crate::now_playing::DEFAULT_FORMAT);
         let default = Path::new("D:/Save Point/obs");
         assert_eq!(config.obs.resolved_folder(default), default);
 
-        let text = "[obs]\nenabled = true\nfolder = \"E:/Stream\"\nformat = \"   \"\n";
+        let text = "[obs]\nenabled = true\nfolder = \"E:/Stream\"\nformat = \"   \"\nport = 0\n";
         let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
         assert!(config.obs.enabled);
         assert_eq!(config.obs.format, crate::now_playing::DEFAULT_FORMAT);
@@ -568,6 +583,7 @@ mod tests {
             config.obs.resolved_folder(default),
             PathBuf::from("E:/Stream")
         );
+        assert_eq!(config.obs.port, crate::now_playing::server::DEFAULT_PORT);
 
         let long = "x".repeat(MAX_OBS_FORMAT_CHARS + 50);
         let text = format!("[obs]\nformat = \"{long}\"\n");

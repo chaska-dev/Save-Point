@@ -72,13 +72,17 @@ export component StreamPreview inherits Rectangle {
     }
 }
 
-// Path of the style in use; can be selected, or copied with `copy-path`.
+// Path of the style in use; can be selected, or copied with `copy-path`. An
+// address stays masked until it is clicked, but can be copied all the same.
 export component PathField inherits Rectangle {
+    property <bool> masked: ObsState.by-address && !ObsState.address-shown;
+
     public function copy-path() {
         input.select-all();
         input.copy();
         input.clear-selection();
-        ObsState.notice = @tr("Path copied. Paste it in OBS.");
+        ObsState.notice = ObsState.by-address ? @tr("Address copied. Paste it in OBS on the other PC.")
+            : @tr("Path copied. Paste it in OBS.");
     }
 
     height: Size.button-height;
@@ -99,7 +103,25 @@ export component PathField inherits Rectangle {
         color: Palette.text-secondary;
         selection-background-color: Palette.selection;
         single-line: true;
+        visible: !root.masked;
         accessible-label: @tr("Widget path");
+    }
+    if root.masked: Text {
+        x: Space.md;
+        width: parent.width - 2 * Space.md;
+        height: parent.height;
+        text: ObsState.masked-path;
+        vertical-alignment: center;
+        font-size: Typography.body;
+        color: Palette.text-secondary;
+        overflow: elide;
+        accessible-role: button;
+        accessible-label: @tr("Show the address");
+        accessible-action-default => { ObsState.address-shown = true; }
+    }
+    if root.masked: TouchArea {
+        mouse-cursor: pointer;
+        clicked => { ObsState.address-shown = true; }
     }
 }
 
@@ -217,11 +239,37 @@ component StyleStage inherits VerticalLayout {
     HorizontalLayout {
         spacing: Space.sm;
         path := PathField { horizontal-stretch: 1; }
+        if ObsState.by-address && ObsState.address-shown: TextButton {
+            text: @tr("Hide");
+            clicked => { ObsState.address-shown = false; }
+        }
         TextButton {
             primary: true;
             icon: Icons.copy;
-            text: @tr("Copy path");
+            text: ObsState.by-address ? @tr("Copy address") : @tr("Copy path");
             clicked => { path.copy-path(); }
+        }
+    }
+    if ObsState.by-address && !ObsState.address-shown: Text {
+        text: ObsState.addresses.length > 1
+            ? @tr("The address is hidden in case this is on stream. Click it to see it and to pick another network.")
+            : @tr("The address is hidden in case this is on stream. Click it to see it.");
+        font-size: Typography.caption;
+        color: Palette.text-secondary;
+        wrap: word-wrap;
+    }
+    if ObsState.by-address && ObsState.address-shown && ObsState.addresses.length > 1: VerticalLayout {
+        spacing: Space.xxs;
+        Text {
+            text: @tr("This PC is in several networks. Pick the address that starts like the other PC's:");
+            font-size: Typography.caption;
+            color: Palette.text-secondary;
+            wrap: word-wrap;
+        }
+        for address in ObsState.addresses: NameRow {
+            text: address;
+            chosen: ObsState.address == address;
+            clicked => { ObsState.set-address(address); }
         }
     }
     if ObsState.status != "": Text {
@@ -239,7 +287,8 @@ component StyleStage inherits VerticalLayout {
     VerticalLayout {
         spacing: Space.xs;
         Step { number: "1"; text: @tr("In OBS, under Sources, press + and pick Browser."); }
-        Step { number: "2"; text: @tr("Tick Local file and paste the path."); }
+        Step { number: "2"; text: ObsState.by-address ? @tr("Leave Local file unticked and paste the address in URL.")
+            : @tr("Tick Local file and paste the path."); }
         Step { number: "3"; text: @tr("Set the width to 600 and the height to 200."); }
     }
 }
@@ -264,6 +313,12 @@ component ObsOptions inherits VerticalLayout {
         help: @tr("For widgets that draw an equalizer from the music. While a song plays it measures the sound and writes sound.json 24 times a second: a little CPU, almost no RAM and no GPU. Paused, stopped or off, it uses nothing. Leave it off if your widget does not use it.");
         checked: ObsState.sound-data;
         toggled(value) => { ObsState.set-sound-data(value); }
+    }
+    ToggleRow {
+        name: @tr("OBS on another PC");
+        help: @tr("Gives you an address to paste in OBS on another PC of your home network, instead of a path. While it is on, that network can see the song and the overlays, and nothing else. If Windows asks, allow Save Point on private networks. Off, no port is open.");
+        checked: ObsState.network;
+        toggled(value) => { ObsState.set-network(value); }
     }
     SettingRow {
         name: @tr("Text");
@@ -302,7 +357,10 @@ export component ObsSettings inherits VerticalLayout {
     property <bool> beside: root.page-width >= Size.name-list-beside;
 
     alignment: start;
-    init => { ObsState.refresh-styles(); }
+    init => {
+        ObsState.address-shown = false;
+        ObsState.refresh-styles();
+    }
 
     if root.wide: HorizontalLayout {
         spacing: Space.xxl;
@@ -390,7 +448,7 @@ export component ObsSummary inherits HorizontalLayout {
             }
             TextButton {
                 icon: Icons.copy;
-                text: @tr("Copy path");
+                text: ObsState.by-address ? @tr("Copy address") : @tr("Copy path");
                 clicked => { path.copy-path(); }
             }
         }

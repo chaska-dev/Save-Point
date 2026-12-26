@@ -79,7 +79,11 @@ Show the song you are playing on your stream. Four styles come with the app:
   <img src="docs/screenshots/obs-settings.en.png" width="880" alt="Stream (OBS) page in Settings: the included styles and your own on the left, a large preview, the path to copy and the options">
 </p>
 
-No server or port: OBS reads local files from the `obs` folder next to
+**OBS on another PC?** Turn on **OBS on another PC** in the same page, press
+**Copy address** and paste it in the Browser source's **URL**, with **Local
+file** unticked. Both PCs must be on the same network.
+
+Otherwise there is no server or port: OBS reads local files from the `obs` folder next to
 `savepoint.exe`. It also has `nowplaying.txt` and `cover.png` for plain Text
 and Image sources.
 
