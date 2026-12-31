@@ -16,6 +16,7 @@ path = "src/main.rs"
 music-core.workspace = true
 thiserror.workspace = true
 log.workspace = true
+miniz_oxide.workspace = true
 
 # Software renderer only: the OpenGL (femtovg) renderer measured ~150 MB idle
 # RAM because of the GPU driver, versus ~27 MB for the software renderer,
@@ -73,6 +74,7 @@ windows-sys = { version = "0.59", features = [
 
 [build-dependencies]
 slint-build.workspace = true
+miniz_oxide.workspace = true
 
 # Embeds the icon and version info into savepoint.exe.
 [target.'cfg(windows)'.build-dependencies]

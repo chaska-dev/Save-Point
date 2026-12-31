@@ -55,6 +55,10 @@ raw-window-handle = "0.6"
 # Native file dialogs
 rfd = "0.18"
 
+# Unpacks the files HTML skins need, stored compressed in the program
+# (already in the tree through the PNG decoder).
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
 # Config / platform
 serde = { version = "1", features = ["derive"] }
 toml = "1"
@@ -63,6 +67,15 @@ dirs = "7"
 # Errors / diagnostics
 thiserror = "2"
 log = { version = "0.4", features = ["std"] }
+
+# Slint asks for the word dictionaries of Thai, Lao, Khmer, Burmese, Chinese
+# and Japanese: 3 MB of the program. This copy of parley_engine 0.12.0 leaves
+# them out. Those scripts still show; only where a long Thai, Lao, Khmer or
+# Burmese text wraps, and what a double click selects, is less exact. When
+# Slint moves to another parley, copy that version and rename the feature in
+# its src/analysis.rs the same way (cargo warns if this patch goes unused).
+[patch.crates-io]
+parley_engine = { path = "vendor/parley_engine" }
 
 [profile.release]
 # Optimize for size by default (keeps the binary under the 15 MB budget);

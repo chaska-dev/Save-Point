@@ -15,6 +15,26 @@ use std::pin::Pin;
 
 use slint_interpreter::{Compiler, ComponentDefinition, DiagnosticLevel};
 
+/// A text file stored compressed in the program (packed by `build.rs`), and
+/// unpacked only when an HTML skin asks for it.
+#[derive(Clone, Copy)]
+pub struct Packed(&'static [u8]);
+
+impl Packed {
+    pub fn unpack(self) -> Vec<u8> {
+        miniz_oxide::inflate::decompress_to_vec(self.0).unwrap_or_else(|e| {
+            log::error!("cannot unpack an embedded file: {e}");
+            Vec::new()
+        })
+    }
+}
+
+macro_rules! packed {
+    ($name:literal) => {
+        Packed(include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".z")))
+    };
+}
+
 /// The API every skin imports. Rewritten at each start.
 pub const API_FILE: &str = "savepoint.slint";
 /// The file a skin folder must hold.
@@ -26,9 +46,9 @@ const PICTURE_FILE: &str = "preview.png";
 pub const HTML_API_FILE: &str = "savepoint.js";
 pub const HTML_API: &str = include_str!("skins/html/savepoint.js");
 pub const LIB_DIR: &str = "lib";
-pub const LIB_FILES: &[(&str, &str)] = &[
-    ("three.js", include_str!("skins/html/three.js")),
-    ("three.LICENSE", include_str!("skins/html/three.LICENSE")),
+pub const LIB_FILES: &[(&str, Packed)] = &[
+    ("three.js", packed!("three.js")),
+    ("three.LICENSE", packed!("three.LICENSE")),
 ];
 /// Largest side an HTML skin may declare, in logical pixels.
 const MAX_HTML_SIDE: u32 = 2000;
@@ -56,20 +76,20 @@ pub const BUNDLED: &[(&str, &str)] = &[
 ];
 
 /// HTML skins shipped with the app: folder name, page and picture.
-const BUNDLED_HTML: &[(&str, &str, &[u8])] = &[
+const BUNDLED_HTML: &[(&str, Packed, &[u8])] = &[
     (
         "vinyl-3d",
-        include_str!("skins/html/vinyl-3d/overlay.html"),
+        packed!("vinyl-3d-overlay.html"),
         include_bytes!("skins/html/vinyl-3d/preview.png"),
     ),
     (
         "cassette-3d",
-        include_str!("skins/html/cassette-3d/overlay.html"),
+        packed!("cassette-3d-overlay.html"),
         include_bytes!("skins/html/cassette-3d/preview.png"),
     ),
     (
         "floppy-3d",
-        include_str!("skins/html/floppy-3d/overlay.html"),
+        packed!("floppy-3d-overlay.html"),
         include_bytes!("skins/html/floppy-3d/preview.png"),
     ),
 ];
@@ -79,16 +99,16 @@ const BUNDLED_HTML: &[(&str, &str, &[u8])] = &[
 pub fn install_html(dir: &Path) -> io::Result<()> {
     let lib = dir.join(LIB_DIR);
     std::fs::create_dir_all(&lib)?;
-    write_if_changed(&dir.join(HTML_API_FILE), HTML_API)?;
+    write_if_changed(&dir.join(HTML_API_FILE), HTML_API.as_bytes())?;
     for (name, text) in LIB_FILES {
-        write_if_changed(&lib.join(name), text)?;
+        write_if_changed(&lib.join(name), &text.unpack())?;
     }
     for (name, page, picture) in BUNDLED_HTML {
         let folder = dir.join(name);
         if !folder.join(HTML_FILE).exists() {
             std::fs::create_dir_all(&folder)?;
             std::fs::write(folder.join(PICTURE_FILE), picture)?;
-            std::fs::write(folder.join(HTML_FILE), page)?;
+            std::fs::write(folder.join(HTML_FILE), page.unpack())?;
         }
     }
     Ok(())
@@ -131,8 +151,8 @@ pub fn is_html(dir: &Path, name: &str) -> bool {
 /// is missing (deleting a bundled skin's folder restores it next start).
 pub fn install(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    write_if_changed(&dir.join(API_FILE), API)?;
-    write_if_changed(&dir.join(GUIDE_FILE), GUIDE)?;
+    write_if_changed(&dir.join(API_FILE), API.as_bytes())?;
+    write_if_changed(&dir.join(GUIDE_FILE), GUIDE.as_bytes())?;
     for (name, source) in BUNDLED {
         let folder = dir.join(name);
         let file = folder.join(SKIN_FILE);
@@ -166,8 +186,8 @@ fn is_outdated_copy(current: &str, source: &str) -> bool {
     kept.len() < current.lines().count() && kept.into_iter().eq(source.lines())
 }
 
-fn write_if_changed(path: &Path, text: &str) -> io::Result<()> {
-    if std::fs::read_to_string(path).is_ok_and(|current| current == text) {
+fn write_if_changed(path: &Path, text: &[u8]) -> io::Result<()> {
+    if std::fs::read(path).is_ok_and(|current| current == text) {
         return Ok(());
     }
     std::fs::write(path, text)
@@ -544,6 +564,18 @@ mod tests {
             ".body { width: 9px; height: 9px }",
         ] {
             assert_eq!(styled_size(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn packed_files_match_their_sources() {
+        let html = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/overlay/skins/html");
+        for (name, text) in LIB_FILES {
+            assert_eq!(text.unpack(), std::fs::read(html.join(name)).expect("read"));
+        }
+        for (name, page, _) in BUNDLED_HTML {
+            let source = html.join(name).join(HTML_FILE);
+            assert_eq!(page.unpack(), std::fs::read(source).expect("read"));
         }
     }
 
