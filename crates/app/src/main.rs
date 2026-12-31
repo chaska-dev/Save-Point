@@ -15,6 +15,7 @@ mod logging;
 mod media_controls;
 mod overlay;
 mod overlay_files;
+mod song_model;
 mod system;
 mod update_bridge;
 mod window_chrome;

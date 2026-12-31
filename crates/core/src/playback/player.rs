@@ -59,7 +59,7 @@ pub struct NowPlaying {
 /// Full queue contents, sent after structural edits.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueueSnapshot {
-    pub items: Vec<TrackInfo>,
+    pub items: Vec<Arc<TrackInfo>>,
     pub current: Option<usize>,
     pub shuffle: bool,
     pub repeat: RepeatMode,
@@ -807,7 +807,7 @@ impl Engine {
                 .or(item.track.duration_secs);
             Some(NowPlaying {
                 index,
-                track: item.track.clone(),
+                track: TrackInfo::clone(&item.track),
                 duration_secs,
             })
         });

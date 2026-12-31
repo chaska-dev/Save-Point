@@ -12,8 +12,9 @@ pub mod scanner;
 pub mod tags;
 pub mod watcher;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -51,15 +52,16 @@ pub struct TrackRecord {
     pub id: i64,
     pub path: PathBuf,
     pub title: String,
-    pub artist: String,
-    pub album: String,
-    pub album_artist: String,
+    /// Names many songs repeat are shared between the records of a list.
+    pub artist: Arc<str>,
+    pub album: Arc<str>,
+    pub album_artist: Arc<str>,
     pub track_no: Option<u32>,
     pub disc_no: Option<u32>,
     pub year: Option<i32>,
-    pub genre: String,
+    pub genre: Arc<str>,
     pub duration_ms: Option<u64>,
-    pub cover: Option<String>,
+    pub cover: Option<Arc<str>>,
     pub added_at: i64,
 }
 
@@ -248,10 +250,14 @@ impl Library {
         let mut statement = self.connection.prepare_cached(&format!(
             "SELECT {TRACK_COLUMNS} FROM tracks WHERE path = ?1"
         ))?;
+        let mut names = Names::default();
         let mut found = HashMap::new();
         for path in paths {
             let Some(text) = path.to_str() else { continue };
-            if let Some(record) = statement.query_row([text], track_from_row).optional()? {
+            if let Some(record) = statement
+                .query_row([text], |row| track_from_row(row, &mut names))
+                .optional()?
+            {
                 found.insert(path.clone(), record);
             }
         }
@@ -420,9 +426,7 @@ impl Library {
             params![id, name],
         )?;
         let stale = if updated == 0 { Some(name) } else { previous };
-        if let Some(stale) = stale {
-            let _ = std::fs::remove_file(self.cover_path(&stale));
-        }
+        self.remove_cover(stale);
         Ok(())
     }
 
@@ -433,10 +437,15 @@ impl Library {
             "UPDATE playlists SET custom_cover = NULL WHERE id = ?1",
             [id],
         )?;
-        if let Some(previous) = previous {
-            let _ = std::fs::remove_file(self.cover_path(&previous));
-        }
+        self.remove_cover(previous);
         Ok(())
+    }
+
+    /// Deletes a cover file nothing uses any more.
+    fn remove_cover(&self, name: Option<String>) {
+        if let Some(name) = name {
+            let _ = std::fs::remove_file(self.cover_path(&name));
+        }
     }
 
     fn custom_cover(&self, id: i64) -> Result<Option<String>, LibraryError> {
@@ -633,9 +642,7 @@ impl Library {
         let custom = self.custom_cover(id)?;
         self.connection
             .execute("DELETE FROM playlists WHERE id = ?1", [id])?;
-        if let Some(custom) = custom {
-            let _ = std::fs::remove_file(self.cover_path(&custom));
-        }
+        self.remove_cover(custom);
         Ok(())
     }
 
@@ -768,7 +775,8 @@ impl Library {
         params: P,
     ) -> Result<Vec<TrackRecord>, LibraryError> {
         let mut statement = self.connection.prepare_cached(sql)?;
-        let rows = statement.query_map(params, track_from_row)?;
+        let mut names = Names::default();
+        let rows = statement.query_map(params, |row| track_from_row(row, &mut names))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -802,20 +810,39 @@ impl Library {
     }
 }
 
-fn track_from_row(row: &Row<'_>) -> rusqlite::Result<TrackRecord> {
+/// Names read so far, so songs of one album or artist share theirs.
+#[derive(Default)]
+struct Names(HashSet<Arc<str>>);
+
+impl Names {
+    fn share(&mut self, name: &str) -> Arc<str> {
+        if let Some(known) = self.0.get(name) {
+            return known.clone();
+        }
+        let name: Arc<str> = name.into();
+        self.0.insert(name.clone());
+        name
+    }
+
+    fn column(&mut self, row: &Row<'_>, index: usize) -> rusqlite::Result<Arc<str>> {
+        Ok(self.share(row.get_ref(index)?.as_str()?))
+    }
+}
+
+fn track_from_row(row: &Row<'_>, names: &mut Names) -> rusqlite::Result<TrackRecord> {
     Ok(TrackRecord {
         id: row.get(0)?,
         path: PathBuf::from(row.get::<_, String>(1)?),
         title: row.get(2)?,
-        artist: row.get(3)?,
-        album: row.get(4)?,
-        album_artist: row.get(5)?,
+        artist: names.column(row, 3)?,
+        album: names.column(row, 4)?,
+        album_artist: names.column(row, 5)?,
         track_no: row.get(6)?,
         disc_no: row.get(7)?,
         year: row.get(8)?,
-        genre: row.get(9)?,
+        genre: names.column(row, 9)?,
         duration_ms: row.get::<_, Option<i64>>(10)?.map(|ms| ms.max(0) as u64),
-        cover: row.get(11)?,
+        cover: (row.get_ref(11)?.as_str_or_null()?).map(|cover| names.share(cover)),
         added_at: row.get(12)?,
     })
 }
@@ -1313,7 +1340,7 @@ pub(crate) mod tests {
         let record = &library.tracks().expect("tracks")[0];
         let info = library.track_info(record);
         assert_eq!(info.title, record.title);
-        assert_eq!(info.artist.as_deref(), Some(record.artist.as_str()));
+        assert_eq!(info.artist.as_deref(), Some(&*record.artist));
         assert_eq!(info.duration_secs, Some(1.0));
     }
 }
