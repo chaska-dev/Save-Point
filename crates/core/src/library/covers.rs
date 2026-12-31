@@ -155,15 +155,7 @@ pub fn load_thumbnail(path: &Path) -> Option<Thumbnail> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("music-core-tests")
-            .join(format!("covers-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("dir");
-        dir
-    }
+    use crate::test_util::temp_dir;
 
     fn png_bytes(width: u32, height: u32) -> Vec<u8> {
         let image = image::RgbImage::from_fn(width, height, |x, y| {
@@ -196,7 +188,7 @@ mod tests {
 
     #[test]
     fn thumbnail_is_square_and_loadable() {
-        let dir = temp_dir("thumb");
+        let dir = temp_dir("covers-thumb");
         let dest = dir.join("t.jpg");
         write_thumbnail(&png_bytes(640, 400), &dest).expect("write");
         let thumb = load_thumbnail(&dest).expect("load");
@@ -212,14 +204,14 @@ mod tests {
 
     #[test]
     fn garbage_cover_is_an_error() {
-        let dir = temp_dir("garbage");
+        let dir = temp_dir("covers-garbage");
         assert!(write_thumbnail(b"not an image", &dir.join("x.jpg")).is_err());
         assert!(load_thumbnail(&dir.join("missing.jpg")).is_none());
     }
 
     #[test]
     fn large_cover_comes_from_the_folder_and_is_never_enlarged() {
-        let dir = temp_dir("large");
+        let dir = temp_dir("covers-large");
         let song = dir.join("song.mp3");
         std::fs::write(&song, b"not really audio").expect("write song");
         assert!(load_large_cover(&song, 640).is_none());
@@ -236,7 +228,7 @@ mod tests {
 
     #[test]
     fn finds_folder_artwork() {
-        let dir = temp_dir("folder");
+        let dir = temp_dir("covers-folder");
         assert!(find_folder_image(&dir).is_none());
         std::fs::write(dir.join("Folder.JPG"), png_bytes(4, 4)).expect("write");
         assert!(find_folder_image(&dir).is_some());

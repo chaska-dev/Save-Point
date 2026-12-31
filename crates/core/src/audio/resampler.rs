@@ -135,21 +135,10 @@ impl StreamResampler {
             if available < needed {
                 break;
             }
-            let produced = {
-                let input = InterleavedSlice::new(&self.pending, PIPELINE_CHANNELS, pending_frames)
-                    .map_err(|e| AudioError::Resample(e.to_string()))?;
-                let capacity = self.scratch.len() / PIPELINE_CHANNELS;
-                let mut output =
-                    InterleavedSlice::new_mut(&mut self.scratch, PIPELINE_CHANNELS, capacity)
-                        .map_err(|e| AudioError::Resample(e.to_string()))?;
-                let mut indexing = Indexing::new();
-                indexing.input_offset = offset;
-                let (consumed, produced) = inner
-                    .process_into_buffer(&input, &mut output, Some(&indexing))
-                    .map_err(|e| AudioError::Resample(e.to_string()))?;
-                offset += consumed;
-                produced
-            };
+            let mut indexing = Indexing::new();
+            indexing.input_offset = offset;
+            let (consumed, produced) = convert(inner, &self.pending, &mut self.scratch, &indexing)?;
+            offset += consumed;
             Self::emit(
                 &self.scratch,
                 produced,
@@ -178,16 +167,9 @@ impl StreamResampler {
         let mut padded = vec![0.0; needed * PIPELINE_CHANNELS];
         let real = frames.min(needed) * PIPELINE_CHANNELS;
         padded[..real].copy_from_slice(&self.pending[..real]);
-        let input = InterleavedSlice::new(&padded, PIPELINE_CHANNELS, needed)
-            .map_err(|e| AudioError::Resample(e.to_string()))?;
-        let capacity = self.scratch.len() / PIPELINE_CHANNELS;
-        let mut output = InterleavedSlice::new_mut(&mut self.scratch, PIPELINE_CHANNELS, capacity)
-            .map_err(|e| AudioError::Resample(e.to_string()))?;
         let mut indexing = Indexing::new();
         indexing.partial_len = Some(frames.min(needed));
-        let (_, produced) = inner
-            .process_into_buffer(&input, &mut output, Some(&indexing))
-            .map_err(|e| AudioError::Resample(e.to_string()))?;
+        let (_, produced) = convert(inner, &padded, &mut self.scratch, &indexing)?;
         Self::emit(
             &self.scratch,
             produced,
@@ -211,6 +193,25 @@ impl StreamResampler {
         out.extend_from_slice(&scratch[skip * PIPELINE_CHANNELS..produced * PIPELINE_CHANNELS]);
         *total_out_frames += kept as u64;
     }
+}
+
+/// Converts one chunk of interleaved `input` into `output`; returns the
+/// frames read and written.
+fn convert(
+    inner: &mut Async<f32>,
+    input: &[f32],
+    output: &mut [f32],
+    indexing: &Indexing,
+) -> Result<(usize, usize), AudioError> {
+    let failed = |e: &dyn std::fmt::Display| AudioError::Resample(e.to_string());
+    let frames = input.len() / PIPELINE_CHANNELS;
+    let capacity = output.len() / PIPELINE_CHANNELS;
+    let input = InterleavedSlice::new(input, PIPELINE_CHANNELS, frames).map_err(|e| failed(&e))?;
+    let mut output =
+        InterleavedSlice::new_mut(output, PIPELINE_CHANNELS, capacity).map_err(|e| failed(&e))?;
+    inner
+        .process_into_buffer(&input, &mut output, Some(indexing))
+        .map_err(|e| failed(&e))
 }
 
 #[cfg(test)]

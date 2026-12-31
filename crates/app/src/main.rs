@@ -15,6 +15,7 @@ mod logging;
 mod media_controls;
 mod overlay;
 mod overlay_files;
+mod system;
 mod update_bridge;
 mod window_chrome;
 
@@ -164,9 +165,7 @@ fn run() -> Result<(), AppError> {
     let mut config = config.borrow_mut();
     if (config.playback.volume - volume).abs() > f32::EPSILON {
         config.playback.volume = volume;
-        if let Err(e) = config.save(&paths.config_file) {
-            log::warn!("cannot save config: {e}");
-        }
+        crate::system::save_config(&config, &paths.config_file);
     }
 
     log::info!("shutting down");
@@ -215,7 +214,7 @@ fn attach_media_controls_when_ready(
         let (Some(window), Some(bridge)) = (window_weak.upgrade(), bridge_weak.upgrade()) else {
             return;
         };
-        let handle = native_window_handle(&window);
+        let handle = system::native_handle(window.window());
         if handle.is_some() || !cfg!(windows) || attempts_left == 0 {
             bridge.attach_media_controls(handle);
         } else {
@@ -231,20 +230,4 @@ fn install_panic_logger() {
         log::error!("panic: {info}");
         default_hook(info);
     }));
-}
-
-/// The Win32 window handle, needed by the Windows media overlay.
-#[cfg(windows)]
-fn native_window_handle(window: &AppWindow) -> Option<*mut std::ffi::c_void> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let handle = window.window().window_handle();
-    match handle.window_handle().map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Win32(win32)) => Some(win32.hwnd.get() as *mut std::ffi::c_void),
-        _ => None,
-    }
-}
-
-#[cfg(not(windows))]
-fn native_window_handle(_window: &AppWindow) -> Option<*mut std::ffi::c_void> {
-    None
 }

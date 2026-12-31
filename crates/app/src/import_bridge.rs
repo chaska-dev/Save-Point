@@ -156,9 +156,7 @@ impl ImportBridge {
             return;
         };
         self.config.borrow_mut().import.folder = Some(folder);
-        if let Err(e) = self.config.borrow().save(&self.config_path) {
-            log::warn!("cannot save config: {e}");
-        }
+        crate::system::save_config(&self.config.borrow(), &self.config_path);
         self.show_folder();
     }
 

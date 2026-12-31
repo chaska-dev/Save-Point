@@ -15,6 +15,9 @@ pub mod paths;
 pub mod playback;
 pub mod update;
 
+#[cfg(test)]
+mod test_util;
+
 pub use config::Config;
 pub use error::{CoreError, Result};
 pub use paths::AppPaths;

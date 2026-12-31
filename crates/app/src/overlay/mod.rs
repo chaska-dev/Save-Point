@@ -35,6 +35,7 @@ use slint_interpreter::{ComponentDefinition, ComponentInstance, Value};
 
 use crate::format::format_time;
 use crate::i18n::{tr, trf};
+use crate::system;
 use crate::{AppWindow, OverlayCorner as UiCorner, OverlayState, PlayerState};
 
 use shortcut::Shortcut;
@@ -240,7 +241,7 @@ impl Overlay {
         state.on_set_visible(self.with(|o, on: bool| o.set_visible(on)));
         state.on_set_skin(self.with(|o, name: SharedString| o.set_skin(&name)));
         state.on_set_html_skins(self.with(|o, on: bool| o.set_html_skins(on)));
-        state.on_get_webview(|| crate::update_bridge::open_url(WEBVIEW_URL));
+        state.on_get_webview(|| system::open(WEBVIEW_URL));
         state.on_set_opacity(self.with(|o, value: f32| o.apply_opacity(value)));
         state.on_commit_opacity(self.with(|o, value: f32| {
             let value = value.clamp(MIN_OVERLAY_OPACITY, 1.0);
@@ -264,7 +265,7 @@ impl Overlay {
         });
         state.on_set_click_through(self.with(|o, on: bool| o.set_click_through(on)));
         state.on_clear_shortcut(self.with0(|o| o.set_shortcut(None)));
-        state.on_open_folder(self.with0(|o| open_folder(&o.dir)));
+        state.on_open_folder(self.with0(|o| system::open(&o.dir)));
         state.on_reload(self.with0(|o| o.reload()));
         state.on_import_files(self.with0(|o| o.import_files()));
         state.on_delete_skin(self.with0(|o| o.delete_skin()));
@@ -330,9 +331,7 @@ impl Overlay {
     fn edit(&self, change: impl FnOnce(&mut Config)) {
         let mut config = self.config.borrow_mut();
         change(&mut config);
-        if let Err(e) = config.save(&self.config_file) {
-            log::warn!("cannot save config: {e}");
-        }
+        system::save_config(&config, &self.config_file);
     }
 
     fn state(&self, action: impl FnOnce(OverlayState<'_>)) {
@@ -1099,7 +1098,7 @@ impl Overlay {
                 .instance
                 .borrow()
                 .as_ref()
-                .and_then(|instance| native_handle(instance.window()));
+                .and_then(|instance| system::native_handle(instance.window()));
             match handle {
                 Some(hwnd) => {
                     overlay.hwnd.set(hwnd);
@@ -1352,31 +1351,6 @@ fn config_corner(corner: UiCorner) -> OverlayCorner {
         UiCorner::BottomRight => OverlayCorner::BottomRight,
         UiCorner::Custom => OverlayCorner::Custom,
     }
-}
-
-fn open_folder(dir: &std::path::Path) {
-    #[cfg(windows)]
-    let result = std::process::Command::new("explorer.exe").arg(dir).spawn();
-    #[cfg(not(windows))]
-    let result = std::process::Command::new("xdg-open").arg(dir).spawn();
-    if let Err(e) = result {
-        log::warn!("cannot open {}: {e}", dir.display());
-    }
-}
-
-#[cfg(windows)]
-fn native_handle(window: &slint::Window) -> Option<*mut c_void> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let handle = window.window_handle();
-    match handle.window_handle().map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Win32(win32)) => Some(win32.hwnd.get() as *mut c_void),
-        _ => None,
-    }
-}
-
-#[cfg(not(windows))]
-fn native_handle(_window: &slint::Window) -> Option<*mut c_void> {
-    None
 }
 
 #[cfg(test)]

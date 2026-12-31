@@ -41,9 +41,7 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
                 return;
             }
             config.appearance.language = language;
-            if let Err(e) = config.save(&config_file) {
-                log::warn!("cannot save config: {e}");
-            }
+            crate::system::save_config(&config, &config_file);
             drop(config);
             i18n::apply(language);
             let state = window.global::<AppearanceState>();
@@ -70,9 +68,7 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
                 return;
             }
             config.appearance.cover_shape = shape;
-            if let Err(e) = config.save(&config_file) {
-                log::warn!("cannot save config: {e}");
-            }
+            crate::system::save_config(&config, &config_file);
             drop(config);
             window.global::<AppearanceState>().set_round_covers(round);
         });
@@ -87,9 +83,7 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
             let mut config = config.borrow_mut();
             edit(&mut config);
             apply(&window, &config);
-            if let Err(e) = config.save(&config_file) {
-                log::warn!("cannot save config: {e}");
-            }
+            crate::system::save_config(&config, &config_file);
         }
     });
 

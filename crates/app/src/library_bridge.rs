@@ -703,7 +703,7 @@ impl LibraryBridge {
         state.on_open_detail_link(move || {
             call(&w, |b| {
                 if let Some(link) = b.detail_playlist_link() {
-                    crate::update_bridge::open_url(&link);
+                    crate::system::open(&link);
                 }
             });
         });
@@ -2518,9 +2518,7 @@ impl LibraryBridge {
     }
 
     fn save_config(&self) {
-        if let Err(e) = self.config.borrow().save(&self.config_path) {
-            log::warn!("cannot save config: {e}");
-        }
+        crate::system::save_config(&self.config.borrow(), &self.config_path);
     }
 }
 
