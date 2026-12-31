@@ -5,7 +5,7 @@
 //! report progress through `invoke_from_event_loop`.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use music_core::Config;
 use music_core::config::{AlbumlessSongs, CollectionView as ViewMode};
 use music_core::files::collect_audio_files;
 use music_core::importer::{ImportedPlaylist, KnownTrack};
-use music_core::library::order::{apply_custom_order, move_item};
+use music_core::library::order::apply_custom_order;
 use music_core::library::scanner::{self, ScanPhase, ScanProgress, ScanReport};
 use music_core::library::tags::{TextField, write_text_tag};
 use music_core::library::watcher::LibraryWatcher;
@@ -27,17 +27,16 @@ use music_core::library::{
 };
 use music_core::model::{SUPPORTED_EXTENSIONS, TrackInfo};
 use music_core::playback::PlayerCommand;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::covers::{CardItem, CardModel, CoverCache, album_title, load_cover};
-use crate::format::{
-    UNKNOWN_ALBUM, UNKNOWN_ARTIST, count_label, format_duration_ms, initial, or_unknown,
-};
+use crate::format::{UNKNOWN_ARTIST, count_label, format_duration_ms, initial, or_unknown};
 use crate::i18n::{tr, trf};
+use crate::song_model::{Marks, SongModel};
 use crate::{
     AlbumlessSongs as UiAlbumless, AppWindow, AppearanceState, ArtistRow, AssignKind, AssignState,
     CollectionView as UiView, DetailKind, FolderRow, ImportPhase, ImportState, LibraryState,
-    PlayFrom, PlayerState, RenameState, SongListKind, SongRow, SongSort,
+    PlayFrom, PlayerState, RenameState, SongListKind, SongSort,
 };
 
 /// Pause after the last keystroke before searching.
@@ -245,8 +244,7 @@ pub struct LibraryBridge {
     config_path: PathBuf,
     commands: Sender<PlayerCommand>,
 
-    songs: RefCell<Vec<TrackRecord>>,
-    songs_model: Rc<VecModel<SongRow>>,
+    songs: Rc<SongModel>,
     /// Order of the Songs view and whether it is reversed.
     song_sort: Cell<(SongSort, bool)>,
     /// The user's own order of the Songs view (paths, first song first).
@@ -272,13 +270,11 @@ pub struct LibraryBridge {
     playing_from: RefCell<Option<PlaySource>>,
     /// Collection shown in the Home feature window and its songs.
     feature_source: RefCell<Option<DetailSource>>,
-    feature: RefCell<Vec<TrackRecord>>,
-    feature_model: Rc<VecModel<SongRow>>,
-    favorites: RefCell<Vec<TrackRecord>>,
-    favorites_model: Rc<VecModel<SongRow>>,
+    feature: Rc<SongModel>,
+    favorites: Rc<SongModel>,
     favorite_cards: Rc<CardModel>,
-    favorite_paths: RefCell<HashSet<PathBuf>>,
-    current_path: RefCell<Option<PathBuf>>,
+    /// Favorite songs and the one that is playing.
+    marks: Rc<Marks>,
     /// Last session written to disk (skips redundant periodic saves).
     saved_session: RefCell<Option<SessionState>>,
     artists: RefCell<Vec<ArtistSummary>>,
@@ -286,10 +282,8 @@ pub struct LibraryBridge {
     artist_cards: Rc<CardModel>,
     playlists: RefCell<Vec<PlaylistSummary>>,
     playlists_model: Rc<CardModel>,
-    search_results: RefCell<Vec<TrackRecord>>,
-    search_model: Rc<VecModel<SongRow>>,
-    detail: RefCell<Vec<TrackRecord>>,
-    detail_model: Rc<VecModel<SongRow>>,
+    search_results: Rc<SongModel>,
+    detail: Rc<SongModel>,
     detail_source: RefCell<Option<DetailSource>>,
     folders_model: Rc<VecModel<FolderRow>>,
     cover_cache: Rc<RefCell<CoverCache>>,
@@ -314,6 +308,8 @@ impl LibraryBridge {
         let cover_cache = Rc::new(RefCell::new(CoverCache::default()));
         let covers_dir = library.covers_dir().to_path_buf();
         let card_model = || Rc::new(CardModel::new(covers_dir.clone(), cover_cache.clone()));
+        let marks = Rc::new(Marks::default());
+        let song_model = |limit| SongModel::new(marks.clone(), limit);
         let bridge = Rc::new(Self {
             window: window.as_weak(),
             library: RefCell::new(library),
@@ -321,8 +317,7 @@ impl LibraryBridge {
             config,
             config_path,
             commands,
-            songs: RefCell::new(Vec::new()),
-            songs_model: Rc::new(VecModel::default()),
+            songs: song_model(usize::MAX),
             song_sort: Cell::new((SongSort::Title, false)),
             playlist_sort: Cell::new((SongSort::Custom, false)),
             rename_target: RefCell::new(None),
@@ -338,23 +333,18 @@ impl LibraryBridge {
             last_played: RefCell::new(None),
             playing_from: RefCell::new(None),
             feature_source: RefCell::new(None),
-            feature: RefCell::new(Vec::new()),
-            feature_model: Rc::new(VecModel::default()),
-            favorites: RefCell::new(Vec::new()),
-            favorites_model: Rc::new(VecModel::default()),
+            feature: song_model(FEATURE_ROWS),
+            favorites: song_model(usize::MAX),
             favorite_cards: card_model(),
-            favorite_paths: RefCell::new(HashSet::new()),
-            current_path: RefCell::new(None),
+            marks: marks.clone(),
             saved_session: RefCell::new(None),
             artists: RefCell::new(Vec::new()),
             artists_model: Rc::new(VecModel::default()),
             artist_cards: card_model(),
             playlists: RefCell::new(Vec::new()),
             playlists_model: card_model(),
-            search_results: RefCell::new(Vec::new()),
-            search_model: Rc::new(VecModel::default()),
-            detail: RefCell::new(Vec::new()),
-            detail_model: Rc::new(VecModel::default()),
+            search_results: song_model(usize::MAX),
+            detail: song_model(usize::MAX),
             detail_source: RefCell::new(None),
             folders_model: Rc::new(VecModel::default()),
             cover_cache,
@@ -367,10 +357,10 @@ impl LibraryBridge {
         });
 
         let state = window.global::<LibraryState>();
-        state.set_songs(ModelRc::from(bridge.songs_model.clone()));
+        state.set_songs(ModelRc::from(bridge.songs.clone()));
         state.set_albums(ModelRc::from(bridge.albums_model.clone()));
         state.set_home_shelf(ModelRc::from(bridge.shelf_model.clone()));
-        state.set_favorites(ModelRc::from(bridge.favorites_model.clone()));
+        state.set_favorites(ModelRc::from(bridge.favorites.clone()));
         state.set_favorite_cards(ModelRc::from(bridge.favorite_cards.clone()));
         state.set_artists(ModelRc::from(bridge.artists_model.clone()));
         state.set_artist_cards(ModelRc::from(bridge.artist_cards.clone()));
@@ -378,9 +368,9 @@ impl LibraryBridge {
             .global::<AssignState>()
             .set_options(ModelRc::from(bridge.assign_model.clone()));
         state.set_playlists(ModelRc::from(bridge.playlists_model.clone()));
-        state.set_search_results(ModelRc::from(bridge.search_model.clone()));
-        state.set_detail_tracks(ModelRc::from(bridge.detail_model.clone()));
-        state.set_feature_tracks(ModelRc::from(bridge.feature_model.clone()));
+        state.set_search_results(ModelRc::from(bridge.search_results.clone()));
+        state.set_detail_tracks(ModelRc::from(bridge.detail.clone()));
+        state.set_feature_tracks(ModelRc::from(bridge.feature.clone()));
         state.set_folders(ModelRc::from(bridge.folders_model.clone()));
         state.set_watch_folders(bridge.config.borrow().library.watch);
         state.set_album_view(ui_view(bridge.config.borrow().library.album_view));
@@ -526,7 +516,7 @@ impl LibraryBridge {
                 .map(|track| KnownTrack {
                     path: track.path,
                     title: track.title,
-                    artist: track.artist,
+                    artist: track.artist.to_string(),
                     duration_secs: track.duration_ms.map(|ms| ms as f64 / 1000.0),
                 })
                 .collect(),
@@ -644,7 +634,7 @@ impl LibraryBridge {
         let w = weak.clone();
         state.on_delete_playlist(move || call(&w, |b| b.delete_open_playlist()));
         let w = weak.clone();
-        state.on_shuffle_feature(move || call(&w, |b| b.shuffle_feature()));
+        state.on_shuffle_feature(move || call(&w, |b| b.shuffle_list(SongListKind::Feature)));
         let w = weak.clone();
         state.on_sort_songs(move |sort, descending| call(&w, |b| b.sort_songs(sort, descending)));
         let w = weak.clone();
@@ -690,7 +680,7 @@ impl LibraryBridge {
         let w = weak.clone();
         rename.on_cancel(move || call(&w, |b| b.close_rename()));
         let w = weak.clone();
-        state.on_shuffle_all(move || call(&w, |b| b.shuffle_all()));
+        state.on_shuffle_all(move || call(&w, |b| b.shuffle_list(SongListKind::All)));
         let w = weak.clone();
         state.on_open_feature(move || call(&w, |b| b.open_feature()));
         let w = weak.clone();
@@ -703,7 +693,7 @@ impl LibraryBridge {
         state.on_open_detail_link(move || {
             call(&w, |b| {
                 if let Some(link) = b.detail_playlist_link() {
-                    crate::update_bridge::open_url(&link);
+                    crate::system::open(&link);
                 }
             });
         });
@@ -718,7 +708,7 @@ impl LibraryBridge {
         let w = weak.clone();
         state.on_close_detail(move || call(&w, |b| b.close_detail()));
         let w = weak.clone();
-        state.on_shuffle_detail(move || call(&w, |b| b.shuffle_detail()));
+        state.on_shuffle_detail(move || call(&w, |b| b.shuffle_list(SongListKind::Detail)));
         let w = weak.clone();
         state.on_add_folder(move || call(&w, |b| b.add_folder()));
         let w = weak.clone();
@@ -752,20 +742,13 @@ impl LibraryBridge {
         };
         let tracks = self.list_tracks(kind);
         if index < tracks.len() {
-            let collection = match kind {
-                SongListKind::Detail => self.detail_source.borrow().clone(),
-                SongListKind::Feature => self.feature_source.borrow().clone(),
-                _ => None,
-            };
+            let collection = self.list_collection(kind);
             self.remember_played(collection.clone());
             self.play(tracks, index, PlaySource::of_list(kind, collection));
         }
     }
 
     fn enqueue(&self, kind: SongListKind, index: i32, next: bool) {
-        let Ok(index) = usize::try_from(index) else {
-            return;
-        };
         let Some(track) = self.list_record(kind, index) else {
             return;
         };
@@ -789,9 +772,7 @@ impl LibraryBridge {
 
     /// Adds a song of a list to the end of playlist number `playlist`.
     fn add_to_playlist(&self, kind: SongListKind, index: i32, playlist: i32) {
-        let record = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.list_record(kind, i));
+        let record = self.list_record(kind, index);
         let (Some(record), Some(target)) = (record, self.playlist_at(playlist)) else {
             return;
         };
@@ -811,10 +792,7 @@ impl LibraryBridge {
     }
 
     fn add_to_new_playlist(&self, kind: SongListKind, index: i32) {
-        let record = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.list_record(kind, i));
-        if let Some(record) = record {
+        if let Some(record) = self.list_record(kind, index) {
             self.open_rename(
                 RenameTarget::NewPlaylist(Some(record.path)),
                 tr("New playlist"),
@@ -848,9 +826,8 @@ impl LibraryBridge {
 
     fn play_shelf(&self, index: i32) {
         match self.shelf_at(index) {
-            Some(DetailSource::Album(key)) => self.play_album(&key),
-            Some(DetailSource::Playlist(id)) => self.play_playlist_id(id),
             Some(DetailSource::Artist(_)) | None => {}
+            Some(source) => self.play_collection(source),
         }
     }
 
@@ -878,26 +855,20 @@ impl LibraryBridge {
     /// Plays an album from the album grid.
     fn play_album_at(&self, index: i32) {
         if let Some(album) = album_at(&self.albums, index) {
-            self.play_album(&album.key);
+            self.play_collection(DetailSource::Album(album.key));
         }
     }
 
-    fn play_album(&self, key: &AlbumKey) {
-        let library = self.library.borrow();
-        let tracks: Vec<TrackInfo> = library
-            .album_tracks(key)
-            .unwrap_or_default()
-            .iter()
-            .map(|record| library.track_info(record))
-            .collect();
-        drop(library);
+    /// Plays a whole collection from its first song.
+    fn play_collection(&self, source: DetailSource) {
+        let tracks: Vec<TrackInfo> = {
+            let library = self.library.borrow();
+            let records = collection_tracks(&library, &source);
+            records.iter().map(|r| library.track_info(r)).collect()
+        };
         if !tracks.is_empty() {
-            self.remember_played(Some(DetailSource::Album(key.clone())));
-            self.play(
-                tracks,
-                0,
-                PlaySource::Collection(DetailSource::Album(key.clone())),
-            );
+            self.remember_played(Some(source.clone()));
+            self.play(tracks, 0, PlaySource::Collection(source));
         }
     }
 
@@ -911,11 +882,7 @@ impl LibraryBridge {
             self.save_song_order();
         }
         self.set_song_sort(sort, descending);
-        let songs = std::mem::take(&mut *self.songs.borrow_mut());
-        let songs = self.order_songs(songs);
-        self.songs_model
-            .set_vec(songs.iter().map(|t| self.row(t)).collect::<Vec<_>>());
-        *self.songs.borrow_mut() = songs;
+        self.songs.set(self.order_songs(self.songs.take()));
     }
 
     /// Moves a song of the Songs view so it ends up at row `to`. The view
@@ -924,11 +891,9 @@ impl LibraryBridge {
         let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
             return;
         };
-        if !move_item(&mut self.songs.borrow_mut(), from, to) {
+        if !self.songs.move_row(from, to) {
             return;
         }
-        let row = self.songs_model.remove(from);
-        self.songs_model.insert(to, row);
         self.save_song_order();
         if self.song_sort.get().0 != SongSort::Custom {
             self.set_song_sort(SongSort::Custom, false);
@@ -947,13 +912,11 @@ impl LibraryBridge {
     /// Remembers the order of the Songs view and shows it in the sort menu.
     fn set_song_sort(&self, sort: SongSort, descending: bool) {
         self.song_sort.set((sort, descending));
-        if let Err(e) = self
-            .library
-            .borrow()
-            .set_session_value(SONG_SORT_KEY, &encode_sort(sort, descending))
-        {
-            log::warn!("cannot save the song order: {e}");
-        }
+        self.remember(
+            SONG_SORT_KEY,
+            &encode_sort(sort, descending),
+            "the song order",
+        );
         if let Some(window) = self.window.upgrade() {
             let state = window.global::<LibraryState>();
             state.set_song_sort(sort);
@@ -971,15 +934,6 @@ impl LibraryBridge {
         tracks
     }
 
-    fn shuffle_all(&self) {
-        let tracks = self.list_tracks(SongListKind::All);
-        if tracks.is_empty() {
-            return;
-        }
-        let start = pseudo_random(tracks.len());
-        self.shuffle(tracks, start, PlaySource::Songs);
-    }
-
     // ----- Home feature window ---------------------------------------------
 
     /// Remembers the collection that started playing and features it on Home.
@@ -990,30 +944,21 @@ impl LibraryBridge {
         if self.last_played.borrow().as_ref() == Some(&source) {
             return;
         }
-        if let Err(e) = self
-            .library
-            .borrow()
-            .set_session_value(LAST_COLLECTION_KEY, &source.encode())
-        {
-            log::warn!("cannot save the last collection: {e}");
-        }
+        self.remember(LAST_COLLECTION_KEY, &source.encode(), "the last collection");
         *self.last_played.borrow_mut() = Some(source);
         self.refresh_feature();
     }
 
-    fn shuffle_feature(&self) {
-        let tracks = self.list_tracks(SongListKind::Feature);
+    /// Shuffles a song list, starting anywhere in it.
+    fn shuffle_list(&self, kind: SongListKind) {
+        let tracks = self.list_tracks(kind);
         if tracks.is_empty() {
             return;
         }
         let start = pseudo_random(tracks.len());
-        let source = self.feature_source.borrow().clone();
-        self.remember_played(source.clone());
-        self.shuffle(
-            tracks,
-            start,
-            PlaySource::of_list(SongListKind::Feature, source),
-        );
+        let collection = self.list_collection(kind);
+        self.remember_played(collection.clone());
+        self.shuffle(tracks, start, PlaySource::of_list(kind, collection));
     }
 
     fn open_feature(&self) {
@@ -1073,20 +1018,12 @@ impl LibraryBridge {
                 state.set_feature_has_cover(image.is_some());
                 state.set_feature_cover(image.unwrap_or_default());
                 state.set_feature_track_count(i32::try_from(view.tracks.len()).unwrap_or(i32::MAX));
-                self.feature_model.set_vec(
-                    view.tracks
-                        .iter()
-                        .take(FEATURE_ROWS)
-                        .map(|t| self.row(t))
-                        .collect::<Vec<_>>(),
-                );
-                *self.feature.borrow_mut() = view.tracks;
+                self.feature.set(view.tracks);
                 *self.feature_source.borrow_mut() = Some(source);
                 state.set_has_feature(true);
             }
             _ => {
-                self.feature_model.set_vec(Vec::new());
-                self.feature.borrow_mut().clear();
+                self.feature.take();
                 *self.feature_source.borrow_mut() = None;
                 state.set_feature_track_count(0);
                 state.set_has_feature(false);
@@ -1111,9 +1048,7 @@ impl LibraryBridge {
 
     /// The YouTube link of the playlist shown, when it was imported.
     fn detail_playlist_link(&self) -> Option<String> {
-        let Some(DetailSource::Playlist(id)) = *self.detail_source.borrow() else {
-            return None;
-        };
+        let id = self.open_playlist_id()?;
         let source = self
             .library
             .borrow()
@@ -1152,32 +1087,13 @@ impl LibraryBridge {
 
     fn play_playlist(&self, index: i32) {
         if let Some(playlist) = self.playlist_at(index) {
-            self.play_playlist_id(playlist.id);
-        }
-    }
-
-    fn play_playlist_id(&self, id: i64) {
-        let library = self.library.borrow();
-        let tracks: Vec<TrackInfo> = library
-            .playlist_tracks(id)
-            .unwrap_or_default()
-            .iter()
-            .map(|record| library.track_info(record))
-            .collect();
-        drop(library);
-        if !tracks.is_empty() {
-            self.remember_played(Some(DetailSource::Playlist(id)));
-            self.play(
-                tracks,
-                0,
-                PlaySource::Collection(DetailSource::Playlist(id)),
-            );
+            self.play_collection(DetailSource::Playlist(playlist.id));
         }
     }
 
     /// Asks for an image and makes it the cover of the playlist shown.
     fn pick_playlist_cover(&self) {
-        let Some(DetailSource::Playlist(id)) = self.detail_source.borrow().clone() else {
+        let Some(id) = self.open_playlist_id() else {
             return;
         };
         let mut dialog = rfd::FileDialog::new()
@@ -1204,7 +1120,7 @@ impl LibraryBridge {
     }
 
     fn reset_playlist_cover(&self) {
-        let Some(DetailSource::Playlist(id)) = self.detail_source.borrow().clone() else {
+        let Some(id) = self.open_playlist_id() else {
             return;
         };
         if let Err(e) = self.library.borrow().clear_playlist_cover(id) {
@@ -1242,17 +1158,15 @@ impl LibraryBridge {
     /// keeps the result as the playlist's order. A sorted page switches to
     /// the playlist's order, starting from the order on screen.
     fn move_playlist_song(&self, from: i32, to: i32) {
-        let Some(DetailSource::Playlist(id)) = self.detail_source.borrow().clone() else {
+        let Some(id) = self.open_playlist_id() else {
             return;
         };
         let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
             return;
         };
-        if !move_item(&mut self.detail.borrow_mut(), from, to) {
+        if !self.detail.move_row(from, to) {
             return;
         }
-        let row = self.detail_model.remove(from);
-        self.detail_model.insert(to, row);
         let paths: Vec<PathBuf> = self
             .detail
             .borrow()
@@ -1271,13 +1185,11 @@ impl LibraryBridge {
 
     fn set_playlist_sort(&self, sort: SongSort, descending: bool) {
         self.playlist_sort.set((sort, descending));
-        if let Err(e) = self
-            .library
-            .borrow()
-            .set_session_value(PLAYLIST_SORT_KEY, &encode_sort(sort, descending))
-        {
-            log::warn!("cannot save the playlist order: {e}");
-        }
+        self.remember(
+            PLAYLIST_SORT_KEY,
+            &encode_sort(sort, descending),
+            "the playlist order",
+        );
         if let Some(window) = self.window.upgrade() {
             let state = window.global::<LibraryState>();
             state.set_playlist_sort(sort);
@@ -1288,10 +1200,7 @@ impl LibraryBridge {
     // ----- renaming ----------------------------------------------------------
 
     fn rename_song(&self, kind: SongListKind, index: i32) {
-        let record = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.list_record(kind, i));
-        if let Some(record) = record {
+        if let Some(record) = self.list_record(kind, index) {
             self.open_rename(
                 RenameTarget::Song(record.path),
                 tr("Rename song"),
@@ -1434,10 +1343,7 @@ impl LibraryBridge {
     // ----- move to an album / change artist --------------------------------
 
     fn assign_song(&self, list: SongListKind, index: i32, kind: AssignKind) {
-        let record = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.list_record(list, i));
-        if let Some(record) = record {
+        if let Some(record) = self.list_record(list, index) {
             let subject = if record.artist.is_empty() {
                 record.title.clone()
             } else {
@@ -1591,7 +1497,7 @@ impl LibraryBridge {
             let library = self.library.borrow();
             for track in &job.tracks {
                 let target = key.clone().unwrap_or_else(|| AlbumKey {
-                    album_artist: track.album_artist.clone(),
+                    album_artist: track.album_artist.to_string(),
                     album: name.to_owned(),
                 });
                 if let Err(e) = library.set_track_album(&track.path, &target) {
@@ -1615,12 +1521,7 @@ impl LibraryBridge {
             return;
         };
         let album = destination.album.clone();
-        if job.from_detail {
-            *self.detail_source.borrow_mut() = Some(DetailSource::Album(destination));
-        }
-        self.reload();
-        self.refresh_detail();
-        self.write_tags(writes);
+        self.finish_assign(&job, DetailSource::Album(destination), writes);
         self.show_notice(trf("Moved to {}", &[&album]));
     }
 
@@ -1657,19 +1558,24 @@ impl LibraryBridge {
         if writes.is_empty() {
             return;
         }
+        self.finish_assign(&job, DetailSource::Artist(name.to_owned()), writes);
+        self.show_notice(trf("Credited to {}", &[&name]));
+    }
+
+    /// Shows where the songs went and writes their new names to the files.
+    fn finish_assign(&self, job: &AssignJob, destination: DetailSource, writes: Vec<TagWrite>) {
         if job.from_detail {
-            *self.detail_source.borrow_mut() = Some(DetailSource::Artist(name.to_owned()));
+            *self.detail_source.borrow_mut() = Some(destination);
         }
         self.reload();
         self.refresh_detail();
         self.write_tags(writes);
-        self.show_notice(trf("Credited to {}", &[&name]));
     }
 
     /// Writes new names into the music files; the song that is playing
     /// waits until it stops.
     fn write_tags(&self, writes: Vec<TagWrite>) {
-        let current = self.current_path.borrow().clone();
+        let current = self.marks.current.borrow().clone();
         let (later, now): (Vec<TagWrite>, Vec<TagWrite>) = writes
             .into_iter()
             .partition(|w| Some(&w.path) == current.as_ref());
@@ -1722,7 +1628,7 @@ impl LibraryBridge {
     }
 
     fn delete_open_playlist(&self) {
-        let Some(DetailSource::Playlist(id)) = self.detail_source.borrow().clone() else {
+        let Some(id) = self.open_playlist_id() else {
             return;
         };
         if let Err(e) = self.library.borrow().delete_playlist(id) {
@@ -1751,7 +1657,7 @@ impl LibraryBridge {
     /// Called by the player bridge whenever the current track changes.
     pub fn on_track_changed(&self, track: Option<&TrackInfo>) {
         let new = track.map(|t| t.path.clone());
-        let old = self.current_path.replace(new.clone());
+        let old = self.marks.current.replace(new.clone());
         // Names given to the song that was playing can go to its file now.
         let ready: Vec<TagWrite> = {
             let mut pending = self.pending_tags.borrow_mut();
@@ -1770,42 +1676,34 @@ impl LibraryBridge {
         self.sync_current_favorite();
     }
 
-    /// Rebuilds the rows matching `pick` in every visible song list.
+    /// Shows again the rows matching `pick` in every visible song list.
     fn update_rows(&self, pick: impl Fn(&TrackRecord) -> bool) {
-        for (records, model) in [
-            (&self.songs, &self.songs_model),
-            (&self.search_results, &self.search_model),
-            (&self.detail, &self.detail_model),
-            (&self.favorites, &self.favorites_model),
-            (&self.feature, &self.feature_model),
+        for list in [
+            &self.songs,
+            &self.search_results,
+            &self.detail,
+            &self.favorites,
+            &self.feature,
         ] {
-            let rows = model.row_count();
-            for (row, record) in records.borrow().iter().enumerate().take(rows) {
-                if pick(record) {
-                    model.set_row_data(row, self.row(record));
-                }
-            }
+            list.refresh(&pick);
         }
     }
 
     fn toggle_favorite_in(&self, kind: SongListKind, index: i32) {
-        let record = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.list_record(kind, i));
-        if let Some(record) = record {
+        if let Some(record) = self.list_record(kind, index) {
             self.toggle_favorite(&record.path);
         }
     }
 
     fn toggle_current_favorite(&self) {
-        let path = self.current_path.borrow().clone();
+        let path = self.marks.current.borrow().clone();
         if let Some(path) = path {
             self.toggle_favorite(&path);
         }
     }
 
     fn toggle_favorite(&self, path: &Path) {
-        let favorite = !self.favorite_paths.borrow().contains(path);
+        let favorite = !self.marks.favorites.borrow().contains(path);
         if let Err(e) = self.library.borrow().set_favorite(path, favorite) {
             log::warn!("cannot update favorite: {e}");
             return;
@@ -1821,9 +1719,7 @@ impl LibraryBridge {
             log::warn!("cannot load favorites: {e}");
             Vec::new()
         });
-        *self.favorite_paths.borrow_mut() = favorites.iter().map(|t| t.path.clone()).collect();
-        self.favorites_model
-            .set_vec(favorites.iter().map(|t| self.row(t)).collect::<Vec<_>>());
+        *self.marks.favorites.borrow_mut() = favorites.iter().map(|t| t.path.clone()).collect();
         self.favorite_cards.set_items(
             favorites
                 .iter()
@@ -1831,31 +1727,23 @@ impl LibraryBridge {
                     title: t.title.clone(),
                     subtitle: or_unknown(&t.artist, UNKNOWN_ARTIST).to_owned(),
                     detail: String::new(),
-                    cover: t.cover.clone(),
+                    cover: t.cover.as_deref().map(str::to_owned),
                 })
                 .collect(),
         );
-        *self.favorites.borrow_mut() = favorites;
+        self.favorites.set(favorites);
     }
 
     fn sync_current_favorite(&self) {
         let favorite = self
-            .current_path
+            .marks
+            .current
             .borrow()
             .as_ref()
-            .is_some_and(|path| self.favorite_paths.borrow().contains(path));
+            .is_some_and(|path| self.marks.favorites.borrow().contains(path));
         if let Some(window) = self.window.upgrade() {
             window.global::<PlayerState>().set_is_favorite(favorite);
         }
-    }
-
-    fn row(&self, track: &TrackRecord) -> SongRow {
-        let current = self.current_path.borrow().as_deref() == Some(track.path.as_path());
-        song_row(
-            track,
-            self.favorite_paths.borrow().contains(&track.path),
-            current,
-        )
     }
 
     fn open_artist(&self, index: i32) {
@@ -1871,8 +1759,7 @@ impl LibraryBridge {
 
     fn close_detail(&self) {
         self.detail_source.borrow_mut().take();
-        self.detail.borrow_mut().clear();
-        self.detail_model.set_vec(Vec::new());
+        self.detail.take();
         if let Some(window) = self.window.upgrade() {
             let state = window.global::<LibraryState>();
             state.set_detail(DetailKind::None);
@@ -1882,21 +1769,6 @@ impl LibraryBridge {
             state.set_detail_imported(false);
             state.set_detail_link(SharedString::default());
         }
-    }
-
-    fn shuffle_detail(&self) {
-        let tracks = self.list_tracks(SongListKind::Detail);
-        if tracks.is_empty() {
-            return;
-        }
-        let start = pseudo_random(tracks.len());
-        let source = self.detail_source.borrow().clone();
-        self.remember_played(source.clone());
-        self.shuffle(
-            tracks,
-            start,
-            PlaySource::of_list(SongListKind::Detail, source),
-        );
     }
 
     fn pick_files(&self) {
@@ -2166,9 +2038,7 @@ impl LibraryBridge {
         match library.tracks() {
             Ok(tracks) => {
                 let tracks = self.order_songs(tracks);
-                self.songs_model
-                    .set_vec(tracks.iter().map(|t| self.row(t)).collect::<Vec<_>>());
-                *self.songs.borrow_mut() = tracks;
+                self.songs.set(tracks);
             }
             Err(e) => log::warn!("cannot load songs: {e}"),
         }
@@ -2235,7 +2105,7 @@ impl LibraryBridge {
         let mut details = Vec::new();
         let (kind, title, tracks, cover, custom_cover) = match source {
             DetailSource::Album(key) => {
-                let tracks = library.album_tracks(key).unwrap_or_default();
+                let tracks = collection_tracks(&library, source);
                 if tracks.is_empty() {
                     return None;
                 }
@@ -2253,7 +2123,7 @@ impl LibraryBridge {
                 )
             }
             DetailSource::Artist(name) => {
-                let tracks = library.artist_tracks(name).unwrap_or_default();
+                let tracks = collection_tracks(&library, source);
                 if tracks.is_empty() {
                     return None;
                 }
@@ -2270,7 +2140,7 @@ impl LibraryBridge {
             DetailSource::Playlist(id) => {
                 let playlists = self.playlists.borrow();
                 let summary = playlists.iter().find(|p| p.id == *id)?;
-                let mut tracks = library.playlist_tracks(*id).unwrap_or_default();
+                let mut tracks = collection_tracks(&library, source);
                 let (sort, descending) = self.playlist_sort.get();
                 sort_tracks(&mut tracks, sort, descending);
                 details.push(tr("Playlist").to_owned());
@@ -2311,9 +2181,7 @@ impl LibraryBridge {
             return;
         };
 
-        self.detail_model
-            .set_vec(view.tracks.iter().map(|t| self.row(t)).collect::<Vec<_>>());
-        *self.detail.borrow_mut() = view.tracks;
+        self.detail.set(view.tracks);
 
         if let Some(window) = self.window.upgrade() {
             let state = window.global::<LibraryState>();
@@ -2353,8 +2221,7 @@ impl LibraryBridge {
         *self.search_query.borrow_mut() = text.trim().to_owned();
         if text.trim().is_empty() {
             self.search_timer.stop();
-            self.search_results.borrow_mut().clear();
-            self.search_model.set_vec(Vec::new());
+            self.search_results.take();
             return;
         }
         self.search_timer
@@ -2373,9 +2240,7 @@ impl LibraryBridge {
                 log::warn!("search failed: {e}");
                 Vec::new()
             });
-        self.search_model
-            .set_vec(results.iter().map(|t| self.row(t)).collect::<Vec<_>>());
-        *self.search_results.borrow_mut() = results;
+        self.search_results.set(results);
     }
 
     // ----- helpers ---------------------------------------------------------
@@ -2407,13 +2272,11 @@ impl LibraryBridge {
 
     fn set_playing_from(&self, source: PlaySource) {
         if self.playing_from.borrow().as_ref() != Some(&source) {
-            if let Err(e) = self
-                .library
-                .borrow()
-                .set_session_value(PLAYING_FROM_KEY, &source.encode())
-            {
-                log::warn!("cannot save where the queue came from: {e}");
-            }
+            self.remember(
+                PLAYING_FROM_KEY,
+                &source.encode(),
+                "where the queue came from",
+            );
             *self.playing_from.borrow_mut() = Some(source);
         }
         self.show_playing_from();
@@ -2462,27 +2325,50 @@ impl LibraryBridge {
         }
     }
 
+    fn list(&self, kind: SongListKind) -> &SongModel {
+        match kind {
+            SongListKind::All => &self.songs,
+            SongListKind::Search => &self.search_results,
+            SongListKind::Detail => &self.detail,
+            SongListKind::Favorites => &self.favorites,
+            SongListKind::Feature => &self.feature,
+        }
+    }
+
+    /// The collection a list shows, for the lists that show one.
+    fn list_collection(&self, kind: SongListKind) -> Option<DetailSource> {
+        match kind {
+            SongListKind::Detail => self.detail_source.borrow().clone(),
+            SongListKind::Feature => self.feature_source.borrow().clone(),
+            _ => None,
+        }
+    }
+
     fn list_tracks(&self, kind: SongListKind) -> Vec<TrackInfo> {
         let library = self.library.borrow();
-        let records = match kind {
-            SongListKind::All => self.songs.borrow(),
-            SongListKind::Search => self.search_results.borrow(),
-            SongListKind::Detail => self.detail.borrow(),
-            SongListKind::Favorites => self.favorites.borrow(),
-            SongListKind::Feature => self.feature.borrow(),
-        };
+        let records = self.list(kind).borrow();
         records.iter().map(|r| library.track_info(r)).collect()
     }
 
-    fn list_record(&self, kind: SongListKind, index: usize) -> Option<TrackRecord> {
-        let records = match kind {
-            SongListKind::All => self.songs.borrow(),
-            SongListKind::Search => self.search_results.borrow(),
-            SongListKind::Detail => self.detail.borrow(),
-            SongListKind::Favorites => self.favorites.borrow(),
-            SongListKind::Feature => self.feature.borrow(),
-        };
-        records.get(index).cloned()
+    /// The song at a row the UI names.
+    fn list_record(&self, kind: SongListKind, index: i32) -> Option<TrackRecord> {
+        let index = usize::try_from(index).ok()?;
+        self.list(kind).borrow().get(index).cloned()
+    }
+
+    /// The playlist whose page is open.
+    fn open_playlist_id(&self) -> Option<i64> {
+        match *self.detail_source.borrow() {
+            Some(DetailSource::Playlist(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Keeps a value for the next start; `what` names it in the log.
+    fn remember(&self, key: &str, value: &str, what: &str) {
+        if let Err(e) = self.library.borrow().set_session_value(key, value) {
+            log::warn!("cannot save {what}: {e}");
+        }
     }
 
     fn resolve_tracks(&self, files: &[PathBuf]) -> Vec<TrackInfo> {
@@ -2518,10 +2404,21 @@ impl LibraryBridge {
     }
 
     fn save_config(&self) {
-        if let Err(e) = self.config.borrow().save(&self.config_path) {
-            log::warn!("cannot save config: {e}");
-        }
+        crate::system::save_config(&self.config.borrow(), &self.config_path);
     }
+}
+
+/// The songs of a collection, in its own order.
+fn collection_tracks(library: &Library, source: &DetailSource) -> Vec<TrackRecord> {
+    match source {
+        DetailSource::Album(key) => library.album_tracks(key),
+        DetailSource::Artist(name) => library.artist_tracks(name),
+        DetailSource::Playlist(id) => library.playlist_tracks(*id),
+    }
+    .unwrap_or_else(|e| {
+        log::warn!("cannot load the songs of a collection: {e}");
+        Vec::new()
+    })
 }
 
 /// Runs a bridge action through a weak reference.
@@ -2547,17 +2444,6 @@ fn spawn_tag_writes(writes: Vec<TagWrite>) {
 fn call(weak: &Weak<LibraryBridge>, action: impl FnOnce(&LibraryBridge)) {
     if let Some(bridge) = weak.upgrade() {
         action(&bridge);
-    }
-}
-
-fn song_row(track: &TrackRecord, favorite: bool, current: bool) -> SongRow {
-    SongRow {
-        title: SharedString::from(track.title.as_str()),
-        artist: or_unknown(&track.artist, UNKNOWN_ARTIST).into(),
-        album: or_unknown(&track.album, UNKNOWN_ALBUM).into(),
-        duration: format_duration_ms(track.duration_ms).into(),
-        favorite,
-        current,
     }
 }
 
@@ -2740,13 +2626,13 @@ mod tests {
             id: added_at,
             path: PathBuf::from(format!("C:/m/{title}.mp3")),
             title: title.to_owned(),
-            artist: artist.to_owned(),
-            album: String::new(),
-            album_artist: String::new(),
+            artist: artist.into(),
+            album: "".into(),
+            album_artist: "".into(),
             track_no: None,
             disc_no: None,
             year: None,
-            genre: String::new(),
+            genre: "".into(),
             duration_ms: Some(duration_ms),
             cover: None,
             added_at,

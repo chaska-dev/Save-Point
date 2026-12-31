@@ -195,6 +195,8 @@ podem ser excluídas.
   Veja álbuns e artistas em grade ou em lista, com capas quadradas ou redondas.
 - **Playlists** com a sua própria ordem (arraste as músicas) e capas
   personalizadas.
+- **Transição suave** entre músicas, de 1 a 12 segundos (desativada por
+  padrão). Álbuns tocados em ordem não se misturam.
 - **Renomeie músicas, álbuns e playlists**; os nomes de músicas e álbuns são
   gravados nas tags dos arquivos.
 - **Playlists do YouTube como arquivos locais** (opcional, veja

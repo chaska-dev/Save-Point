@@ -10,13 +10,14 @@ import { Icons } from "../icons.slint";
 import { Screen, SettingsNav, SettingsPage } from "../navigation.slint";
 import { LibraryState, FolderRow, AlbumlessSongs } from "../library_state.slint";
 import { UpdateState, UpdatePhase } from "../update_state.slint";
+import { PlayerState } from "../player_state.slint";
 import { OverlayState } from "../overlay_state.slint";
 import { IconButton, TextButton } from "../components/buttons.slint";
 import { Toggle } from "../components/toggle.slint";
 import { MenuWindow } from "../components/menu_window.slint";
 import { ScrollBar } from "../components/scroll_bar.slint";
 import {
-    SettingRow, ToggleRow, Segmented, SchemeCard, Swatch, HexField, CardHeader,
+    SettingRow, ToggleRow, SliderRow, Segmented, SchemeCard, Swatch, HexField, CardHeader,
     HelpBubble, SettingsHelp
 } from "../components/setting_controls.slint";
 import { ObsState } from "../obs_state.slint";
@@ -332,6 +333,34 @@ component LibraryCard inherits Card {
     }
 }
 
+component PlaybackCard inherits Card {
+    // Shown while dragging; saved when the drag ends.
+    property <int> dragged: -1;
+
+    CardHeader {
+        title: @tr("Playback");
+    }
+    ToggleRow {
+        name: @tr("Smooth transition");
+        help: @tr("When a song is about to end, the next one fades in over it. Skipping a song still changes it at once, and albums played in order are left as they are.");
+        checked: PlayerState.crossfade;
+        toggled(value) => { PlayerState.set-crossfade(value); }
+    }
+    if PlayerState.crossfade: SliderRow {
+        name: @tr("Length");
+        help: @tr("How long both songs overlap. Short songs overlap for at most half of their length.");
+        minimum: PlayerState.crossfade-min;
+        maximum: PlayerState.crossfade-max;
+        value: root.dragged >= 0 ? root.dragged : PlayerState.crossfade-secs;
+        value-text: @tr("{} s", self.value);
+        moved(value) => { root.dragged = round(value); }
+        committed(value) => {
+            PlayerState.set-crossfade-secs(round(value));
+            root.dragged = -1;
+        }
+    }
+}
+
 component OverlayCard inherits Card {
     inner-spacing: Space.sm;
 
@@ -431,7 +460,11 @@ component Board inherits VerticalLayout {
     if root.wide: HorizontalLayout {
         spacing: Space.lg;
         AppearanceCard { width: root.column; }
-        LibraryCard { width: root.column; }
+        VerticalLayout {
+            spacing: Space.lg;
+            LibraryCard { width: root.column; vertical-stretch: 1; }
+            PlaybackCard { width: root.column; vertical-stretch: 0; }
+        }
     }
     if root.wide: HorizontalLayout {
         spacing: Space.lg;
@@ -442,6 +475,7 @@ component Board inherits VerticalLayout {
         spacing: Space.lg;
         AppearanceCard { width: root.column; }
         LibraryCard { width: root.column; }
+        PlaybackCard { width: root.column; }
         OverlayCard { width: root.column; }
         ObsCard { width: root.column; }
     }

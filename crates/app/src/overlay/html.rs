@@ -415,7 +415,7 @@ fn serve(root: &Path, skin: &str, cover: &Mutex<Cover>, path: &str) -> Option<Se
     }
     if first == LIB_DIR {
         let (name, text) = LIB_FILES.iter().find(|(name, _)| *name == rest)?;
-        return Some((mime(name), Cow::Borrowed(text.as_bytes())));
+        return Some((mime(name), Cow::Owned(text.unpack())));
     }
     if first != skin {
         return None;

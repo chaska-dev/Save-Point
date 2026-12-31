@@ -495,15 +495,7 @@ fn to_reader_clock(json: &str, reader_ms: u64, now_ms: u64) -> String {
 mod tests {
     use super::*;
     use crate::now_playing::{NowPlaying, NowPlayingWriter, Timing};
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("music-core-tests")
-            .join(format!("obs-server-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
+    use crate::test_util::temp_dir;
 
     fn connect(server: &Server) -> BufReader<TcpStream> {
         let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port())).expect("connect");
@@ -541,7 +533,7 @@ mod tests {
 
     #[test]
     fn serves_the_overlay_and_its_data_on_one_connection() {
-        let dir = temp_dir("serves");
+        let dir = temp_dir("obs-server-serves");
         let mut writer = NowPlayingWriter::new(dir.clone());
         writer.install_widgets(false).expect("widgets");
         let song = NowPlaying {
@@ -574,7 +566,7 @@ mod tests {
 
     #[test]
     fn only_overlay_files_inside_the_folder_are_served() {
-        let root = temp_dir("inside");
+        let root = temp_dir("obs-server-inside");
         let dir = root.join("obs");
         std::fs::create_dir_all(dir.join("mine")).expect("folder");
         std::fs::write(root.join("secret.json"), "{}").expect("write");
@@ -605,7 +597,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn links_out_of_the_folder_are_not_followed() {
-        let root = temp_dir("links");
+        let root = temp_dir("obs-server-links");
         let dir = root.join("obs");
         std::fs::create_dir_all(&dir).expect("folder");
         std::fs::write(root.join("secret.json"), "{}").expect("write");
@@ -635,7 +627,7 @@ mod tests {
 
     #[test]
     fn stopping_hides_the_song_and_frees_the_port() {
-        let dir = temp_dir("stop");
+        let dir = temp_dir("obs-server-stop");
         let mut writer = NowPlayingWriter::new(dir.clone());
         let song = NowPlaying {
             title: "Intro".into(),
@@ -661,7 +653,7 @@ mod tests {
 
     #[test]
     fn a_port_in_use_is_an_error() {
-        let dir = temp_dir("port");
+        let dir = temp_dir("obs-server-port");
         let server = Server::start(dir.clone(), 0).expect("start");
         assert!(Server::start(dir, server.port()).is_err());
     }

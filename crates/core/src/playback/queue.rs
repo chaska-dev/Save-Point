@@ -5,6 +5,8 @@
 //! moves to the front; turning it off restores the original order. Edits made
 //! while shuffled are applied to both orders.
 
+use std::sync::Arc;
+
 use crate::model::TrackInfo;
 
 /// How the queue behaves when it runs out of tracks.
@@ -31,7 +33,8 @@ impl RepeatMode {
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueueItem {
     pub uid: u64,
-    pub track: TrackInfo,
+    /// Shared with the original order, the UI and every snapshot.
+    pub track: Arc<TrackInfo>,
 }
 
 /// Why the queue is moving forward.
@@ -258,7 +261,7 @@ impl Queue {
         self.next_uid += 1;
         QueueItem {
             uid: self.next_uid,
-            track,
+            track: Arc::new(track),
         }
     }
 

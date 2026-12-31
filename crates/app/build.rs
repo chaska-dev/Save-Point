@@ -1,7 +1,23 @@
 //! Compiles the Slint UI into Rust code and, on Windows, embeds the app
 //! icon and version information into the executable.
 
+/// Files for HTML skins, embedded compressed (see `overlay/skins.rs`).
+const PACKED: &[&str] = &[
+    "three.js",
+    "three.LICENSE",
+    "vinyl-3d/overlay.html",
+    "cassette-3d/overlay.html",
+    "floppy-3d/overlay.html",
+];
+
+const BEST_COMPRESSION: u8 = 10;
+
 fn main() {
+    if let Err(error) = pack_skin_files() {
+        eprintln!("failed to pack the skin files: {error}");
+        std::process::exit(1);
+    }
+
     // Only the built-in elements and our own components are used, so the
     // widget style barely matters; the dark variant keeps native popups dark.
     // Translations live in lang/<code>/LC_MESSAGES/music-app.po and are
@@ -21,6 +37,18 @@ fn main() {
 
     #[cfg(windows)]
     embed_windows_resources();
+}
+
+fn pack_skin_files() -> std::io::Result<()> {
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default());
+    for name in PACKED {
+        let source = format!("src/overlay/skins/html/{name}");
+        println!("cargo:rerun-if-changed={source}");
+        let packed =
+            miniz_oxide::deflate::compress_to_vec(&std::fs::read(&source)?, BEST_COMPRESSION);
+        std::fs::write(out.join(name.replace('/', "-") + ".z"), packed)?;
+    }
+    Ok(())
 }
 
 /// Icon for Explorer/taskbar and the file properties shown by Windows.

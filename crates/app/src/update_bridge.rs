@@ -47,9 +47,7 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
         }
         let mut config = config.borrow_mut();
         config.updates.notify = notify;
-        if let Err(e) = config.save(&config_file) {
-            log::warn!("cannot save config: {e}");
-        }
+        crate::system::save_config(&config, &config_file);
     });
 
     let weak = window.as_weak();
@@ -73,7 +71,7 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
         }
         if !cfg!(windows) {
             // The installer is a Windows program: elsewhere, show the page.
-            open_url(&update::release_page_url(&version));
+            crate::system::open(update::release_page_url(&version));
             return;
         }
         set(&weak, UpdatePhase::Downloading);
@@ -85,13 +83,13 @@ pub fn install(window: &AppWindow, config: Rc<RefCell<Config>>, config_file: Pat
         });
     });
 
-    state.on_open_author_page(|| open_url(AUTHOR_URL));
+    state.on_open_author_page(|| crate::system::open(AUTHOR_URL));
 
     let weak = window.as_weak();
     state.on_open_release_page(move || {
         if let Some(window) = weak.upgrade() {
             let version = window.global::<UpdateState>().get_latest();
-            open_url(&update::release_page_url(&version));
+            crate::system::open(update::release_page_url(&version));
         }
     });
 }
@@ -172,16 +170,5 @@ fn set(weak: &slint::Weak<AppWindow>, phase: UpdatePhase) {
         let state = window.global::<UpdateState>();
         state.set_error("".into());
         state.set_phase(phase);
-    }
-}
-
-/// Opens a web page in the default browser.
-pub(crate) fn open_url(url: &str) {
-    #[cfg(windows)]
-    let result = std::process::Command::new("explorer.exe").arg(url).spawn();
-    #[cfg(not(windows))]
-    let result = std::process::Command::new("xdg-open").arg(url).spawn();
-    if let Err(e) = result {
-        log::warn!("cannot open {url}: {e}");
     }
 }

@@ -690,9 +690,7 @@ impl ObsBridge {
             });
             return;
         }
-        if let Err(e) = open_in_file_manager(&folder) {
-            log::warn!("cannot open {}: {e}", folder.display());
-        }
+        crate::system::open(&folder);
     }
 
     fn restore_widget(&self) {
@@ -705,9 +703,7 @@ impl ObsBridge {
     fn update_config(&self, change: impl FnOnce(&mut Config)) {
         let mut config = self.config.borrow_mut();
         change(&mut config);
-        if let Err(e) = config.save(&self.config_path) {
-            log::warn!("cannot save config: {e}");
-        }
+        crate::system::save_config(&config, &self.config_path);
     }
 
     fn show_settings(&self) {
@@ -812,21 +808,4 @@ fn call(bridge: &Weak<ObsBridge>, action: impl FnOnce(&ObsBridge)) {
     if let Some(bridge) = bridge.upgrade() {
         action(&bridge);
     }
-}
-
-#[cfg(windows)]
-fn open_in_file_manager(folder: &Path) -> std::io::Result<()> {
-    // Explorer returns exit code 1 even on success: only spawning matters.
-    std::process::Command::new("explorer")
-        .arg(folder)
-        .spawn()
-        .map(|_| ())
-}
-
-#[cfg(not(windows))]
-fn open_in_file_manager(folder: &Path) -> std::io::Result<()> {
-    std::process::Command::new("xdg-open")
-        .arg(folder)
-        .spawn()
-        .map(|_| ())
 }

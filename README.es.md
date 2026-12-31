@@ -191,6 +191,8 @@ manda la skin elegida a la Papelera; las que trae la app no se pueden eliminar.
   carátulas cuadradas o redondas.
 - **Playlists** con tu propio orden (arrastra las canciones) y portadas
   personalizadas.
+- **Transición suave** entre canciones, de 1 a 12 segundos (desactivada por
+  defecto). Los álbumes en orden suenan sin mezclarse.
 - **Renombra canciones, álbumes y playlists**; los nombres de canciones y álbumes
   se guardan en las etiquetas de los archivos.
 - **Playlists de YouTube a archivos locales** (opcional, ver

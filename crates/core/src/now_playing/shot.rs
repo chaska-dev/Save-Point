@@ -365,15 +365,7 @@ fn find_browser() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("music-core-tests")
-            .join(format!("shot-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
+    use crate::test_util::temp_dir;
 
     #[test]
     fn trims_to_what_was_drawn() {
@@ -398,7 +390,7 @@ mod tests {
 
     #[test]
     fn picture_names_follow_the_overlay() {
-        let dir = temp_dir("names");
+        let dir = temp_dir("shot-names");
         let overlay = dir.join("widget-x.html");
         assert!(shot_path(&overlay, &dir).is_none());
         std::fs::write(&overlay, "one").expect("write");
@@ -413,7 +405,7 @@ mod tests {
 
     #[test]
     fn the_copy_leaves_other_overlays_out() {
-        let (from, to) = (temp_dir("from"), temp_dir("to"));
+        let (from, to) = (temp_dir("shot-from"), temp_dir("shot-to"));
         std::fs::create_dir(from.join("img")).expect("dir");
         for name in ["other.html", "style.css", "img/a.png"] {
             std::fs::write(from.join(name), "x").expect("write");
@@ -427,7 +419,7 @@ mod tests {
     #[test]
     #[ignore = "starts an installed browser"]
     fn takes_a_picture_without_network() {
-        let (folder, cache) = (temp_dir("live"), temp_dir("cache"));
+        let (folder, cache) = (temp_dir("shot-live"), temp_dir("shot-cache"));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         listener.set_nonblocking(true).expect("nonblocking");
         let port = listener.local_addr().expect("address").port();

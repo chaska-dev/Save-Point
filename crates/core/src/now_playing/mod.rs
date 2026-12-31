@@ -542,15 +542,7 @@ pub fn json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("music-core-tests")
-            .join(format!("now-playing-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
+    use crate::test_util::temp_dir;
 
     fn song(title: &str, artist: Option<&str>, album: Option<&str>) -> NowPlaying {
         NowPlaying {
@@ -616,7 +608,7 @@ mod tests {
 
     #[test]
     fn writes_every_file() {
-        let dir = temp_dir("write");
+        let dir = temp_dir("now-playing-write");
         let mut writer = NowPlayingWriter::new(dir.clone());
         let now = song("Intro", Some("Band"), Some("Debut"));
         writer
@@ -643,7 +635,7 @@ mod tests {
 
     #[test]
     fn nothing_playing_empties_the_text() {
-        let dir = temp_dir("empty");
+        let dir = temp_dir("now-playing-empty");
         let mut writer = NowPlayingWriter::new(dir.clone());
         writer
             .write(
@@ -660,7 +652,7 @@ mod tests {
 
     #[test]
     fn cover_is_converted_and_stamp_grows() {
-        let dir = temp_dir("cover");
+        let dir = temp_dir("now-playing-cover");
         let source = dir.join("thumb.jpg");
         image::RgbImage::from_pixel(8, 8, image::Rgb([200, 40, 40]))
             .save(&source)
@@ -692,7 +684,7 @@ mod tests {
 
     #[test]
     fn unreadable_cover_falls_back_to_transparent() {
-        let dir = temp_dir("bad-cover");
+        let dir = temp_dir("now-playing-bad-cover");
         let mut writer = NowPlayingWriter::new(dir.clone());
         let mut now = song("Intro", None, None);
         now.cover = Some(dir.join("missing.jpg"));
@@ -706,7 +698,7 @@ mod tests {
 
     #[test]
     fn timing_is_written_for_the_progress_bar() {
-        let dir = temp_dir("timing");
+        let dir = temp_dir("now-playing-timing");
         let mut writer = NowPlayingWriter::new(dir.clone());
         let now = song("Intro", Some("Band"), None);
         let timing = Timing {
@@ -738,7 +730,7 @@ mod tests {
 
     #[test]
     fn nowplaying_json_says_whether_sound_is_written() {
-        let dir = temp_dir("sound-flag");
+        let dir = temp_dir("now-playing-sound-flag");
         let mut writer = NowPlayingWriter::new(dir.clone());
         let now = song("Intro", None, None);
         writer
@@ -798,7 +790,7 @@ mod tests {
 
     #[test]
     fn sound_file_is_written_and_silenced() {
-        let dir = temp_dir("sound");
+        let dir = temp_dir("now-playing-sound");
         let writer = NowPlayingWriter::new(dir.clone());
         let loud = SoundStats {
             level: 0.8,
@@ -835,7 +827,7 @@ mod tests {
 
     #[test]
     fn widgets_keep_user_edits_unless_restored() {
-        let dir = temp_dir("widget");
+        let dir = temp_dir("now-playing-widget");
         let writer = NowPlayingWriter::new(dir.clone());
         assert_eq!(
             writer.install_widgets(false).expect("install"),
@@ -856,7 +848,7 @@ mod tests {
 
     #[test]
     fn own_widgets_are_the_html_files_that_are_not_bundled() {
-        let dir = temp_dir("own");
+        let dir = temp_dir("now-playing-own");
         assert!(own_widgets(&dir.join("missing")).is_empty());
         let writer = NowPlayingWriter::new(dir.clone());
         writer.install_widgets(false).expect("install");
@@ -870,7 +862,7 @@ mod tests {
 
     #[test]
     fn agent_guide_is_kept_current() {
-        let dir = temp_dir("guide");
+        let dir = temp_dir("now-playing-guide");
         let writer = NowPlayingWriter::new(dir.clone());
         std::fs::write(dir.join(AGENT_GUIDE_FILE), "old").expect("write");
         writer.install_widgets(false).expect("install");
@@ -879,7 +871,7 @@ mod tests {
 
     #[test]
     fn default_folder_prefers_the_program_folder() {
-        let dir = temp_dir("default");
+        let dir = temp_dir("now-playing-default");
         let exe_dir = dir.join("install");
         let data_dir = dir.join("data");
         assert_eq!(

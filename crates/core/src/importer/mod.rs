@@ -889,21 +889,21 @@ fn finish_file(file: &DownloadedFile, entry: Option<&PlaylistEntry>) -> tagging:
     tags
 }
 
+/// Arguments that print the entries of `url` without downloading them;
+/// `selection` says which ones.
+fn listing_args(selection: &[&str], url: &str) -> Vec<String> {
+    // yt-dlp ignores PYTHONIOENCODING on Windows and would drop every
+    // character outside the ANSI code page (Japanese, Korean...).
+    let mut args = vec!["--encoding", "utf-8", "--flat-playlist"];
+    args.extend(selection);
+    let template = protocol::entry_template();
+    args.extend(["--ignore-errors", "--print", &template, "--", url]);
+    args.into_iter().map(String::from).collect()
+}
+
 /// Arguments that list a playlist (or a single video) without downloading.
 pub fn list_args(url: &str) -> Vec<String> {
-    vec![
-        // yt-dlp ignores PYTHONIOENCODING on Windows and would drop every
-        // character outside the ANSI code page (Japanese, Korean...).
-        "--encoding".into(),
-        "utf-8".into(),
-        "--flat-playlist".into(),
-        "--yes-playlist".into(),
-        "--ignore-errors".into(),
-        "--print".into(),
-        protocol::entry_template(),
-        "--".into(),
-        url.into(),
-    ]
+    listing_args(&["--yes-playlist"], url)
 }
 
 /// Arguments that download the batch at the best audio quality.
@@ -979,18 +979,8 @@ pub fn download_args(
 
 /// Arguments that list the first YouTube Music search results.
 pub fn search_args(search_url: &str) -> Vec<String> {
-    vec![
-        "--encoding".into(),
-        "utf-8".into(),
-        "--flat-playlist".into(),
-        "--playlist-items".into(),
-        format!("1:{}", alternatives::MAX_CANDIDATES),
-        "--ignore-errors".into(),
-        "--print".into(),
-        protocol::entry_template(),
-        "--".into(),
-        search_url.into(),
-    ]
+    let first = format!("1:{}", alternatives::MAX_CANDIDATES);
+    listing_args(&["--playlist-items", &first], search_url)
 }
 
 /// Arguments that download the first candidate of the batch that works and,

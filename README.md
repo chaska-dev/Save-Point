@@ -186,6 +186,8 @@ skin to the Recycle Bin; the ones that come with the app cannot be deleted.
 - **Songs, albums, artists, favorites and playlists**, with instant search.
   See albums and artists as a grid or a list, with square or round covers.
 - **Playlists** with your own order (drag songs) and custom covers.
+- **Crossfade** between songs, from 1 to 12 seconds (off by default). Albums
+  played in order keep their own transitions.
 - **Rename songs, albums and playlists**; song and album names are saved
   into the files' tags.
 - **YouTube playlists to local files** (optional, see

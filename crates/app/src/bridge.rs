@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -19,8 +20,8 @@ use music_core::playback::{
     RepeatMode as CoreRepeat,
 };
 use slint::{
-    ComponentHandle, Image, Model, Rgb8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
-    VecModel,
+    ComponentHandle, Image, Model, ModelNotify, ModelTracker, Rgb8Pixel, SharedPixelBuffer,
+    SharedString, Timer, TimerMode,
 };
 
 use crate::covers::load_cover;
@@ -49,7 +50,7 @@ pub struct UiBridge {
     window: slint::Weak<AppWindow>,
     player: Player,
     events: Receiver<PlayerEvent>,
-    queue_model: Rc<VecModel<QueueRow>>,
+    queue_model: Rc<QueueModel>,
     media: RefCell<Option<SystemMediaControls>>,
     position_timer: Timer,
     error_timer: Timer,
@@ -57,8 +58,6 @@ pub struct UiBridge {
     volume: Cell<f32>,
     muted: Cell<bool>,
     repeat: Cell<CoreRepeat>,
-    // Last known queue, kept for saving the session on exit.
-    queue_paths: RefCell<Vec<PathBuf>>,
     current_index: Cell<Option<usize>>,
     shuffle: Cell<bool>,
     /// Notified on the UI thread whenever the current track changes.
@@ -100,7 +99,7 @@ impl UiBridge {
             }
         })?;
 
-        let queue_model = Rc::new(VecModel::<QueueRow>::default());
+        let queue_model = Rc::new(QueueModel::default());
         let state = window.global::<PlayerState>();
         state.set_queue(queue_model.clone().into());
         state.set_volume(volume);
@@ -117,7 +116,6 @@ impl UiBridge {
             volume: Cell::new(volume),
             muted: Cell::new(false),
             repeat: Cell::new(CoreRepeat::Off),
-            queue_paths: RefCell::new(Vec::new()),
             current_index: Cell::new(None),
             shuffle: Cell::new(false),
             track_listener: RefCell::new(None),
@@ -165,7 +163,7 @@ impl UiBridge {
     /// Queue, position and modes to restore at the next start.
     pub fn session_state(&self) -> SessionState {
         SessionState {
-            queue: self.queue_paths.borrow().clone(),
+            queue: self.queue_model.paths(),
             current: self.current_index.get(),
             position_secs: self.player.position_secs(),
             shuffle: self.shuffle.get(),
@@ -388,11 +386,10 @@ impl UiBridge {
     }
 
     fn show_queue(&self, state: &PlayerState<'_>, snapshot: QueueSnapshot) {
-        let rows: Vec<QueueRow> = snapshot.items.iter().map(queue_row).collect();
-        self.queue_model.set_vec(rows);
+        let count = snapshot.items.len();
+        self.queue_model.set(snapshot.items);
         state.set_current_index(snapshot.current.map_or(-1, index_to_i32));
         state.set_shuffle(snapshot.shuffle);
-        *self.queue_paths.borrow_mut() = snapshot.items.iter().map(|t| t.path.clone()).collect();
         self.current_index.set(snapshot.current);
         self.shuffle.set(snapshot.shuffle);
         self.repeat.set(snapshot.repeat);
@@ -401,7 +398,7 @@ impl UiBridge {
             CoreRepeat::All => RepeatMode::All,
             CoreRepeat::One => RepeatMode::One,
         });
-        debug_assert_eq!(self.queue_model.row_count(), snapshot.items.len());
+        debug_assert_eq!(self.queue_model.row_count(), count);
     }
 
     fn show_error(&self, state: &PlayerState<'_>, message: String) {
@@ -481,6 +478,41 @@ impl UiBridge {
                 .map(Rc::downgrade)
                 .unwrap_or_default()
         })
+    }
+}
+
+/// The queue as the UI shows it. Songs are shared with the player, and a row
+/// is only written out when it comes into view.
+#[derive(Default)]
+struct QueueModel {
+    items: RefCell<Vec<Arc<TrackInfo>>>,
+    notify: ModelNotify,
+}
+
+impl QueueModel {
+    fn set(&self, items: Vec<Arc<TrackInfo>>) {
+        *self.items.borrow_mut() = items;
+        self.notify.reset();
+    }
+
+    fn paths(&self) -> Vec<PathBuf> {
+        self.items.borrow().iter().map(|t| t.path.clone()).collect()
+    }
+}
+
+impl Model for QueueModel {
+    type Data = QueueRow;
+
+    fn row_count(&self) -> usize {
+        self.items.borrow().len()
+    }
+
+    fn row_data(&self, row: usize) -> Option<QueueRow> {
+        self.items.borrow().get(row).map(|track| queue_row(track))
+    }
+
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &self.notify
     }
 }
 
