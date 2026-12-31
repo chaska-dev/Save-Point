@@ -48,6 +48,12 @@ export global PlayerState {
     in-out property <bool> shuffle;
     in-out property <RepeatMode> repeat;
 
+    // Crossfade: the end of a song overlaps the start of the next one.
+    in-out property <bool> crossfade;
+    in-out property <int> crossfade-secs: 10;
+    in property <int> crossfade-min: 1;
+    in property <int> crossfade-max: 12;
+
     // Queue
     in-out property <[QueueRow]> queue;
     in-out property <int> current-index: -1;
@@ -86,6 +92,8 @@ export global PlayerState {
     callback seek(float);
     callback set-volume(float);
     callback toggle-mute();
+    callback set-crossfade(bool);
+    callback set-crossfade-secs(int);
     callback toggle-shuffle();
     callback cycle-repeat();
     callback play-index(int);

@@ -8,9 +8,15 @@
 //! is opened right away and its audio is appended to the same ring buffer.
 //! Each file written to the ring is a [`Segment`]; the segment whose start
 //! frame has been reached by the device is the one the listener hears.
+//!
+//! Crossfade (optional): instead of waiting for the end of the file, the
+//! next one is opened some seconds earlier and the ring receives the mix of
+//! both. The incoming song's segment starts where the mix does, so it counts
+//! as the current one from then on. Only songs that end on their own fade;
+//! skipping, seeking or picking another song changes at once.
 
 use std::collections::VecDeque;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::catch_unwind;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -20,10 +26,10 @@ use std::time::Duration;
 use crate::audio::decoder::TrackDecoder;
 use crate::audio::levels::SoundLevels;
 use crate::audio::output::{AudioOutput, OutputShared};
-use crate::audio::resampler::StreamResampler;
 use crate::audio::{AudioError, PIPELINE_CHANNELS};
 use crate::model::TrackInfo;
 
+use super::crossfade::{Fade, Source, fade_secs, same_album, secs_until_fade};
 use super::queue::{Advance, Queue, RepeatMode};
 
 /// Loop period while playing (keeps the ring topped up).
@@ -34,6 +40,9 @@ const IDLE_TICK: Duration = Duration::from_millis(100);
 
 /// "Previous" restarts the current track when past this position.
 const RESTART_THRESHOLD_SECS: f64 = 3.0;
+
+/// Frames handed to the ring buffer at a time.
+const BLOCK_FRAMES: usize = 1024;
 
 /// Sentinel stored in the duration atomic when the duration is unknown.
 const UNKNOWN_DURATION: u64 = u64::MAX;
@@ -98,6 +107,8 @@ pub enum PlayerCommand {
     SetVolume(f32),
     SetShuffle(bool),
     SetRepeat(RepeatMode),
+    /// Seconds two songs overlap when one ends; 0 turns the crossfade off.
+    SetCrossfade(f64),
     Shutdown,
 }
 
@@ -205,11 +216,19 @@ fn volume_to_gain(volume: f32) -> f32 {
     v * v * v
 }
 
-/// A file being decoded into the ring buffer.
-struct Source {
-    decoder: TrackDecoder,
-    resampler: Option<StreamResampler>,
-    ended: bool,
+/// The next queue entry, opened ahead of its crossfade.
+struct Upcoming {
+    uid: u64,
+    /// `None` when the file cannot be opened (so it is tried only once).
+    decoder: Option<TrackDecoder>,
+}
+
+/// Opens the file of a queue entry that is not the current one yet.
+fn open_ahead(track: &TrackInfo) -> Option<TrackDecoder> {
+    catch_unwind(|| TrackDecoder::open(&track.path))
+        .unwrap_or_else(|_| Err(AudioError::Decode("decoder panicked".into())))
+        .inspect_err(|error| log::warn!("cannot prebuffer {}: {error}", track.path.display()))
+        .ok()
 }
 
 /// A file's audio inside the ring buffer.
@@ -231,10 +250,13 @@ struct Engine {
     volume: f32,
     output_shared: Arc<OutputShared>,
     output: Option<AudioOutput>,
+    /// The file being decoded; during a crossfade, the incoming one.
     source: Option<Source>,
+    fade: Option<Fade>,
+    upcoming: Option<Upcoming>,
+    crossfade_secs: f64,
     segments: VecDeque<Segment>,
-    decoded: Vec<f32>,
-    /// Resampled audio waiting for room in the ring buffer.
+    /// Finished audio waiting for room in the ring buffer.
     pending: Vec<f32>,
     pending_offset: usize,
     position: Arc<PositionShared>,
@@ -255,8 +277,10 @@ impl Engine {
             output_shared: OutputShared::new(volume_to_gain(volume), levels),
             output: None,
             source: None,
+            fade: None,
+            upcoming: None,
+            crossfade_secs: 0.0,
             segments: VecDeque::new(),
-            decoded: Vec::new(),
             pending: Vec::new(),
             pending_offset: 0,
             position,
@@ -409,6 +433,10 @@ impl Engine {
                 self.queue.set_repeat(repeat);
                 self.emit_queue();
             }
+            PlayerCommand::SetCrossfade(secs) => {
+                self.crossfade_secs = if secs.is_finite() { secs.max(0.0) } else { 0.0 };
+                self.upcoming = None;
+            }
             PlayerCommand::Shutdown => {
                 self.reset_pipeline();
                 return false;
@@ -507,17 +535,22 @@ impl Engine {
             match opened {
                 Ok((decoder, base_secs)) => {
                     let duration_secs = decoder.duration_secs().or(item.track.duration_secs);
-                    let start_frame = self.output.as_ref().map_or(0, |o| o.written_frames());
+                    let Some(output) = &self.output else {
+                        break;
+                    };
+                    let start_frame = output.written_frames();
+                    self.source = Some(Source::new(
+                        item.uid,
+                        decoder,
+                        base_secs,
+                        item.track.duration_secs,
+                        output.sample_rate(),
+                    ));
                     self.segments.push_back(Segment {
                         uid: item.uid,
                         start_frame,
                         base_secs,
                         duration_secs,
-                    });
-                    self.source = Some(Source {
-                        decoder,
-                        resampler: None,
-                        ended: false,
                     });
                     if announce {
                         self.emit_track();
@@ -569,92 +602,135 @@ impl Engine {
                 self.pending_offset = 0;
             }
 
-            let Some(source) = self.source.as_mut() else {
+            if !self.produce_block(output_rate) {
                 return;
-            };
-            if source.ended {
-                return;
-            }
-
-            self.decoded.clear();
-            let decoded = &mut self.decoded;
-            let result = catch_unwind(AssertUnwindSafe(|| source.decoder.next_chunk(decoded)))
-                .unwrap_or_else(|_| Err(AudioError::Decode("decoder panicked".into())));
-
-            let mut finished = false;
-            match result {
-                Ok(Some(rate)) => {
-                    if source.resampler.as_ref().map(|r| r.input_rate()) != Some(rate) {
-                        if let Some(old) = &mut source.resampler {
-                            let _ = old.flush(&mut self.pending);
-                        }
-                        match StreamResampler::new(rate, output_rate) {
-                            Ok(resampler) => source.resampler = Some(resampler),
-                            Err(e) => {
-                                log::warn!("resampler: {e}");
-                                source.ended = true;
-                                continue;
-                            }
-                        }
-                    }
-                    if let Some(resampler) = &mut source.resampler
-                        && let Err(e) = resampler.process(&self.decoded, &mut self.pending)
-                    {
-                        log::warn!("resampling failed: {e}");
-                        source.ended = true;
-                    }
-                }
-                Ok(None) | Err(_) => {
-                    if let Err(e) = &result {
-                        log::warn!("decoding stopped early: {e}");
-                    }
-                    if let Some(resampler) = &mut source.resampler {
-                        let _ = resampler.flush(&mut self.pending);
-                    }
-                    source.ended = true;
-                    finished = true;
-                }
-            }
-            if finished {
-                self.prebuffer_next();
             }
         }
     }
 
-    /// Opens the next queue entry right after the current one, so its audio
-    /// follows without a gap.
-    fn prebuffer_next(&mut self) {
-        let Some(next_index) = self.queue.peek_next(Advance::Auto) else {
-            return;
-        };
-        let Some(item) = self.queue.items().get(next_index).cloned() else {
-            return;
-        };
-        let opened = catch_unwind(|| TrackDecoder::open(&item.track.path))
-            .unwrap_or_else(|_| Err(AudioError::Decode("decoder panicked".into())));
-        match opened {
-            Ok(decoder) => {
-                let written = self.output.as_ref().map_or(0, |o| o.written_frames());
-                let not_yet_written =
-                    (self.pending.len() - self.pending_offset) / PIPELINE_CHANNELS;
-                self.segments.push_back(Segment {
-                    uid: item.uid,
-                    start_frame: written + not_yet_written as u64,
-                    base_secs: 0.0,
-                    duration_secs: decoder.duration_secs().or(item.track.duration_secs),
-                });
-                self.source = Some(Source {
-                    decoder,
-                    resampler: None,
-                    ended: false,
-                });
-            }
-            Err(error) => {
-                // Not fatal: the gap-filling path in `update_segments`
-                // will skip it when the current track finishes.
-                log::warn!("cannot prebuffer {}: {error}", item.track.path.display());
-            }
+    /// Puts the next stretch of audio in `pending`. Returns false when there
+    /// is nothing left to play.
+    fn produce_block(&mut self, output_rate: u32) -> bool {
+        if let (Some(fade), Some(incoming)) = (&mut self.fade, &mut self.source)
+            && !fade.is_finished()
+            && fade.mix(incoming, BLOCK_FRAMES, &mut self.pending)
+        {
+            return true;
         }
+        self.fade = None;
+
+        let until_fade = self.frames_until_fade(output_rate);
+        if until_fade == Some(0) {
+            return self.start_fade();
+        }
+        let Some(source) = self.source.as_mut() else {
+            return false;
+        };
+        // Stop exactly where the crossfade is due.
+        let frames = until_fade.map_or(BLOCK_FRAMES, |until| until.min(BLOCK_FRAMES));
+        source.fill(frames);
+        self.pending.extend_from_slice(source.take(frames));
+        if !self.pending.is_empty() {
+            return true;
+        }
+        // The file is over: let the next one follow without a gap.
+        self.prebuffer_next()
+    }
+
+    /// Frames of the current song left before its crossfade, 0 when it is
+    /// due (`upcoming` then holds the next song). `None` when the current
+    /// song is to be played to its end.
+    fn frames_until_fade(&mut self, output_rate: u32) -> Option<usize> {
+        // With two segments the source is not the song being heard yet, and
+        // what follows it is only known once it is.
+        if self.crossfade_secs <= 0.0 || self.segments.len() != 1 {
+            return None;
+        }
+        let source = self.source.as_ref()?;
+        let current = self.queue.current().filter(|item| item.uid == source.uid)?;
+        let next = self
+            .queue
+            .peek_next(Advance::Auto)
+            .and_then(|index| self.queue.items().get(index))?;
+        // A repeated song starts over, and an album played in order sounds
+        // the way it was made (live records, concept albums).
+        if next.uid == current.uid
+            || (!self.queue.shuffle() && same_album(&current.track, &next.track))
+        {
+            return None;
+        }
+        let (position, end) = (source.position_secs(), source.end_secs()?);
+        let to_frames = |secs: f64| (secs * f64::from(output_rate)).ceil() as usize;
+
+        // The next file is opened only when its fade could be due.
+        let longest = fade_secs(self.crossfade_secs, end, f64::MAX);
+        let until = secs_until_fade(position, end, longest)?;
+        if until > 0.0 {
+            return Some(to_frames(until));
+        }
+        if self.upcoming.as_ref().map(|upcoming| upcoming.uid) != Some(next.uid) {
+            self.upcoming = Some(Upcoming {
+                uid: next.uid,
+                decoder: open_ahead(&next.track),
+            });
+        }
+        let decoder = self.upcoming.as_ref()?.decoder.as_ref()?;
+        let incoming = decoder.duration_secs().or(next.track.duration_secs)?;
+        let fade = fade_secs(self.crossfade_secs, end, incoming);
+        secs_until_fade(position, end, fade).map(to_frames)
+    }
+
+    /// Turns the current song into the outgoing one of a crossfade.
+    fn start_fade(&mut self) -> bool {
+        let Some(outgoing) = self.source.take() else {
+            return false;
+        };
+        self.fade = Some(Fade::new(outgoing));
+        self.prebuffer_next()
+    }
+
+    /// Opens the next queue entry; its audio starts at the next frame
+    /// written. Returns false, leaving `source` as it is, if there is none.
+    fn prebuffer_next(&mut self) -> bool {
+        let upcoming = self.upcoming.take();
+        // Tried already: the gap-filling path takes over at the end.
+        if self.source.as_ref().is_some_and(|source| source.followed) {
+            return false;
+        }
+        if let Some(source) = &mut self.source {
+            source.followed = true;
+        }
+        let Some(item) = self
+            .queue
+            .peek_next(Advance::Auto)
+            .and_then(|index| self.queue.items().get(index))
+        else {
+            return false;
+        };
+        let decoder = match upcoming {
+            Some(upcoming) if upcoming.uid == item.uid => upcoming.decoder,
+            _ => open_ahead(&item.track),
+        };
+        let (Some(decoder), Some(output)) = (decoder, &self.output) else {
+            // Not fatal: the gap-filling path in `update_segments` will skip
+            // it when the current track finishes.
+            return false;
+        };
+        let not_yet_written = (self.pending.len() - self.pending_offset) / PIPELINE_CHANNELS;
+        self.segments.push_back(Segment {
+            uid: item.uid,
+            start_frame: output.written_frames() + not_yet_written as u64,
+            base_secs: 0.0,
+            duration_secs: decoder.duration_secs().or(item.track.duration_secs),
+        });
+        self.source = Some(Source::new(
+            item.uid,
+            decoder,
+            0.0,
+            item.track.duration_secs,
+            output.sample_rate(),
+        ));
+        true
     }
 
     /// Advances the audible segment and handles the end of the queue.
@@ -669,7 +745,7 @@ impl Engine {
             self.on_segment_started();
         }
 
-        let decoding_done = self.source.as_ref().is_none_or(|s| s.ended);
+        let decoding_done = self.source.as_ref().is_none_or(|s| s.is_finished());
         let buffered = self.output.as_ref().map_or(0, |o| o.buffered_frames());
         let drained = self.pending_offset >= self.pending.len() && buffered == 0;
         if self.segments.len() <= 1 && decoding_done && drained {
@@ -737,6 +813,8 @@ impl Engine {
         let play = self.state == PlaybackState::Playing;
         let had_track = self.state != PlaybackState::Stopped;
         self.source = None;
+        self.fade = None;
+        self.upcoming = None;
         self.segments.clear();
         self.pending.clear();
         self.pending_offset = 0;
@@ -749,6 +827,8 @@ impl Engine {
     /// Clears decoder state and buffered audio.
     fn reset_pipeline(&mut self) {
         self.source = None;
+        self.fade = None;
+        self.upcoming = None;
         self.segments.clear();
         self.pending.clear();
         self.pending_offset = 0;
@@ -840,5 +920,155 @@ mod tests {
         assert_eq!(volume_to_gain(f32::NAN), 0.0);
         assert!(volume_to_gain(0.5) < 0.5);
         assert!(volume_to_gain(0.6) > volume_to_gain(0.5));
+    }
+
+    use super::super::crossfade::tests::write_wav;
+    use crate::test_util::temp_dir;
+    use std::time::Instant;
+
+    /// Plays generated songs, muted, on the real output device.
+    struct Rig {
+        player: Player,
+        events: Receiver<PlayerEvent>,
+        tracks: Vec<TrackInfo>,
+    }
+
+    impl Rig {
+        fn start(name: &str, lengths: &[f64], crossfade: f64, album: Option<&str>) -> Self {
+            let dir = temp_dir(name);
+            let tracks: Vec<_> = lengths
+                .iter()
+                .enumerate()
+                .map(|(index, secs)| {
+                    let path = dir.join(format!("{index}.wav"));
+                    write_wav(&path, 44_100, *secs, 0.5);
+                    TrackInfo {
+                        album: album.map(Into::into),
+                        ..TrackInfo::from_path(path)
+                    }
+                })
+                .collect();
+            let (sender, events) = mpsc::channel();
+            let player = Player::spawn(0.0, move |event| {
+                let _ = sender.send(event);
+            })
+            .expect("spawn");
+            player.send(PlayerCommand::SetCrossfade(crossfade));
+            let rig = Self {
+                player,
+                events,
+                tracks,
+            };
+            rig.player.send(PlayerCommand::SetQueue {
+                tracks: rig.tracks.clone(),
+                start: 0,
+                position_secs: 0.0,
+                play: true,
+                shuffled: false,
+                repeat: None,
+            });
+            assert_eq!(rig.next_track().0, "0");
+            rig
+        }
+
+        /// Title of the next song announced and the seconds it took.
+        fn next_track(&self) -> (String, f64) {
+            let start = Instant::now();
+            while let Ok(event) = self.events.recv_timeout(Duration::from_secs(10)) {
+                if let PlayerEvent::Track(Some(now)) = event {
+                    return (now.track.title, start.elapsed().as_secs_f64());
+                }
+            }
+            panic!("no track was announced");
+        }
+
+        fn expect_track(&self, title: &str, after: f64) {
+            let (heard, secs) = self.next_track();
+            assert_eq!(heard, title);
+            assert!((secs - after).abs() < 0.5, "{title} came after {secs} s");
+        }
+    }
+
+    fn sleep(secs: f64) {
+        std::thread::sleep(Duration::from_secs_f64(secs));
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_next_song_starts_before_the_end() {
+        let rig = Rig::start("dev-auto", &[5.0, 5.0], 2.0, None);
+        rig.expect_track("1", 3.0);
+        // The second song plays whole: 5 s, then the queue rewinds.
+        rig.expect_track("0", 5.0);
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_off_and_album_play_to_the_end() {
+        let off = Rig::start("dev-off", &[3.0, 3.0], 0.0, None);
+        let album = Rig::start("dev-album", &[3.0, 3.0], 1.5, Some("Live"));
+        off.expect_track("1", 3.0);
+        // Both ran at the same time, so this one is already waiting.
+        album.expect_track("1", 0.0);
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_skip_during_the_fade_goes_to_the_song_after() {
+        let rig = Rig::start("dev-skip", &[5.0, 5.0, 5.0], 2.0, None);
+        rig.expect_track("1", 3.0);
+        sleep(0.5);
+        rig.player.send(PlayerCommand::Next);
+        rig.expect_track("2", 0.0);
+        sleep(0.5);
+        assert!(rig.player.position_secs() < 1.0);
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_pause_holds_the_fade() {
+        let rig = Rig::start("dev-pause", &[5.0, 5.0], 2.0, None);
+        rig.expect_track("1", 3.0);
+        sleep(0.5);
+        rig.player.send(PlayerCommand::Pause);
+        sleep(0.3);
+        let held = rig.player.position_secs();
+        sleep(1.0);
+        assert!((rig.player.position_secs() - held).abs() < 0.05);
+        rig.player.send(PlayerCommand::Play);
+        rig.expect_track("0", 5.0 - held);
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_queue_edits_before_and_during_the_fade() {
+        let rig = Rig::start("dev-edit", &[5.0, 5.0, 5.0], 2.0, None);
+        sleep(1.0);
+        rig.player.send(PlayerCommand::Move { from: 2, to: 1 });
+        rig.expect_track("2", 2.0);
+        // Removing the outgoing song does not disturb the incoming one.
+        rig.player.send(PlayerCommand::Remove(0));
+        rig.expect_track("1", 3.0);
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_seek_into_the_last_seconds_fades_what_is_left() {
+        let rig = Rig::start("dev-seek", &[6.0, 6.0], 2.0, None);
+        rig.player.send(PlayerCommand::Seek(5.0));
+        rig.expect_track("1", 0.0);
+        rig.expect_track("0", 6.0);
+    }
+
+    #[test]
+    #[ignore = "needs an audio device"]
+    fn device_repeated_song_and_missing_file_do_not_fade() {
+        let rig = Rig::start("dev-repeat", &[3.0, 3.0, 3.0], 1.0, None);
+        rig.player.send(PlayerCommand::SetRepeat(RepeatMode::One));
+        rig.expect_track("0", 3.0);
+        rig.player.send(PlayerCommand::SetRepeat(RepeatMode::Off));
+        std::fs::remove_file(&rig.tracks[1].path).expect("remove");
+        // The missing song is skipped once this one is over.
+        rig.expect_track("2", 3.0);
     }
 }

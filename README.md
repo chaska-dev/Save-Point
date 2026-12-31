@@ -111,6 +111,9 @@ whether to delete your data as well.
 - **Sorting:** the Songs view and playlist pages sort by title, artist,
   album, date added or length, or keep your own order: drag songs to
   arrange them (a playlist keeps the new order).
+- **Crossfade:** the end of a song can blend into the start of the next one.
+  Turn it on in Settings and choose how long, from 1 to 12 seconds. Songs that
+  follow each other on the same album keep playing without a fade.
 - **Your own playlists:** make one from the Playlists view, or add any
   song with its **+** button (the queue button next to it adds it to the
   queue). A short notice confirms where it went.

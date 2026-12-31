@@ -161,18 +161,42 @@ pub enum CollectionView {
     List,
 }
 
+/// Shortest and longest overlap between two songs, in seconds.
+pub const MIN_CROSSFADE_SECS: u32 = 1;
+pub const MAX_CROSSFADE_SECS: u32 = 12;
+
+/// Overlap used when the crossfade is turned on for the first time.
+pub const DEFAULT_CROSSFADE_SECS: u32 = 10;
+
 /// Playback preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaybackConfig {
     /// Linear volume, 0.0 (mute) to 1.0 (full).
     pub volume: f32,
+    /// Fade the end of a song into the start of the next one.
+    pub crossfade: bool,
+    /// How long both songs overlap, in seconds.
+    pub crossfade_secs: u32,
+}
+
+impl PlaybackConfig {
+    /// Overlap the player should use; 0 when the crossfade is off.
+    pub fn active_crossfade_secs(&self) -> f64 {
+        if self.crossfade {
+            f64::from(self.crossfade_secs)
+        } else {
+            0.0
+        }
+    }
 }
 
 impl Default for PlaybackConfig {
     fn default() -> Self {
         Self {
             volume: DEFAULT_VOLUME,
+            crossfade: false,
+            crossfade_secs: DEFAULT_CROSSFADE_SECS,
         }
     }
 }
@@ -382,6 +406,10 @@ impl Config {
         } else {
             DEFAULT_VOLUME
         };
+        self.playback.crossfade_secs = self
+            .playback
+            .crossfade_secs
+            .clamp(MIN_CROSSFADE_SECS, MAX_CROSSFADE_SECS);
         // Unreadable colors fall back to the theme's own.
         for color in [&mut self.appearance.accent, &mut self.appearance.controls] {
             *color = color
@@ -464,6 +492,17 @@ mod tests {
         config.playback.volume = f32::NAN;
         config.sanitize();
         assert_eq!(config.playback.volume, DEFAULT_VOLUME);
+    }
+
+    #[test]
+    fn crossfade_is_off_by_default_and_its_length_is_clamped() {
+        let old = Config::from_toml_str("[playback]\nvolume = 0.5\n", Path::new("x.toml"))
+            .expect("parse");
+        assert_eq!(old.playback.active_crossfade_secs(), 0.0);
+        assert_eq!(old.playback.crossfade_secs, DEFAULT_CROSSFADE_SECS);
+        let text = "[playback]\ncrossfade = true\ncrossfade_secs = 90\n";
+        let config = Config::from_toml_str(text, Path::new("x.toml")).expect("parse");
+        assert_eq!(config.playback.active_crossfade_secs(), 12.0);
     }
 
     #[test]

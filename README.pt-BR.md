@@ -116,6 +116,9 @@ desinstalador pergunta se você quer apagar seus dados também.
 - **Ordenação:** a visualização Músicas e as páginas de playlist ordenam por
   título, artista, álbum, data de adição ou duração, ou mantêm a sua própria
   ordem: arraste as músicas para organizá-las (a playlist guarda a nova ordem).
+- **Transição suave:** o final de uma música pode se misturar com o começo da
+  próxima. Ative nas Configurações e escolha a duração, de 1 a 12 segundos. As
+  músicas seguidas do mesmo álbum tocam sem se misturar.
 - **Suas próprias playlists:** crie uma na visualização Playlists, ou adicione
   qualquer música com o botão **+** dela (o botão de fila ao lado a adiciona à
   fila). Um aviso curto confirma para onde ela foi.

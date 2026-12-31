@@ -15,6 +15,7 @@ mod logging;
 mod media_controls;
 mod overlay;
 mod overlay_files;
+mod playback_bridge;
 mod song_model;
 mod system;
 mod update_bridge;
@@ -88,6 +89,12 @@ fn run() -> Result<(), AppError> {
     window_chrome::install(&window);
     update_bridge::install(&window, config.clone(), paths.config_file.clone());
     let bridge = UiBridge::install(&window, initial_volume)?;
+    playback_bridge::install(
+        &window,
+        config.clone(),
+        paths.config_file.clone(),
+        bridge.command_sender(),
+    );
     let library_bridge = LibraryBridge::install(
         &window,
         library,

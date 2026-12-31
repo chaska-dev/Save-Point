@@ -116,6 +116,9 @@ desinstalador pregunta si también quieres borrar tus datos.
   artista, álbum, fecha en que se añadió o duración, o mantienen tu propio
   orden: arrastra las canciones para acomodarlas (la playlist guarda el nuevo
   orden).
+- **Transición suave:** el final de una canción se puede mezclar con el
+  comienzo de la siguiente. Actívala en Ajustes y elige cuánto dura, de 1 a 12
+  segundos. Las canciones seguidas del mismo álbum suenan sin mezclarse.
 - **Tus propias playlists:** crea una desde la vista Playlists, o añade
   cualquier canción con su botón **+** (el botón de cola que está al lado la
   añade a la cola). Un aviso breve confirma adónde fue.

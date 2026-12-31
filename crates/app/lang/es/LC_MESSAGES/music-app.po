@@ -710,3 +710,18 @@ msgstr "Eliminar"
 
 msgid "Click again"
 msgstr "Haz clic otra vez"
+
+msgid "Playback"
+msgstr "Reproducción"
+
+msgid "Smooth transition"
+msgstr "Transición suave"
+
+msgid "When a song is about to end, the next one fades in over it. Skipping a song still changes it at once, and albums played in order are left as they are."
+msgstr "Cuando una canción está por terminar, la siguiente va entrando encima. Al saltar de canción el cambio sigue siendo inmediato, y los álbumes en orden se dejan como son."
+
+msgid "How long both songs overlap. Short songs overlap for at most half of their length."
+msgstr "Cuánto se superponen las dos canciones. En las cortas, como máximo la mitad de lo que duran."
+
+msgid "{} s"
+msgstr "{} s"
